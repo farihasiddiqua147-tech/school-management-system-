@@ -24,6 +24,48 @@ const db = new Database(dbFile);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+
+// Tenant schema foundation. This backfills existing single-school data to one
+// explicit legacy school. It does NOT enable multi-school access: API query
+// scoping and tenant-aware constraints must be completed before onboarding more schools.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS schools (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','suspended')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+`);
+let legacySchool = db.prepare("SELECT id FROM schools WHERE slug='legacy-school'").get();
+if (!legacySchool) {
+  const inserted = db.prepare("INSERT INTO schools(slug,name) VALUES('legacy-school',?)").run(String(process.env.SCHOOL_NAME || 'Legacy School').slice(0,200));
+  legacySchool = { id: inserted.lastInsertRowid };
+}
+const tenantTables = [
+  'users','settings','students','staff','attendance','homework','exams','results','fees',
+  'notices','timetable','library_books','library_loans','inventory_items','audit_logs',
+  'fee_payments','payment_gateway_settings'
+];
+for (const table of tenantTables) {
+  const columns = db.prepare('PRAGMA table_info("' + table + '")').all().map(c => c.name);
+  if (!columns.includes('school_id')) {
+    db.exec('ALTER TABLE "' + table + '" ADD COLUMN school_id INTEGER REFERENCES schools(id)');
+  }
+  db.prepare('UPDATE "' + table + '" SET school_id=? WHERE school_id IS NULL').run(legacySchool.id);
+  db.exec('CREATE INDEX IF NOT EXISTS "idx_' + table + '_school_id" ON "' + table + '"(school_id)');
+  // Keep the legacy single-school deployment working while ensuring new rows
+  // are assigned explicitly rather than left without tenant ownership.
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS "trg_${table}_legacy_school"
+    AFTER INSERT ON "${table}" WHEN NEW.school_id IS NULL
+    BEGIN
+      UPDATE "${table}" SET school_id=${Number(legacySchool.id)} WHERE rowid=NEW.rowid;
+    END;
+  `);
+}
+
 // Link student records to individual login accounts.
 const studentColumns = db.prepare("PRAGMA table_info(students)").all().map(c => c.name);
 if (!studentColumns.includes('user_id')) db.exec("ALTER TABLE students ADD COLUMN user_id INTEGER REFERENCES users(id)");
@@ -61,14 +103,14 @@ app.use(express.json({ limit: '100kb' }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
 
 const roles = ['admin','teacher','student','guardian','accountant'];
-const safeUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+const safeUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role, schoolId: u.school_id });
 const fail = (res, status, message) => res.status(status).json({ error: message });
 function auth(req,res,next) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) return fail(res,401,'Login required');
   try {
     const payload = jwt.verify(header.slice(7), JWT_SECRET);
-    const user = db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
+    const user = db.prepare('SELECT id,name,email,role,active,school_id FROM users WHERE id=?').get(payload.sub);
     if (!user || !user.active) return fail(res,401,'Account unavailable');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
