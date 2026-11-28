@@ -79,6 +79,10 @@ test('API integration: authentication, marksheet GPA, receipt and accounting per
   assert.equal(login.status, 200);
   const adminToken = login.data.token;
   assert.ok(adminToken);
+  const currentUser = await request('/api/auth/me', { token: adminToken });
+  assert.equal(currentUser.status, 200);
+  assert.equal(currentUser.data.user.schoolId, 1, 'newly bootstrapped users should belong to the legacy school');
+
 
   const studentResponse = await request('/api/students', {
     token: adminToken, method: 'POST',
