@@ -68,6 +68,11 @@ test('API integration: authentication, marksheet GPA, receipt and accounting per
     return { status: response.status, data };
   };
 
+  // Sensitive routes must reject anonymous requests before any mutation or data access.
+  assert.equal((await request('/api/settings')).status, 401);
+  assert.equal((await request('/api/users', { method: 'POST', body: { name: 'No Auth', email: 'no-auth@example.test', password: 'No-Auth-Password-123!', role: 'teacher' } })).status, 401);
+  assert.equal((await request('/api/payment-gateways')).status, 401);
+
   const login = await request('/api/auth/login', {
     method: 'POST', body: { email: adminEmail, password: adminPassword }
   });
@@ -140,4 +145,22 @@ test('API integration: authentication, marksheet GPA, receipt and accounting per
   assert.equal(teacherLogin.status, 200);
   const deniedLedger = await request('/api/reports/fee-ledger', { token: teacherLogin.data.token });
   assert.equal(deniedLedger.status, 403);
+
+  // Non-admin roles must not manage users, settings, payment configuration, or fee creation.
+  const deniedUserCreate = await request('/api/users', {
+    token: teacherLogin.data.token, method: 'POST',
+    body: { name: 'Unauthorized User', email: 'unauthorized-user@example.test', password: 'Unauthorized-Password-123!', role: 'student' }
+  });
+  assert.equal(deniedUserCreate.status, 403);
+  const deniedSettingsUpdate = await request('/api/settings', {
+    token: teacherLogin.data.token, method: 'PUT', body: { schoolName: 'Unauthorized Change' }
+  });
+  assert.equal(deniedSettingsUpdate.status, 403);
+  const deniedGatewayRead = await request('/api/payment-gateways', { token: teacherLogin.data.token });
+  assert.equal(deniedGatewayRead.status, 403);
+  const deniedFeeCreate = await request('/api/fees', {
+    token: teacherLogin.data.token, method: 'POST',
+    body: { student_id: studentId, description: 'Unauthorized fee', amount: 100, fee_type: 'other' }
+  });
+  assert.equal(deniedFeeCreate.status, 403);
 });
