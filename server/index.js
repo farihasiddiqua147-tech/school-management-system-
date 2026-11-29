@@ -84,11 +84,7 @@ db.exec(`
     PRIMARY KEY (school_id, provider)
   );
   CREATE INDEX IF NOT EXISTS idx_school_payment_gateway_settings_school ON school_payment_gateway_settings(school_id);
-  INSERT OR IGNORE INTO school_payment_gateway_settings
-    (school_id,provider,merchant_id,encrypted_credentials,enabled,updated_at)
-    SELECT COALESCE(school_id,\u0024{Number(legacySchool.id)}),provider,merchant_id,encrypted_credentials,enabled,updated_at
-    FROM payment_gateway_settings;
-`);
+
 const tenantTables = [
   'users','settings','students','staff','attendance','homework','exams','results','fees',
   'notices','timetable','library_books','library_loans','inventory_items','audit_logs',
@@ -109,6 +105,14 @@ for (const table of tenantTables) {
     END;
   `);
 }
+
+// Copy legacy gateway configuration only after the old table has received its school_id column.
+db.exec(`
+  INSERT OR IGNORE INTO school_payment_gateway_settings
+    (school_id,provider,merchant_id,encrypted_credentials,enabled,updated_at)
+    SELECT COALESCE(school_id,${Number(legacySchool.id)}),provider,merchant_id,encrypted_credentials,enabled,updated_at
+    FROM payment_gateway_settings;
+`);
 
 
 app.use(helmet());
