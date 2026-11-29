@@ -100,3 +100,7 @@ footer{padding:26px}
 .student-result-count{margin:0 0 12px;color:#71848c;font-size:12px;white-space:nowrap}
 @media(max-width:700px){.student-tools{grid-template-columns:1fr 1fr;gap:10px;padding:12px}.student-search-label{grid-column:1/-1}.student-result-count{grid-column:1/-1;margin:0}.student-tools input,.student-tools select{font-size:16px}}
 @media(max-width:380px){.student-tools{grid-template-columns:1fr}.student-search-label,.student-result-count{grid-column:1}}
+
+.fee-tools{margin-top:2px}
+.fee-tools .student-result-count{margin-bottom:12px}
+@media(max-width:700px){.fee-tools .student-result-count{grid-column:1/-1}}
