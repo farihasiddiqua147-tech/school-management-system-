@@ -285,9 +285,11 @@ app.post('/api/staff',auth,allow('admin'),validateBody,(req,res)=>{
 
 app.get('/api/attendance',auth,allow('admin','teacher','guardian','student'),(req,res)=>{
  const date=String(req.query.date||new Date().toISOString().slice(0,10));
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
  let sql='SELECT a.*,s.name student_name,s.class_name,s.roll FROM attendance a JOIN students s ON s.id=a.student_id WHERE attendance_date=?',args=[date];
  if(req.user.role==='student'){const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');sql+=' AND s.id=?';args.push(st.id);}
  if(req.user.role==='guardian'){const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);if(!ids.length)return res.json({date,attendance:[]});sql+=' AND s.id IN ('+ids.map(()=>'?').join(',')+')';args.push(...ids);}
+ if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({date,attendance:[]});sql+=' AND s.class_name IN ('+classes.map(()=>'?').join(',')+')';args.push(...classes);}
  res.json({date,attendance:db.prepare(sql+' ORDER BY s.class_name,s.roll').all(...args)});
 });
 app.post('/api/attendance/bulk',auth,allow('admin','teacher'),validateBody,(req,res)=>{
@@ -297,8 +299,12 @@ app.post('/api/attendance/bulk',auth,allow('admin','teacher'),validateBody,(req,
  try{tx();res.json({ok:true,saved:records.length});}catch(e){return fail(res,400,e.message);}
 });
 app.get('/api/homework',auth,(req,res)=>{
- if(req.user.role==='student'){const st=db.prepare('SELECT class_name FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');return res.json({homework:db.prepare('SELECT * FROM homework WHERE class_name=? ORDER BY due_date DESC LIMIT 300').all(st.class_name)});}
- res.json({homework:db.prepare('SELECT * FROM homework ORDER BY due_date DESC LIMIT 300').all()});
+ let sql='SELECT * FROM homework',where=[],args=[];
+ if(req.user.role==='student'){const st=db.prepare('SELECT class_name FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');where.push('class_name=?');args.push(st.class_name);}
+ if(req.user.role==='guardian'){const classes=[...new Set(db.prepare('SELECT class_name FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.class_name).filter(Boolean))];if(!classes.length)return res.json({homework:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
+ if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({homework:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
+ if(where.length)sql+=' WHERE '+where.join(' AND ');
+ res.json({homework:db.prepare(sql+' ORDER BY due_date DESC LIMIT 300').all(...args)});
 });
 app.post('/api/homework',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const b=req.body;if(!b.class_name||!b.subject||!b.title)return fail(res,400,'Class, subject and title required');
@@ -306,7 +312,14 @@ app.post('/api/homework',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const x=db.prepare('INSERT INTO homework(class_name,subject,title,description,due_date,created_by) VALUES(?,?,?,?,?,?)').run(b.class_name,b.subject,b.title,b.description||null,b.due_date||null,req.user.id);
  res.status(201).json({homework:db.prepare('SELECT * FROM homework WHERE id=?').get(x.lastInsertRowid)});
 });
-app.get('/api/exams',auth,(req,res)=>res.json({exams:db.prepare('SELECT * FROM exams ORDER BY exam_date DESC LIMIT 300').all()}));
+app.get('/api/exams',auth,(req,res)=>{
+ let sql='SELECT * FROM exams',where=[],args=[];
+ if(req.user.role==='student'){const st=db.prepare('SELECT class_name FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');where.push('class_name=?');args.push(st.class_name);}
+ if(req.user.role==='guardian'){const classes=[...new Set(db.prepare('SELECT class_name FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.class_name).filter(Boolean))];if(!classes.length)return res.json({exams:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
+ if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({exams:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
+ if(where.length)sql+=' WHERE '+where.join(' AND ');
+ res.json({exams:db.prepare(sql+' ORDER BY exam_date DESC LIMIT 300').all(...args)});
+});
 app.post('/api/exams',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const b=req.body;if(!b.name||!b.class_name)return fail(res,400,'Exam name and class required');
  if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,b.class_name))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
