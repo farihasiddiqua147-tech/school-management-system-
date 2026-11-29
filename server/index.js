@@ -385,6 +385,35 @@ app.post('/api/payments/online',auth,validateBody,(req,res)=>{
  if(!['bkash','nagad'].includes(provider))return fail(res,400,'Unsupported payment provider');
  return res.status(503).json({error:'Online payment gateway is not configured yet. Please use the school office payment option for now.'});
 });
+// Inventory management for school supplies and stock.
+app.get('/api/inventory',auth,allow('admin','accountant'),(req,res)=>{
+ const q=String(req.query.q||'').trim().slice(0,100);
+ const items=q
+  ?db.prepare("SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items WHERE item_name LIKE ? OR category LIKE ? ORDER BY item_name LIMIT 500").all('%'+q+'%','%'+q+'%')
+  :db.prepare('SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items ORDER BY item_name LIMIT 500').all();
+ res.json({items});
+});
+app.post('/api/inventory',auth,allow('admin'),validateBody,(req,res)=>{
+ const b=req.body,itemName=String(b.item_name||'').trim(),category=String(b.category||'').trim(),unit=String(b.unit||'piece').trim(),notes=String(b.notes||'').trim(),quantity=Number(b.quantity??0);
+ if(!itemName||itemName.length>200||category.length>100||unit.length>40||notes.length>2000)return fail(res,400,'ইনভেন্টরির তথ্য সঠিকভাবে দিন');
+ if(!Number.isFinite(quantity)||quantity<0||quantity>1000000000)return fail(res,400,'পরিমাণ শূন্য বা তার বেশি হতে হবে');
+ const x=db.prepare('INSERT INTO inventory_items(item_name,category,quantity,unit,notes,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)').run(itemName,category||null,quantity,unit||'piece',notes||null);
+ res.status(201).json({item:db.prepare('SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items WHERE id=?').get(x.lastInsertRowid)});
+});
+app.patch('/api/inventory/:id',auth,allow('admin','accountant'),validateBody,(req,res)=>{
+ const id=parseId(req.params.id);if(!id)return fail(res,400,'সঠিক item ID দিন');
+ const existing=db.prepare('SELECT * FROM inventory_items WHERE id=?').get(id);if(!existing)return fail(res,404,'ইনভেন্টরি আইটেম পাওয়া যায়নি');
+ const b=req.body,quantity=b.quantity===undefined?existing.quantity:Number(b.quantity);
+ if(!Number.isFinite(quantity)||quantity<0||quantity>1000000000)return fail(res,400,'পরিমাণ শূন্য বা তার বেশি হতে হবে');
+ const notes=b.notes===undefined?existing.notes:String(b.notes).trim();
+ if(notes&&notes.length>2000)return fail(res,400,'নোট ২০০০ অক্ষরের মধ্যে রাখুন');
+ const itemName=b.item_name===undefined?existing.item_name:String(b.item_name).trim();
+ const category=b.category===undefined?existing.category:String(b.category).trim();
+ const unit=b.unit===undefined?existing.unit:String(b.unit).trim();
+ if(!itemName||itemName.length>200||(category||'').length>100||(unit||'').length>40)return fail(res,400,'ইনভেন্টরির তথ্য সঠিকভাবে দিন');
+ db.prepare('UPDATE inventory_items SET item_name=?,category=?,quantity=?,unit=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(itemName,category||null,quantity,unit||'piece',notes||null,id);
+ res.json({item:db.prepare('SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items WHERE id=?').get(id)});
+});
 // Library management: catalogue, loans, and safe one-time returns.
 app.get('/api/library/books',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
  const q=String(req.query.q||'').trim().slice(0,100);
