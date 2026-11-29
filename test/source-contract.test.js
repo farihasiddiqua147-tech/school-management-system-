@@ -60,3 +60,25 @@ test('marksheet GPA is zero when any subject is failed', () => {
   const server = read('server/index.js');
   assert.match(server, /enriched\.some\(s=>s\.point===0\)\?0/);
 });
+
+test('teacher reads for homework, exams, attendance and results are scoped to assigned classes', () => {
+  const server = read('server/index.js');
+  assert.match(server, /app\\.get\\('\/api\/homework',[\\s\\S]*?if\\(req\\.user\\.role===\'teacher\'\\)\\{const classes=teacherClassNames\\(req\\.user\\.id\\)/);
+  assert.match(server, /app\\.get\\('\/api\/exams',[\\s\\S]*?if\\(req\\.user\\.role===\'teacher\'\\)\\{const classes=teacherClassNames\\(req\\.user\\.id\\)/);
+  assert.match(server, /app\\.get\\('\/api\/attendance',[\\s\\S]*?if\\(req\\.user\\.role===\'teacher\'\\)\\{const classes=teacherClassNames\\(req\\.user\\.id\\)/);
+  assert.match(server, /app\\.get\\('\/api\/results',[\\s\\S]*?if\\(req\\.user\\.role===\'teacher\'\\)\\{const classes=teacherClassNames\\(req\\.user\\.id\\)/);
+  assert.match(server, /এই শিক্ষার্থীর মার্কশিট দেখার অনুমতি নেই/);
+});
+
+test('student and guardian homework and exam lists are restricted to linked classes', () => {
+  const server = read('server/index.js');
+  for (const route of ['/api/homework', '/api/exams']) {
+    const start = server.indexOf("app.get('" + route + "'");
+    const next = server.indexOf("\\napp.", start + 1);
+    assert.ok(start >= 0 && next > start, route + ' read route exists');
+    const block = server.slice(start, next);
+    assert.match(block, /req\\.user\\.role===\'student\'/);
+    assert.match(block, /req\\.user\\.role===\'guardian\'/);
+    assert.match(block, /guardian_user_id=\\?/);
+  }
+});
