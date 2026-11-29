@@ -1,4 +1,45 @@
-PRAGMA foreign_keys = ON;
+PRAGMA foreign_keys = ON;\n
+CREATE TABLE IF NOT EXISTS schools (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ slug TEXT NOT NULL UNIQUE,
+ name TEXT NOT NULL,
+ country TEXT NOT NULL DEFAULT 'BD',
+ language TEXT NOT NULL DEFAULT 'bn',
+ currency TEXT NOT NULL DEFAULT 'BDT',
+ timezone TEXT NOT NULL DEFAULT 'Asia/Dhaka',
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','suspended','rejected')),
+ public_listing_enabled INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS subscription_plans (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ code TEXT NOT NULL UNIQUE,
+ name TEXT NOT NULL,
+ price_monthly REAL NOT NULL DEFAULT 0 CHECK(price_monthly >= 0),
+ price_yearly REAL NOT NULL DEFAULT 0 CHECK(price_yearly >= 0),
+ trial_days INTEGER NOT NULL DEFAULT 14 CHECK(trial_days >= 0),
+ max_students INTEGER,
+ features_json TEXT NOT NULL DEFAULT '[]',
+ active INTEGER NOT NULL DEFAULT 1,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS subscriptions (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ school_id INTEGER NOT NULL REFERENCES schools(id),
+ plan_id INTEGER NOT NULL REFERENCES subscription_plans(id),
+ status TEXT NOT NULL DEFAULT 'trialing' CHECK(status IN ('trialing','active','past_due','expired','suspended','cancelled')),
+ trial_ends_at TEXT,
+ current_period_start TEXT,
+ current_period_end TEXT,
+ provider TEXT,
+ provider_reference TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_school_status ON subscriptions(school_id,status);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_expiry ON subscriptions(status,current_period_end);
+
 CREATE TABLE IF NOT EXISTS users (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  name TEXT NOT NULL,
