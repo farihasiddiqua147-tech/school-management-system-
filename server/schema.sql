@@ -1,4 +1,5 @@
-PRAGMA foreign_keys = ON;\n
+PRAGMA foreign_keys = ON;
+
 CREATE TABLE IF NOT EXISTS schools (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  slug TEXT NOT NULL UNIQUE,
