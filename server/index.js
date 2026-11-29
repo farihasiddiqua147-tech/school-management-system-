@@ -57,7 +57,8 @@ db.exec(`
 
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : true }));
-app.use(express.json({ limit: '100kb' }));
+// Branding images are stored as validated data URLs until a persistent object-storage adapter is configured.
+app.use(express.json({ limit: '10mb' }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
 
 const roles = ['admin','teacher','student','guardian','accountant'];
@@ -101,14 +102,44 @@ app.post('/api/users',auth,allow('admin'),validateBody,(req,res)=>{
   } catch(e) { if(String(e.message).includes('UNIQUE')) return fail(res,409,'Email already exists'); throw e; }
 });
 
+const schoolSettingKeys = ['schoolName','logoUrl','schoolCoverUrl','country','language','address','phone','email','academicYear','currency','timezone','smsProvider'];
+const platformBrandingKeys = ['siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteContactEmail'];
+const safeImageValue = value => {
+  const text = String(value || '');
+  if (text.length > 2_100_000) return false;
+  if (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(text)) return true;
+  return /^https:\/\/[^\s]+$/i.test(text);
+};
 app.get('/api/settings',auth,(req,res)=>{
-  const rows=db.prepare('SELECT key,value FROM settings').all(); res.json({settings:Object.fromEntries(rows.map(r=>[r.key,r.value]))});
+  const rows=db.prepare('SELECT key,value FROM settings').all();
+  const all=Object.fromEntries(rows.map(r=>[r.key,r.value]));
+  res.json({settings:Object.fromEntries(schoolSettingKeys.filter(k=>all[k]!==undefined).map(k=>[k,all[k]]))});
 });
 app.put('/api/settings',auth,allow('admin'),validateBody,(req,res)=>{
-  const allowed=['schoolName','logoUrl','address','phone','email','academicYear','currency','timezone','smsProvider'];
   const save=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
-  const tx=db.transaction(()=>{ for(const key of allowed) if(req.body[key]!==undefined) save.run(key,String(req.body[key]).slice(0,2000)); }); tx();
-  res.json({ok:true,settings:Object.fromEntries(db.prepare('SELECT key,value FROM settings').all().map(r=>[r.key,r.value]))});
+  for (const key of ['logoUrl','schoolCoverUrl']) {
+    if (req.body[key] !== undefined && !safeImageValue(req.body[key])) return fail(res,400,'Invalid image format or image is too large');
+  }
+  const tx=db.transaction(()=>{ for(const key of schoolSettingKeys) if(req.body[key]!==undefined) save.run(key,String(req.body[key]).slice(0,2_100_000)); }); tx();
+  const rows=db.prepare('SELECT key,value FROM settings').all();
+  const all=Object.fromEntries(rows.map(r=>[r.key,r.value]));
+  res.json({ok:true,settings:Object.fromEntries(schoolSettingKeys.filter(k=>all[k]!==undefined).map(k=>[k,all[k]]))});
+});
+app.get('/api/public/branding',(req,res)=>{
+  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
+  const branding=Object.fromEntries(rows.map(r=>[r.key,r.value]));
+  res.set('Cache-Control','no-store').json({branding});
+});
+app.put('/api/platform-branding',auth,allow('admin'),validateBody,(req,res)=>{
+  const configuredOwner=String(process.env.PLATFORM_ADMIN_EMAIL || process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  if (!configuredOwner || req.user.email.toLowerCase() !== configuredOwner) return fail(res,403,'শুধু প্ল্যাটফর্ম সুপার অ্যাডমিন এই সেটিংস পরিবর্তন করতে পারবেন');
+  for (const key of ['siteLogoUrl','siteHeroImageUrl']) {
+    if (req.body[key] !== undefined && !safeImageValue(req.body[key])) return fail(res,400,'Invalid image format or image is too large');
+  }
+  const save=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
+  const tx=db.transaction(()=>{ for(const key of platformBrandingKeys) if(req.body[key]!==undefined) save.run(key,String(req.body[key]).slice(0,2_100_000)); }); tx();
+  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
+  res.json({ok:true,settings:Object.fromEntries(rows.map(r=>[r.key,r.value]))});
 });
   
 // Payment gateway credentials are encrypted at rest and never returned by the read API.
