@@ -22,6 +22,7 @@
         <button class="nav-item hidden" data-view="studentPortal">▣ <span>আমার প্যানেল</span></button>
         <button class="nav-item hidden" data-view="teacherPortal">▤ <span>টিচার প্যানেল</span></button>
         <button class="nav-item" data-view="fees">৳ <span>বেতন ও ফি</span></button>
+        <button class="nav-item" data-view="results">★ <span>পরীক্ষা ও ফলাফল</span></button>
         <button class="nav-item" data-view="settings">⚙ <span>অ্যাডমিন সেটিংস</span></button>
       </nav>
       <div class="sidebar-note"><strong>স্কুল পোর্টাল</strong><p>শিক্ষার্থী, উপস্থিতি ও ফি-এর তথ্য সার্ভারের API থেকে লোড হয়।</p></div>
@@ -73,6 +74,27 @@
         <div class="panel"><h3>হোমওয়ার্ক দিন</h3><form id="teacherHomeworkForm" class="form-grid"><label>বিষয়<input name="subject" required /></label><label>শিরোনাম<input name="title" required /></label><label class="full">বিস্তারিত<textarea name="description" rows="2"></textarea></label><label>জমার তারিখ<input name="due_date" type="date" /></label><div class="form-actions"><button class="primary" type="submit">হোমওয়ার্ক প্রকাশ</button></div></form></div>
         <div class="panel"><h3>পরীক্ষা ও নম্বর</h3><form id="teacherExamForm" class="form-grid"><label>পরীক্ষার নাম<input name="name" required /></label><label>পরীক্ষার তারিখ<input name="exam_date" type="date" /></label><div class="form-actions"><button class="primary" type="submit">পরীক্ষা তৈরি</button></div></form><form id="teacherMarksForm" class="form-grid"><label>পরীক্ষা<select name="exam_id" id="teacherExamSelect" required><option value="">পরীক্ষা নির্বাচন</option></select></label><label>শিক্ষার্থী<select name="student_id" id="teacherMarkStudent" required><option value="">শিক্ষার্থী নির্বাচন</option></select></label><label>বিষয়<input name="subject" required /></label><label>প্রাপ্ত নম্বর<input name="marks" type="number" min="0" step="0.01" required /></label><label>পূর্ণমান<input name="max_marks" type="number" min="1" step="0.01" value="100" required /></label><div class="form-actions"><button class="primary" type="submit">নম্বর সংরক্ষণ</button></div></form></div>
         <div class="panel"><h3>আমার ক্লাস রুটিন</h3><div class="table-wrap"><table><thead><tr><th>ক্লাস</th><th>দিন</th><th>পিরিয়ড</th><th>বিষয়</th><th>সময়</th><th>রুম</th></tr></thead><tbody id="teacherRoutineRows"></tbody></table></div></div>
+      </section>
+      <section id="resultsView" class="view hidden">
+        <div class="panel">
+          <div class="panel-head"><div><h3>পরীক্ষা ও ফলাফল ব্যবস্থাপনা</h3><p>পরীক্ষাভিত্তিক ফলাফল, নম্বর ও GPA/গ্রেড দেখুন</p></div><button class="secondary" id="refreshResults" type="button">রিফ্রেশ</button></div>
+          <div class="student-tools results-tools">
+            <label for="resultExamFilter">পরীক্ষা<select id="resultExamFilter"><option value="">সব পরীক্ষা</option></select></label>
+            <label for="resultStudentFilter">শিক্ষার্থী<select id="resultStudentFilter"><option value="">সব শিক্ষার্থী</option></select></label>
+            <label for="resultSearch">খুঁজুন<input id="resultSearch" type="search" placeholder="নাম, বিষয়, শ্রেণি বা রোল..." autocomplete="off" /></label>
+            <p id="resultCount" class="student-result-count" aria-live="polite">ফলাফল লোড হচ্ছে…</p>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>শিক্ষার্থী</th><th>শ্রেণি / রোল</th><th>পরীক্ষা</th><th>বিষয়</th><th>নম্বর</th><th>শতকরা</th><th>কাজ</th></tr></thead><tbody id="resultRows"></tbody></table><p id="emptyResults" class="empty">এখনও কোনো ফলাফল সংরক্ষণ করা হয়নি।</p><p id="noResultMatches" class="empty hidden">এই খোঁজ বা ফিল্টারের সঙ্গে মেলে এমন ফলাফল পাওয়া যায়নি।</p></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>মার্কশিট তৈরি ও প্রিন্ট</h3><p>একজন শিক্ষার্থীর নির্দিষ্ট পরীক্ষার পূর্ণাঙ্গ মার্কশিট দেখুন</p></div></div>
+          <form id="marksheetForm" class="form-grid">
+            <label>পরীক্ষা<select name="exam_id" id="marksheetExam" required><option value="">পরীক্ষা নির্বাচন করুন</option></select></label>
+            <label>শিক্ষার্থী<select name="student_id" id="marksheetStudent" required><option value="">শিক্ষার্থী নির্বাচন করুন</option></select></label>
+            <div class="form-actions"><button class="primary" type="submit">মার্কশিট দেখুন</button></div>
+          </form>
+          <div id="marksheetOutput" class="marksheet-output hidden" aria-live="polite"></div>
+        </div>
       </section>
       <section id="feesView" class="view hidden">
         <div class="panel">
