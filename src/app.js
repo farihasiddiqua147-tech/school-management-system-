@@ -235,7 +235,7 @@ function clearBrandImage(buttonId, inputId, hiddenName, previewId) {
   $(buttonId)?.addEventListener('click', () => {
     const input = $(inputId);
     if (input) input.value = '';
-    const hidden = $(hiddenName);
+    const hidden = document.querySelector('#settingsForm [name="' + hiddenName + '"], #siteBrandingForm [name="' + hiddenName + '"]');
     if (hidden) hidden.value = '';
     setImagePreview(previewId, '');
     settings[hiddenName] = '';
