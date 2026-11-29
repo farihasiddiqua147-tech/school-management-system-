@@ -105,3 +105,13 @@ test('library catalogue and loan APIs enforce roles, availability, class access,
   assert.match(server, /copies_available=MIN\(copies_total,copies_available\+1\)/);
   assert.match(server, /req\.user\.role==='guardian'/);
 });
+
+
+test('inventory APIs restrict roles and validate non-negative stock quantities', () => {
+  const server = read('server/index.js');
+  assert.match(server, /app\.get\('\/api\/inventory',auth,allow\('admin','accountant'\)/);
+  assert.match(server, /app\.post\('\/api\/inventory',auth,allow\('admin'\)/);
+  assert.match(server, /app\.patch\('\/api\/inventory\/:id',auth,allow\('admin','accountant'\)/);
+  assert.match(server, /Number\.isFinite\(quantity\)\|\|quantity<0/);
+  assert.match(server, /UPDATE inventory_items SET item_name=\?,category=\?,quantity=\?,unit=\?,notes=\?,updated_at=CURRENT_TIMESTAMP/);
+});
