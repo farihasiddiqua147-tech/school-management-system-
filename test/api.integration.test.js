@@ -86,6 +86,24 @@ test('API integration: authentication, marksheet GPA, receipt and accounting per
   assert.equal(currentUser.status, 200);
   assert.equal(currentUser.data.user.schoolId, 1, 'bootstrap admin belongs to the legacy school');
 
+  const savedSchoolSettings = await request('/api/settings', {
+    token: adminToken, method: 'PUT',
+    body: { schoolName: 'Integration Academy', country: 'BD', language: 'bn', logoUrl: '' }
+  });
+  assert.equal(savedSchoolSettings.status, 200);
+  assert.equal(savedSchoolSettings.data.settings.schoolName, 'Integration Academy');
+  const readSchoolSettings = await request('/api/settings', { token: adminToken });
+  assert.equal(readSchoolSettings.data.settings.schoolName, 'Integration Academy');
+
+  const savedPlatformBranding = await request('/api/platform-branding', {
+    token: adminToken, method: 'PUT',
+    body: { siteName: 'Raiyan School Cloud', siteTagline: 'School management made simple' }
+  });
+  assert.equal(savedPlatformBranding.status, 200);
+  const publicBranding = await request('/api/public/branding');
+  assert.equal(publicBranding.status, 200);
+  assert.equal(publicBranding.data.branding.siteName, 'Raiyan School Cloud');
+
 
   const unauthSaasOverview = await request('/api/super-admin/overview');
   assert.equal(unauthSaasOverview.status, 401);
