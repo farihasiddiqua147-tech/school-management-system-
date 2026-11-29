@@ -80,6 +80,24 @@ test('API integration: authentication, marksheet GPA, receipt and accounting per
   const adminToken = login.data.token;
   assert.ok(adminToken);
 
+  const currentUser = await request('/api/auth/me', { token: adminToken });
+  assert.equal(currentUser.status, 200);
+  assert.equal(currentUser.data.user.schoolId, 1, 'bootstrap admin belongs to the legacy school');
+
+  const unauthSaasOverview = await request('/api/super-admin/overview');
+  assert.equal(unauthSaasOverview.status, 401);
+  const saasOverview = await request('/api/super-admin/overview', { token: adminToken });
+  assert.equal(saasOverview.status, 200);
+  assert.equal(saasOverview.data.registrationEnabled, false, 'school signup stays disabled until all data routes are tenant-scoped');
+  assert.equal(saasOverview.data.schools.length, 1);
+  assert.ok(saasOverview.data.plans.some(plan => plan.code === 'starter'));
+  const updatedPlan = await request('/api/super-admin/plans/starter', {
+    token: adminToken, method: 'PATCH',
+    body: { priceMonthly: 100, priceYearly: 1000, trialDays: 14, maxStudents: 300, active: true }
+  });
+  assert.equal(updatedPlan.status, 200);
+  assert.equal(updatedPlan.data.plan.price_monthly, 100);
+
   const studentResponse = await request('/api/students', {
     token: adminToken, method: 'POST',
     body: { name: 'Integration Student', class_name: 'Class 1', roll: '1' }
