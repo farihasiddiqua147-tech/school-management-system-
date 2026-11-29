@@ -231,6 +231,21 @@ connectImageUpload('schoolLogoUpload', 'schoolLogoPreview');
 connectImageUpload('schoolCoverUpload', 'schoolCoverPreview');
 connectImageUpload('siteLogoUpload', 'siteLogoPreview');
 connectImageUpload('siteHeroUpload', 'siteHeroPreview');
+function clearBrandImage(buttonId, inputId, hiddenName, previewId) {
+  $(buttonId)?.addEventListener('click', () => {
+    const input = $(inputId);
+    if (input) input.value = '';
+    const hidden = $(hiddenName);
+    if (hidden) hidden.value = '';
+    setImagePreview(previewId, '');
+    settings[hiddenName] = '';
+    toast('ছবিটি সরানো হয়েছে; পরিবর্তন সংরক্ষণ করুন');
+  });
+}
+clearBrandImage('clearSchoolLogo','schoolLogoUpload','logoUrl','schoolLogoPreview');
+clearBrandImage('clearSchoolCover','schoolCoverUpload','schoolCoverUrl','schoolCoverPreview');
+clearBrandImage('clearSiteLogo','siteLogoUpload','siteLogoUrl','siteLogoPreview');
+clearBrandImage('clearSiteHero','siteHeroUpload','siteHeroImageUrl','siteHeroPreview');
 $('settingsForm').addEventListener('submit', async e => {
   e.preventDefault();
   try {
