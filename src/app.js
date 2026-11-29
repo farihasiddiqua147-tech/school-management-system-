@@ -34,6 +34,17 @@ function setImagePreview(id, value, mode = 'logo') {
     image.classList.add('hidden');
   }
 }
+const COUNTRY_CODES = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
+function populateCountryOptions() {
+  const select = $('schoolCountry');
+  if (!select || select.options.length > 1) return;
+  const saved = settings.country || 'BD';
+  const display = new Intl.DisplayNames([settings.language || 'bn'], {type:'region'});
+  COUNTRY_CODES.map(code => ({code,label:display.of(code) || code}))
+    .sort((a,b)=>a.label.localeCompare(b.label,settings.language || 'bn'))
+    .forEach(({code,label})=>select.add(new Option(label,code)));
+  select.value = saved;
+}
 function renderSettings() {
   $('sidebarSchoolName').textContent = settings.schoolName || 'School Manager';
   $('welcomeName').textContent = settings.schoolName || 'School Manager';
@@ -53,8 +64,11 @@ function renderSettings() {
     : '';
   $('yearCount').textContent = settings.academicYear || '—';
   $('profileStatus').textContent = settings.schoolName && settings.address && settings.phone ? 'প্রস্তুত' : 'অসম্পূর্ণ';
+  populateCountryOptions();
   const form = $('settingsForm');
   Object.keys(settings).forEach(k => { if (form.elements[k] && form.elements[k].type !== 'file') form.elements[k].value = settings[k] ?? ''; });
+  const siteForm = $('siteBrandingForm');
+  if (siteForm) for (const key of ['siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteContactEmail']) if (siteForm.elements[key]) siteForm.elements[key].value = settings[key] || '';
   ['logoUrl','schoolCoverUrl','address','phone','email','country','language','currency','timezone'].forEach(k => { if (form.elements[k]) form.elements[k].value = settings[k] || ''; });
   setImagePreview('schoolLogoPreview', settings.logoUrl);
   setImagePreview('schoolCoverPreview', settings.schoolCoverUrl, 'cover');
@@ -227,7 +241,7 @@ $('settingsForm').addEventListener('submit', async e => {
     if (cover) data.schoolCoverUrl = cover;
     data.academicYear = Number(data.academicYear);
     const result = await api('/api/settings', {method:'PUT',body:JSON.stringify(data)});
-    settings = {...DEFAULT_SETTINGS,...result.settings,academicYear:Number(result.settings.academicYear || DEFAULT_SETTINGS.academicYear)};
+    settings = {...settings,...result.settings,academicYear:Number(result.settings.academicYear || DEFAULT_SETTINGS.academicYear)};
     $('schoolLogoUpload').value = ''; $('schoolCoverUpload').value = '';
     renderSettings(); toast('স্কুলের সেটিংস সার্ভারে সংরক্ষণ হয়েছে');
   } catch (error) { toast(error.message); }
@@ -690,11 +704,11 @@ function setTodayDefaults() {
 
 async function init() {
   try {
-    const [me, settingsResult, dashboard] = await Promise.all([
-      api('/api/auth/me'), api('/api/settings'), api('/api/dashboard')
+    const [me, settingsResult, dashboard, publicBrandingResult] = await Promise.all([
+      api('/api/auth/me'), api('/api/settings'), api('/api/dashboard'), api('/api/public/branding')
     ]);
     sessionStorage.setItem('sms_user', JSON.stringify(me.user));
-    settings = {...DEFAULT_SETTINGS,...settingsResult.settings,academicYear:Number(settingsResult.settings.academicYear || DEFAULT_SETTINGS.academicYear)};
+    settings = {...DEFAULT_SETTINGS,...settingsResult.settings,...(publicBrandingResult.branding || {}),academicYear:Number(settingsResult.settings.academicYear || DEFAULT_SETTINGS.academicYear)};
     const roleLabel = {admin:'Administrator',teacher:'Teacher',student:'Student',guardian:'Guardian',accountant:'Accountant'};
     document.querySelector('.admin-chip b').textContent = me.user.name;
     document.querySelector('.admin-chip small').textContent = roleLabel[me.user.role] || me.user.role;
