@@ -22,3 +22,10 @@ Before enabling registration, every read/write API must derive the tenant from t
 4. Add full translation dictionaries and switch all user-visible strings based on the selected language.
 5. Move uploaded media to persistent object storage and verify backups/restore.
 6. Run all automated tests, security checks, and verify both Render services before public release.
+
+
+## Fail-closed runtime guard
+
+The API now rejects authenticated requests from any school other than the existing `legacy-school` with HTTP 503, except for the platform-owner SaaS endpoints. This is intentional defense in depth: some legacy queries still read or write tables without `school_id` predicates, so allowing a second school into the current API would risk cross-school data exposure. A regression test provisions a second school/admin directly in the test database and confirms that the dashboard API is blocked.
+
+This guard is not tenant isolation and does not mean multi-school SaaS is ready. Remove it only after every tenant-owned read/write has been scoped and verified with two-school negative tests, including settings, user management, students, attendance, exams/results, fees/payments, inventory, library, notices, timetable, and reports.
