@@ -83,3 +83,12 @@ test('student and guardian homework and exam lists are restricted to linked clas
     assert.match(block, /guardian_user_id=\?/);
   }
 });
+
+
+test('notices are filtered by the authenticated role and validate audience values', () => {
+  const server = read('server/index.js');
+  assert.match(server, /WHERE published=1 AND \(audience='all' OR audience=\?\)/);
+  assert.match(server, /\.all\(req\.user\.role\)/);
+  assert.match(server, /\['all','admin','teacher','student','guardian','accountant'\]\.includes\(audience\)/);
+  assert.match(server, /title\.length>200\|\|body\.length>10000/);
+});
