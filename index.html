@@ -233,6 +233,24 @@
           </form>
           <p class="notice">এই সেটিংস প্ল্যাটফর্মের পাবলিক লগইন পেজে ব্যবহৃত হবে। ছবির সর্বোচ্চ সাইজ ১.৫ MB।</p>
         </div>
+        <div class="panel hidden" id="saasOverviewPanel">
+          <div class="panel-head"><div><h3>প্ল্যাটফর্ম সুপার অ্যাডমিন</h3><p>স্কুল, সাবস্ক্রিপশন প্ল্যান ও ট্রায়ালের প্রাথমিক নিয়ন্ত্রণ</p></div><span class="pill">Platform owner</span></div>
+          <p class="notice" id="saasOverviewStatus">তথ্য লোড হচ্ছে…</p>
+          <div class="stats-grid" id="saasCounts"></div>
+          <h4>স্কুল অ্যাকাউন্ট</h4>
+          <div class="table-wrap"><table><thead><tr><th>স্কুল</th><th>দেশ</th><th>অবস্থা</th><th>তৈরির তারিখ</th></tr></thead><tbody id="saasSchools"></tbody></table></div>
+          <h4>সাবস্ক্রিপশন প্ল্যান সেটিংস</h4>
+          <form id="saasPlanForm" class="form-grid settings-grid">
+            <label>প্ল্যান<select id="saasPlanCode" name="code"><option value="starter">Starter</option><option value="standard">Standard</option><option value="premium">Premium</option></select></label>
+            <label>মাসিক মূল্য<input id="saasPlanMonthly" type="number" min="0" step="0.01" required /></label>
+            <label>বার্ষিক মূল্য<input id="saasPlanYearly" type="number" min="0" step="0.01" required /></label>
+            <label>ফ্রি ট্রায়াল (দিন)<input id="saasPlanTrial" type="number" min="0" max="90" step="1" required /></label>
+            <label>সর্বোচ্চ শিক্ষার্থী<input id="saasPlanStudents" type="number" min="1" step="1" placeholder="Premium-এর জন্য ফাঁকা রাখুন" /></label>
+            <label>প্ল্যান সক্রিয়<select id="saasPlanActive"><option value="true">সক্রিয়</option><option value="false">নিষ্ক্রিয়</option></select></label>
+            <div class="form-actions"><button type="submit" class="primary">প্ল্যান সংরক্ষণ</button></div>
+          </form>
+          <p class="notice">নিরাপত্তার জন্য স্কুল রেজিস্ট্রেশন এখনো বন্ধ। সব API-তে স্কুলভিত্তিক ডেটা আইসোলেশন পরীক্ষা সম্পন্ন হলে রেজিস্ট্রেশন চালু করা হবে।</p>
+        </div>
         <div class="panel">
           <div class="panel-head"><div><h3>শিক্ষক অ্যাকাউন্ট তৈরি</h3><p>শিক্ষকের লগইন তৈরি করে টিচার প্যানেলে প্রবেশের সুযোগ দিন</p></div></div>
           <form id="teacherForm" class="form-grid">
