@@ -58,7 +58,7 @@ db.exec(`
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : true }));
 // Branding images are stored as validated data URLs until a persistent object-storage adapter is configured.
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '100kb', type: req => !['/api/settings','/api/platform-branding'].includes(req.path) }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
 
 const roles = ['admin','teacher','student','guardian','accountant'];
@@ -116,7 +116,7 @@ app.get('/api/settings',auth,(req,res)=>{
   const all=Object.fromEntries(rows.map(r=>[r.key,r.value]));
   res.json({settings:Object.fromEntries(schoolSettingKeys.filter(k=>all[k]!==undefined).map(k=>[k,all[k]]))});
 });
-app.put('/api/settings',auth,allow('admin'),validateBody,(req,res)=>{
+app.put('/api/settings',auth,allow('admin'),express.json({limit:'10mb'}),validateBody,(req,res)=>{
   const save=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
   for (const key of ['logoUrl','schoolCoverUrl']) {
     if (req.body[key] !== undefined && !safeImageValue(req.body[key])) return fail(res,400,'Invalid image format or image is too large');
@@ -131,7 +131,7 @@ app.get('/api/public/branding',(req,res)=>{
   const branding=Object.fromEntries(rows.map(r=>[r.key,r.value]));
   res.set('Cache-Control','no-store').json({branding});
 });
-app.put('/api/platform-branding',auth,allow('admin'),validateBody,(req,res)=>{
+app.put('/api/platform-branding',auth,allow('admin'),express.json({limit:'10mb'}),validateBody,(req,res)=>{
   const configuredOwner=String(process.env.PLATFORM_ADMIN_EMAIL || process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   if (!configuredOwner || req.user.email.toLowerCase() !== configuredOwner) return fail(res,403,'শুধু প্ল্যাটফর্ম সুপার অ্যাডমিন এই সেটিংস পরিবর্তন করতে পারবেন');
   for (const key of ['siteLogoUrl','siteHeroImageUrl']) {
