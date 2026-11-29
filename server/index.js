@@ -70,6 +70,25 @@ const legacySchool = db.prepare("SELECT id FROM schools WHERE slug='legacy-schoo
 db.exec(`CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
 db.prepare("INSERT OR IGNORE INTO platform_settings(key,value,updated_at) SELECT key,value,updated_at FROM settings WHERE key IN ('siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteContactEmail')").run();
 const schoolSettingStorageKey = (schoolId, key) => Number(schoolId) === Number(legacySchool.id) ? key : String(schoolId) + ':' + key;
+
+// Payment gateway configuration must be unique per school, not global per provider.
+// Keep the old table for migration compatibility; runtime reads/writes use this tenant-safe table.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS school_payment_gateway_settings (
+    school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL CHECK(provider IN ('bkash','nagad')),
+    merchant_id TEXT NOT NULL DEFAULT '',
+    encrypted_credentials TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (school_id, provider)
+  );
+  CREATE INDEX IF NOT EXISTS idx_school_payment_gateway_settings_school ON school_payment_gateway_settings(school_id);
+  INSERT OR IGNORE INTO school_payment_gateway_settings
+    (school_id,provider,merchant_id,encrypted_credentials,enabled,updated_at)
+    SELECT COALESCE(school_id,\u0024{Number(legacySchool.id)}),provider,merchant_id,encrypted_credentials,enabled,updated_at
+    FROM payment_gateway_settings;
+`);
 const tenantTables = [
   'users','settings','students','staff','attendance','homework','exams','results','fees',
   'notices','timetable','library_books','library_loans','inventory_items','audit_logs',
@@ -205,7 +224,7 @@ const gatewayFields = {
   nagad: ['merchantPrivateKey','pgPublicKey']
 };
 app.get('/api/payment-gateways', auth, allow('admin'), (req,res) => {
-  const rows = db.prepare('SELECT provider,merchant_id,encrypted_credentials,enabled,updated_at FROM payment_gateway_settings').all();
+  const rows = db.prepare('SELECT provider,merchant_id,encrypted_credentials,enabled,updated_at FROM school_payment_gateway_settings WHERE school_id=?').all(req.user.school_id);
   const gateways = {};
   for (const provider of ['bkash','nagad']) {
     const row = rows.find(r => r.provider === provider);
@@ -227,7 +246,7 @@ app.put('/api/payment-gateways/:provider', auth, allow('admin'), validateBody, (
   const merchantId = String(req.body.merchantId || '').trim().slice(0,120);
   const enabled = req.body.enabled === true ? 1 : 0;
   const supplied = req.body.credentials && typeof req.body.credentials === 'object' && !Array.isArray(req.body.credentials) ? req.body.credentials : {};
-  const existing = db.prepare('SELECT encrypted_credentials FROM payment_gateway_settings WHERE provider=?').get(provider);
+  const existing = db.prepare('SELECT encrypted_credentials FROM school_payment_gateway_settings WHERE school_id=? AND provider=?').get(req.user.school_id,provider);
   let credentials = {};
   try { credentials = existing ? decryptPaymentCredentials(existing.encrypted_credentials) : {}; }
   catch { return fail(res,500,'Saved payment credentials could not be decrypted. Check the server secret configuration.'); }
@@ -241,10 +260,10 @@ app.put('/api/payment-gateways/:provider', auth, allow('admin'), validateBody, (
     return fail(res,400,'Merchant ID and all required credentials must be saved before enabling this configuration');
   }
   const encrypted = encryptPaymentCredentials(credentials);
-  db.prepare(`INSERT INTO payment_gateway_settings(provider,merchant_id,encrypted_credentials,enabled,updated_at)
-    VALUES(?,?,?,?,CURRENT_TIMESTAMP)
-    ON CONFLICT(provider) DO UPDATE SET merchant_id=excluded.merchant_id,encrypted_credentials=excluded.encrypted_credentials,enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
-    .run(provider,merchantId,encrypted,enabled);
+  db.prepare(`INSERT INTO school_payment_gateway_settings(school_id,provider,merchant_id,encrypted_credentials,enabled,updated_at)
+    VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)
+    ON CONFLICT(school_id,provider) DO UPDATE SET merchant_id=excluded.merchant_id,encrypted_credentials=excluded.encrypted_credentials,enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
+    .run(req.user.school_id,provider,merchantId,encrypted,enabled);
   res.json({ok:true,message:'Payment gateway settings saved securely. Live checkout still requires provider API integration and callback verification.'});
 });
 
