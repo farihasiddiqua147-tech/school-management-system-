@@ -77,6 +77,27 @@
       </section>
       <section id="resultsView" class="view hidden">
         <div class="panel">
+          <div class="panel-head"><div><h3>নতুন পরীক্ষা তৈরি</h3><p>শ্রেণি অনুযায়ী পরীক্ষার নাম, তারিখ ও শিক্ষাবর্ষ সংরক্ষণ করুন</p></div></div>
+          <form id="adminExamForm" class="form-grid">
+            <label>পরীক্ষার নাম<input name="name" required placeholder="যেমন: বার্ষিক পরীক্ষা" /></label>
+            <label>শ্রেণি<select name="class_name" id="adminExamClass" required><option value="">শ্রেণি নির্বাচন করুন</option></select></label>
+            <label>পরীক্ষার তারিখ<input name="exam_date" type="date" /></label>
+            <label>শিক্ষাবর্ষ<input name="academic_year" type="number" min="2000" max="2100" /></label>
+            <div class="form-actions"><button class="primary" type="submit">পরীক্ষা সংরক্ষণ</button></div>
+          </form>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>নম্বর এন্ট্রি / আপডেট</h3><p>নির্বাচিত পরীক্ষার শিক্ষার্থীর বিষয়ভিত্তিক নম্বর সংরক্ষণ করুন</p></div></div>
+          <form id="adminMarksForm" class="form-grid">
+            <label>পরীক্ষা<select name="exam_id" id="adminMarksExam" required><option value="">পরীক্ষা নির্বাচন করুন</option></select></label>
+            <label>শিক্ষার্থী<select name="student_id" id="adminMarksStudent" required><option value="">পরীক্ষা আগে নির্বাচন করুন</option></select></label>
+            <label>বিষয়<input name="subject" required placeholder="যেমন: বাংলা" /></label>
+            <label>প্রাপ্ত নম্বর<input name="marks" type="number" min="0" step="0.01" required /></label>
+            <label>পূর্ণমান<input name="max_marks" type="number" min="1" step="0.01" value="100" required /></label>
+            <div class="form-actions"><button class="primary" type="submit">নম্বর সংরক্ষণ</button></div>
+          </form>
+        </div>
+        <div class="panel">
           <div class="panel-head"><div><h3>পরীক্ষা ও ফলাফল ব্যবস্থাপনা</h3><p>পরীক্ষাভিত্তিক ফলাফল, নম্বর ও GPA/গ্রেড দেখুন</p></div><button class="secondary" id="refreshResults" type="button">রিফ্রেশ</button></div>
           <div class="student-tools results-tools">
             <label for="resultExamFilter">পরীক্ষা<select id="resultExamFilter"><option value="">সব পরীক্ষা</option></select></label>
