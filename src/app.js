@@ -91,7 +91,7 @@ function showView(view) {
   document.querySelectorAll('.view').forEach(el => el.classList.add('hidden'));
   $(view + 'View').classList.remove('hidden');
   document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === view));
-  $('pageTitle').textContent = ({dashboard:'ড্যাশবোর্ড',students:'শিক্ষার্থী',studentPortal:'আমার প্যানেল',teacherPortal:'টিচার প্যানেল',fees:'বেতন ও ফি',results:'পরীক্ষা ও ফলাফল',settings:'অ্যাডমিন সেটিংস'})[view];
+  $('pageTitle').textContent = ({dashboard:'ড্যাশবোর্ড',students:'শিক্ষার্থী',studentPortal:'আমার প্যানেল',teacherPortal:'টিচার প্যানেল',fees:'বেতন ও ফি',results:'পরীক্ষা ও ফলাফল',library:'লাইব্রেরি',inventory:'ইনভেন্টরি',settings:'অ্যাডমিন সেটিংস'})[view];
 }
 document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => { showView(btn.dataset.view); if (btn.dataset.view === 'fees') loadFees(); if (btn.dataset.view === 'results') loadResultsWorkspace(); if (btn.dataset.view === 'library') loadLibrary(); if (btn.dataset.view === 'inventory') loadInventory(); }));
 document.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('click', () => showView(btn.dataset.go)));
@@ -104,6 +104,9 @@ document.querySelector('.topbar').appendChild(logout);
 const adminOnly = user.role === 'admin';
 const studentOnly = user.role === 'student';
 const teacherOnly = user.role === 'teacher';
+const canManageLibrary = ['admin','teacher'].includes(user.role);
+const canSeeLibrary = ['admin','teacher','student','guardian'].includes(user.role);
+const canSeeInventory = ['admin','accountant'].includes(user.role);
 document.querySelectorAll('[data-view="studentPortal"]').forEach(el=>el.classList.toggle('hidden',!studentOnly));
 document.querySelectorAll('[data-view="teacherPortal"]').forEach(el=>el.classList.toggle('hidden',!teacherOnly));
 document.querySelectorAll('[data-view="students"]').forEach(el=>el.classList.toggle('hidden',studentOnly));
@@ -516,9 +519,6 @@ $('marksheetForm').addEventListener('submit', async event => {
 
 
 let libraryBooks = [], libraryLoans = [], inventoryItems = [];
-const canManageLibrary = ['admin','teacher'].includes(user.role);
-const canSeeLibrary = ['admin','teacher','student','guardian'].includes(user.role);
-const canSeeInventory = ['admin','accountant'].includes(user.role);
 function setOptions(select, rows, labelFn, placeholder) {
   if (!select) return;
   const previous = select.value;
