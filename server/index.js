@@ -106,6 +106,7 @@ const schoolSettingKeys = ['schoolName','logoUrl','schoolCoverUrl','country','la
 const platformBrandingKeys = ['siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteContactEmail'];
 const safeImageValue = value => {
   const text = String(value || '');
+  if (text === '') return true;
   if (text.length > 2_100_000) return false;
   if (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(text)) return true;
   return /^https:\/\/[^\s]+$/i.test(text);
