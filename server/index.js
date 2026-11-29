@@ -385,10 +385,16 @@ app.post('/api/payments/online',auth,validateBody,(req,res)=>{
  if(!['bkash','nagad'].includes(provider))return fail(res,400,'Unsupported payment provider');
  return res.status(503).json({error:'Online payment gateway is not configured yet. Please use the school office payment option for now.'});
 });
-app.get('/api/notices',auth,(req,res)=>res.json({notices:db.prepare('SELECT id,title,body,audience,published,created_at FROM notices WHERE published=1 ORDER BY created_at DESC LIMIT 300').all()}));
+app.get('/api/notices',auth,(req,res)=>{
+ const notices=db.prepare("SELECT id,title,body,audience,published,created_at FROM notices WHERE published=1 AND (audience='all' OR audience=?) ORDER BY created_at DESC LIMIT 300").all(req.user.role);
+ res.json({notices});
+});
 app.post('/api/notices',auth,allow('admin','teacher'),validateBody,(req,res)=>{
- const b=req.body;if(!String(b.title||'').trim()||!String(b.body||'').trim())return fail(res,400,'Notice title and body required');
- const x=db.prepare('INSERT INTO notices(title,body,audience,published,created_by) VALUES(?,?,?,?,?)').run(b.title,b.body,b.audience||'all',b.published===false?0:1,req.user.id);
+ const b=req.body,title=String(b.title||'').trim(),body=String(b.body||'').trim(),audience=String(b.audience||'all');
+ if(!title||!body)return fail(res,400,'Notice title and body required');
+ if(title.length>200||body.length>10000)return fail(res,400,'Notice title or body is too long');
+ if(!['all','admin','teacher','student','guardian','accountant'].includes(audience))return fail(res,400,'Invalid notice audience');
+ const x=db.prepare('INSERT INTO notices(title,body,audience,published,created_by) VALUES(?,?,?,?,?)').run(title,body,audience,b.published===false?0:1,req.user.id);
  res.status(201).json({notice:db.prepare('SELECT * FROM notices WHERE id=?').get(x.lastInsertRowid)});
 });
 
