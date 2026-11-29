@@ -92,3 +92,16 @@ test('notices are filtered by the authenticated role and validate audience value
   assert.match(server, /\['all','admin','teacher','student','guardian','accountant'\]\.includes\(audience\)/);
   assert.match(server, /title\.length>200\|\|body\.length>10000/);
 });
+
+
+test('library catalogue and loan APIs enforce roles, availability, class access, and one-time returns', () => {
+  const server = read('server/index.js');
+  assert.match(server, /app\.get\('\/api\/library\/books',auth,allow\('admin','teacher','student','guardian'\)/);
+  assert.match(server, /app\.post\('\/api\/library\/books',auth,allow\('admin'\)/);
+  assert.match(server, /copies_available=copies_available-1 WHERE id=\? AND copies_available>0/);
+  assert.match(server, /teacherCanAccessClass\(req\.user\.id,student\.class_name\)/);
+  assert.match(server, /app\.post\('\/api\/library\/loans\/:id\/return',auth,allow\('admin','teacher'\)/);
+  assert.match(server, /WHERE id=\? AND returned_on IS NULL/);
+  assert.match(server, /copies_available=MIN\(copies_total,copies_available\+1\)/);
+  assert.match(server, /req\.user\.role==='guardian'/);
+});
