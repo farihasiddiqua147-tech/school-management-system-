@@ -91,9 +91,9 @@ function showView(view) {
   document.querySelectorAll('.view').forEach(el => el.classList.add('hidden'));
   $(view + 'View').classList.remove('hidden');
   document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === view));
-  $('pageTitle').textContent = ({dashboard:'ড্যাশবোর্ড',students:'শিক্ষার্থী',studentPortal:'আমার প্যানেল',teacherPortal:'টিচার প্যানেল',fees:'বেতন ও ফি',settings:'অ্যাডমিন সেটিংস'})[view];
+  $('pageTitle').textContent = ({dashboard:'ড্যাশবোর্ড',students:'শিক্ষার্থী',studentPortal:'আমার প্যানেল',teacherPortal:'টিচার প্যানেল',fees:'বেতন ও ফি',results:'পরীক্ষা ও ফলাফল',settings:'অ্যাডমিন সেটিংস'})[view];
 }
-document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => { showView(btn.dataset.view); if (btn.dataset.view === 'fees') loadFees(); }));
+document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => { showView(btn.dataset.view); if (btn.dataset.view === 'fees') loadFees(); if (btn.dataset.view === 'results') loadResultsWorkspace(); }));
 document.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('click', () => showView(btn.dataset.go)));
 $('studentSearch').addEventListener('input', renderStudents);
 $('studentStatusFilter').addEventListener('change', renderStudents);
@@ -109,6 +109,8 @@ document.querySelectorAll('[data-view="teacherPortal"]').forEach(el=>el.classLis
 document.querySelectorAll('[data-view="students"]').forEach(el=>el.classList.toggle('hidden',studentOnly));
 document.querySelectorAll('[data-view="dashboard"]').forEach(el=>el.classList.toggle('hidden',studentOnly||teacherOnly));
 document.querySelectorAll('[data-view="settings"]').forEach(el => el.classList.toggle('hidden', !adminOnly));
+document.querySelectorAll('[data-view="results"]').forEach(el => el.classList.toggle('hidden', !adminOnly));
+if (!adminOnly) $('resultsView').classList.add('hidden');
 const financeRole = ['admin','accountant'].includes(user.role);
 document.querySelectorAll('[data-view="fees"]').forEach(el => el.classList.toggle('hidden', !financeRole));
 if (!financeRole) $('feesView').classList.add('hidden');
@@ -354,6 +356,109 @@ $('teacherMarksForm').addEventListener('submit',async e=>{e.preventDefault();con
 $('teacherClass').addEventListener('change',async()=>{await loadTeacherAttendance();await loadTeacherExams();});
 $('routineAssignForm').addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget).entries());data.period=Number(data.period);try{await api('/api/timetable',{method:'POST',body:JSON.stringify(data)});toast('শিক্ষকের ক্লাস রুটিন বরাদ্দ হয়েছে');}catch(err){toast(err.message);}});
 async function loadRoutineTeachers(){try{const r=await api('/api/staff');const sel=$('routineTeacher');sel.innerHTML='<option value="">শিক্ষক নির্বাচন</option>';(r.staff||[]).filter(x=>x.active&&x.user_id).forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name+' — '+x.designation;sel.appendChild(o);});}catch(e){toast(e.message);}}
+
+
+let currentResults = [];
+let currentExams = [];
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+async function loadResultsWorkspace() {
+  if (!adminOnly) return;
+  try {
+    const [examData, resultData] = await Promise.all([api('/api/exams'), api('/api/results')]);
+    currentExams = examData.exams || [];
+    currentResults = resultData.results || [];
+    [$('resultExamFilter'), $('marksheetExam')].forEach((select, index) => {
+      const selected = select.value;
+      select.innerHTML = index === 0 ? '<option value="">সব পরীক্ষা</option>' : '<option value="">পরীক্ষা নির্বাচন করুন</option>';
+      currentExams.forEach(exam => {
+        const option = document.createElement('option');
+        option.value = exam.id;
+        option.textContent = exam.name + ' · ' + exam.class_name + (exam.exam_date ? ' · ' + exam.exam_date : '');
+        select.appendChild(option);
+      });
+      if ([...select.options].some(option => option.value === selected)) select.value = selected;
+    });
+    [$('resultStudentFilter'), $('marksheetStudent')].forEach((select, index) => {
+      const selected = select.value;
+      select.innerHTML = index === 0 ? '<option value="">সব শিক্ষার্থী</option>' : '<option value="">শিক্ষার্থী নির্বাচন করুন</option>';
+      students.forEach(student => {
+        const option = document.createElement('option');
+        option.value = student.id;
+        option.textContent = student.name + ' — ' + student.class_name + ', রোল ' + student.roll;
+        select.appendChild(option);
+      });
+      if ([...select.options].some(option => option.value === selected)) select.value = selected;
+    });
+    renderResultsTable();
+  } catch (error) { toast(error.message); }
+}
+function renderResultsTable() {
+  const examId = $('resultExamFilter').value;
+  const studentId = $('resultStudentFilter').value;
+  const search = $('resultSearch').value.trim().toLocaleLowerCase();
+  const filtered = currentResults.filter(result => {
+    const haystack = [result.student_name, result.class_name, result.roll, result.exam_name, result.subject]
+      .map(value => String(value ?? '')).join(' ').toLocaleLowerCase();
+    return (!examId || String(result.exam_id) === examId)
+      && (!studentId || String(result.student_id) === studentId)
+      && (!search || haystack.includes(search));
+  });
+  const body = $('resultRows');
+  body.innerHTML = '';
+  $('emptyResults').classList.toggle('hidden', currentResults.length > 0);
+  $('noResultMatches').classList.toggle('hidden', currentResults.length === 0 || filtered.length > 0);
+  $('resultCount').textContent = 'দেখানো হচ্ছে ' + filtered.length.toLocaleString('en-BD') + ' / ' + currentResults.length.toLocaleString('en-BD') + 'টি বিষয়ভিত্তিক ফলাফল';
+  filtered.forEach(result => {
+    const tr = document.createElement('tr');
+    const percent = Number(result.max_marks) > 0 ? Number(result.marks) / Number(result.max_marks) * 100 : 0;
+    const values = [result.student_name, (result.class_name || '—') + ' / ' + (result.roll ?? '—'), result.exam_name, result.subject, result.marks + ' / ' + result.max_marks, percent.toFixed(2) + '%'];
+    values.forEach(value => { const td = document.createElement('td'); td.textContent = value ?? '—'; tr.appendChild(td); });
+    const action = document.createElement('td');
+    const button = document.createElement('button');
+    button.className = 'secondary';
+    button.textContent = 'মার্কশিট';
+    button.addEventListener('click', () => {
+      $('marksheetExam').value = String(result.exam_id);
+      $('marksheetStudent').value = String(result.student_id);
+      $('marksheetForm').requestSubmit();
+    });
+    action.appendChild(button); tr.appendChild(action); body.appendChild(tr);
+  });
+}
+async function loadAndRenderMarksheet(examId, studentId) {
+  const output = $('marksheetOutput');
+  output.classList.remove('hidden');
+  output.textContent = 'মার্কশিট লোড হচ্ছে…';
+  const data = await api('/api/reports/marksheet?exam_id=' + encodeURIComponent(examId) + '&student_id=' + encodeURIComponent(studentId));
+  const student = data.student, exam = data.exam, subjects = data.subjects || [];
+  const totalMarks = data.totalMarks || 0, totalMaxMarks = data.totalMaxMarks || 0;
+  const percentage = data.percentage || 0, gpa = data.gpa || 0, grade = data.grade || 'N/A';
+  const rows = subjects.map(subject => '<tr><td>' + escapeHtml(subject.subject) + '</td><td>' + escapeHtml(subject.marks) + '</td><td>' + escapeHtml(subject.max_marks) + '</td><td>' + Number(subject.percentage || 0).toFixed(2) + '%</td><td>' + escapeHtml(subject.letter || '—') + '</td><td>' + Number(subject.point || 0).toFixed(2) + '</td></tr>').join('');
+  output.innerHTML = '<div class="marksheet-heading"><div><p class="eyebrow">ACADEMIC REPORT</p><h3>' + escapeHtml(settings.schoolName || 'School Management System') + '</h3><p>' + escapeHtml(exam.name) + ' · ' + escapeHtml(exam.exam_date || 'তারিখ নির্ধারিত নয়') + '</p></div><span class="pill">মার্কশিট</span></div>' +
+    '<div class="marksheet-student"><p><b>শিক্ষার্থী:</b> ' + escapeHtml(student.name) + '</p><p><b>শ্রেণি:</b> ' + escapeHtml(student.class_name) + '</p><p><b>রোল:</b> ' + escapeHtml(student.roll) + '</p><p><b>শিক্ষাবর্ষ:</b> ' + escapeHtml(exam.academic_year || settings.academicYear) + '</p></div>' +
+    '<div class="table-wrap"><table><thead><tr><th>বিষয়</th><th>প্রাপ্ত নম্বর</th><th>পূর্ণমান</th><th>শতকরা</th><th>গ্রেড</th><th>গ্রেড পয়েন্ট</th></tr></thead><tbody>' + (rows || '<tr><td colspan="6">এই পরীক্ষার জন্য কোনো নম্বর পাওয়া যায়নি।</td></tr>') + '</tbody></table></div>' +
+    '<div class="marksheet-summary"><div><span>মোট নম্বর</span><strong>' + escapeHtml(totalMarks) + ' / ' + escapeHtml(totalMaxMarks) + '</strong></div><div><span>শতকরা</span><strong>' + Number(percentage).toFixed(2) + '%</strong></div><div><span>GPA</span><strong>' + Number(gpa).toFixed(2) + '</strong></div><div><span>সামগ্রিক গ্রেড</span><strong>' + escapeHtml(grade) + '</strong></div></div>' +
+    '<div class="form-actions marksheet-actions"><button class="primary" type="button" id="printMarksheet">মার্কশিট প্রিন্ট করুন</button></div>';
+  $('printMarksheet').addEventListener('click', () => {
+    const printWindow = window.open('', '_blank', 'noopener,noreferrer');
+    if (!printWindow) { toast('প্রিন্ট উইন্ডো খোলার অনুমতি দিন'); return; }
+    const printable = output.innerHTML.replace(/<div class="form-actions marksheet-actions">[\s\S]*?<\/div>/, '');
+    printWindow.document.write('<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>মার্কশিট - ' + escapeHtml(student.name) + '</title><style>body{font-family:Arial,sans-serif;color:#17323d;padding:24px;max-width:900px;margin:auto}h3{margin:0 0 8px}p{margin:6px 0}.marksheet-heading{display:flex;justify-content:space-between;border-bottom:2px solid #0f766e;padding-bottom:14px}.marksheet-student{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin:18px 0}table{width:100%;border-collapse:collapse;margin:14px 0}th,td{border:1px solid #cbd8dc;padding:9px;text-align:left}.marksheet-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}.marksheet-summary div{border:1px solid #d5e1e4;padding:12px;border-radius:8px}.marksheet-summary span,.marksheet-summary strong{display:block}.marksheet-summary span{font-size:12px;color:#60747c}.marksheet-summary strong{margin-top:7px;font-size:18px}@media print{body{padding:0}}</style></head><body>' + printable + '<script>window.onload=()=>window.print()<\/script></body></html>');
+    printWindow.document.close();
+  });
+}
+$('resultExamFilter').addEventListener('change', renderResultsTable);
+$('resultStudentFilter').addEventListener('change', renderResultsTable);
+$('resultSearch').addEventListener('input', renderResultsTable);
+$('refreshResults').addEventListener('click', async () => { await refreshStudents(); await loadResultsWorkspace(); });
+$('marksheetForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const data = new FormData(event.currentTarget);
+  try { await loadAndRenderMarksheet(data.get('exam_id'), data.get('student_id')); }
+  catch (error) { $('marksheetOutput').textContent = error.message; toast(error.message); }
+});
 
 async function init() {
   try {
