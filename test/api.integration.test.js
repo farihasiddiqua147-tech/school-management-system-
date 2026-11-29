@@ -5,6 +5,8 @@ const net = require('node:net');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const Database = require('better-sqlite3');
+const bcrypt = require('bcryptjs');
 
 async function freePort() {
   const server = net.createServer();
@@ -83,6 +85,20 @@ test('API integration: authentication, marksheet GPA, receipt and accounting per
   const currentUser = await request('/api/auth/me', { token: adminToken });
   assert.equal(currentUser.status, 200);
   assert.equal(currentUser.data.user.schoolId, 1, 'bootstrap admin belongs to the legacy school');
+
+  // Safety gate: a second-school account must not reach APIs that still contain legacy global queries.
+  const fixtureDb = new Database(path.join(tempDir, 'test.sqlite'));
+  const secondSchool = fixtureDb.prepare("INSERT INTO schools(slug,name,country,language,currency,timezone,status) VALUES(?,?,?,?,?,?,?)")
+    .run('second-school', 'Second School', 'BD', 'bn', 'BDT', 'Asia/Dhaka', 'active');
+  fixtureDb.prepare("INSERT INTO users(name,email,password_hash,role,school_id) VALUES(?,?,?,?,?)")
+    .run('Second School Admin', 'second-admin@example.test', bcrypt.hashSync('Second-School-Password-123!', 4), 'admin', secondSchool.lastInsertRowid);
+  fixtureDb.close();
+  const secondLogin = await request('/api/auth/login', {
+    method: 'POST', body: { email: 'second-admin@example.test', password: 'Second-School-Password-123!' }
+  });
+  assert.equal(secondLogin.status, 200, 'second-school credentials can be verified while onboarding remains closed');
+  const blockedSecondSchoolDashboard = await request('/api/dashboard', { token: secondLogin.data.token });
+  assert.equal(blockedSecondSchoolDashboard.status, 503, 'second-school data access must fail closed before tenant scoping is complete');
 
   const unauthSaasOverview = await request('/api/super-admin/overview');
   assert.equal(unauthSaasOverview.status, 401);
