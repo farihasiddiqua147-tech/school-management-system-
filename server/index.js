@@ -105,6 +105,11 @@ function auth(req,res,next) {
     const payload = jwt.verify(header.slice(7), JWT_SECRET);
     const user = db.prepare('SELECT id,name,email,role,active,school_id FROM users WHERE id=?').get(payload.sub);
     if (!user || !user.active) return fail(res,401,'Account unavailable');
+    // Fail closed for any non-legacy tenant until every data route has verified school_id scoping.
+    // This prevents a provisioned second school from reaching legacy global queries by accident.
+    if (Number(user.school_id) !== Number(legacySchool.id) && !req.path.startsWith('/api/super-admin/')) {
+      return fail(res,503,'Multi-school access is temporarily disabled until tenant-isolation checks are complete');
+    }
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
