@@ -369,7 +369,7 @@ async function loadResultsWorkspace() {
     const [examData, resultData] = await Promise.all([api('/api/exams'), api('/api/results')]);
     currentExams = examData.exams || [];
     currentResults = resultData.results || [];
-    [$('resultExamFilter'), $('marksheetExam')].forEach((select, index) => {
+    [$('resultExamFilter'), $('marksheetExam'), $('adminMarksExam')].forEach((select, index) => {
       const selected = select.value;
       select.innerHTML = index === 0 ? '<option value="">সব পরীক্ষা</option>' : '<option value="">পরীক্ষা নির্বাচন করুন</option>';
       currentExams.forEach(exam => {
@@ -391,6 +391,14 @@ async function loadResultsWorkspace() {
       });
       if ([...select.options].some(option => option.value === selected)) select.value = selected;
     });
+    const classSelect = $('adminExamClass');
+    const selectedClass = classSelect.value;
+    classSelect.innerHTML = '<option value="">শ্রেণি নির্বাচন করুন</option>';
+    [...new Set(students.map(student => student.class_name).filter(Boolean))].sort().forEach(className => {
+      const option = document.createElement('option'); option.value = className; option.textContent = className; classSelect.appendChild(option);
+    });
+    if ([...classSelect.options].some(option => option.value === selectedClass)) classSelect.value = selectedClass;
+    refreshAdminMarksStudents();
     renderResultsTable();
   } catch (error) { toast(error.message); }
 }
@@ -449,6 +457,52 @@ async function loadAndRenderMarksheet(examId, studentId) {
     printWindow.document.close();
   });
 }
+function refreshAdminMarksStudents() {
+  const select = $('adminMarksStudent');
+  const exam = currentExams.find(item => String(item.id) === $('adminMarksExam').value);
+  const previous = select.value;
+  select.innerHTML = '<option value="">শিক্ষার্থী নির্বাচন করুন</option>';
+  students.filter(student => !exam || student.class_name === exam.class_name).forEach(student => {
+    const option = document.createElement('option');
+    option.value = student.id;
+    option.textContent = student.name + ' — ' + student.class_name + ', রোল ' + student.roll;
+    select.appendChild(option);
+  });
+  if ([...select.options].some(option => option.value === previous)) select.value = previous;
+}
+$('adminMarksExam').addEventListener('change', refreshAdminMarksStudents);
+$('adminExamForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+  if (data.academic_year) data.academic_year = Number(data.academic_year);
+  try {
+    const result = await api('/api/exams', {method:'POST', body:JSON.stringify(data)});
+    event.currentTarget.reset();
+    await loadResultsWorkspace();
+    $('adminMarksExam').value = String(result.exam.id);
+    refreshAdminMarksStudents();
+    toast('পরীক্ষা তৈরি হয়েছে');
+  } catch (error) { toast(error.message); }
+});
+$('adminMarksForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+  data.exam_id = Number(data.exam_id);
+  data.student_id = Number(data.student_id);
+  data.marks = Number(data.marks);
+  data.max_marks = Number(data.max_marks);
+  if (data.marks < 0 || data.max_marks <= 0 || data.marks > data.max_marks) { toast('প্রাপ্ত নম্বর পূর্ণমানের বেশি হতে পারবে না'); return; }
+  const exam = currentExams.find(item => Number(item.id) === data.exam_id);
+  const student = students.find(item => Number(item.id) === data.student_id);
+  if (!exam || !student || exam.class_name !== student.class_name) { toast('পরীক্ষা ও শিক্ষার্থীর শ্রেণি মিলছে না'); return; }
+  try {
+    await api('/api/results', {method:'POST', body:JSON.stringify(data)});
+    event.currentTarget.reset();
+    refreshAdminMarksStudents();
+    await loadResultsWorkspace();
+    toast('নম্বর সংরক্ষণ হয়েছে');
+  } catch (error) { toast(error.message); }
+});
 $('resultExamFilter').addEventListener('change', renderResultsTable);
 $('resultStudentFilter').addEventListener('change', renderResultsTable);
 $('resultSearch').addEventListener('input', renderResultsTable);
