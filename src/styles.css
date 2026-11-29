@@ -90,3 +90,13 @@ footer{padding:26px}
  #feesView>.panel:first-child .panel-head h3,
  #settingsView>.panel:first-child .panel-head h3{font-size:16px}
 }
+
+
+/* Student directory search and status filters */
+.student-tools{display:grid;grid-template-columns:minmax(220px,2fr) minmax(150px,1fr) auto;align-items:end;gap:14px;margin:0 0 18px;padding:16px;background:linear-gradient(135deg,#f7fbfb,#f3f8fa);border:1px solid #e4edef;border-radius:14px}
+.student-tools label{display:grid;gap:7px;color:#536972;font-size:12px;font-weight:700}
+.student-tools input,.student-tools select{width:100%;min-width:0;padding:12px 13px;border:1px solid #d7e4e7;border-radius:9px;background:#fff;color:#17323d;font:inherit;font-size:13px;outline:none;transition:border-color .18s,box-shadow .18s}
+.student-tools input:focus,.student-tools select:focus{border-color:#0f9b8e;box-shadow:0 0 0 3px #0f9b8e1a}
+.student-result-count{margin:0 0 12px;color:#71848c;font-size:12px;white-space:nowrap}
+@media(max-width:700px){.student-tools{grid-template-columns:1fr 1fr;gap:10px;padding:12px}.student-search-label{grid-column:1/-1}.student-result-count{grid-column:1/-1;margin:0}.student-tools input,.student-tools select{font-size:16px}}
+@media(max-width:380px){.student-tools{grid-template-columns:1fr}.student-search-label,.student-result-count{grid-column:1}}
