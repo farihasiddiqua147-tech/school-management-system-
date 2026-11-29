@@ -84,7 +84,7 @@ db.exec(`
     PRIMARY KEY (school_id, provider)
   );
   CREATE INDEX IF NOT EXISTS idx_school_payment_gateway_settings_school ON school_payment_gateway_settings(school_id);
-
+`);
 const tenantTables = [
   'users','settings','students','staff','attendance','homework','exams','results','fees',
   'notices','timetable','library_books','library_loans','inventory_items','audit_logs',
