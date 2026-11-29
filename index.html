@@ -23,6 +23,8 @@
         <button class="nav-item hidden" data-view="teacherPortal">▤ <span>টিচার প্যানেল</span></button>
         <button class="nav-item" data-view="fees">৳ <span>বেতন ও ফি</span></button>
         <button class="nav-item" data-view="results">★ <span>পরীক্ষা ও ফলাফল</span></button>
+        <button class="nav-item" data-view="library">▤ <span>লাইব্রেরি</span></button>
+        <button class="nav-item" data-view="inventory">▦ <span>ইনভেন্টরি</span></button>
         <button class="nav-item" data-view="settings">⚙ <span>অ্যাডমিন সেটিংস</span></button>
       </nav>
       <div class="sidebar-note"><strong>স্কুল পোর্টাল</strong><p>শিক্ষার্থী, উপস্থিতি ও ফি-এর তথ্য সার্ভারের API থেকে লোড হয়।</p></div>
@@ -155,6 +157,47 @@
             <article class="stat-card"><p>মাধ্যমভিত্তিক হিসাব</p><strong id="ledgerMethods">—</strong></article>
           </div>
           <div class="table-wrap"><table><thead><tr><th>তারিখ</th><th>রসিদ নম্বর</th><th>শিক্ষার্থী</th><th>ফি</th><th>মাধ্যম</th><th>টাকা</th><th>রসিদ</th></tr></thead><tbody id="ledgerRows"></tbody></table><p id="emptyLedger" class="empty">কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি।</p></div>
+        </div>
+      </section>
+      <section id="libraryView" class="view hidden">
+        <div class="panel module-intro"><div><p class="eyebrow">LEARNING RESOURCES</p><h2>লাইব্রেরি ব্যবস্থাপনা</h2><p>বইয়ের তালিকা, স্টক, বই ইস্যু এবং ফেরত এক জায়গা থেকে পরিচালনা করুন।</p></div><div class="module-icon">▤</div></div>
+        <div class="panel" id="libraryBookCreatePanel">
+          <div class="panel-head"><div><h3>নতুন বই যোগ করুন</h3><p>ISBN থাকলে একই ISBN-এর বই পুনরায় যোগ করা যাবে না</p></div></div>
+          <form id="libraryBookForm" class="form-grid">
+            <label>বইয়ের নাম<input name="title" required maxlength="200" /></label><label>লেখক<input name="author" maxlength="160" /></label>
+            <label>ISBN<input name="isbn" maxlength="40" /></label><label>বিভাগ<input name="category" maxlength="100" placeholder="যেমন: বাংলা, বিজ্ঞান" /></label>
+            <label>মোট কপি<input name="copies_total" type="number" min="1" max="10000" value="1" required /></label>
+            <div class="form-actions"><button class="primary" type="submit">বই সংরক্ষণ</button></div>
+          </form>
+        </div>
+        <div class="panel"><div class="panel-head"><div><h3>বইয়ের ক্যাটালগ</h3><p id="libraryBookCount">বইয়ের তালিকা</p></div><button class="secondary" id="refreshLibrary" type="button">রিফ্রেশ</button></div>
+          <div class="student-tools"><label class="student-search-label">বই খুঁজুন<input id="librarySearch" type="search" placeholder="বই, লেখক বা ISBN" /></label><p class="student-result-count" id="libraryBookResultCount">—</p></div>
+          <div class="table-wrap"><table><thead><tr><th>বই</th><th>লেখক</th><th>বিভাগ</th><th>ISBN</th><th>মোট কপি</th><th>উপলব্ধ</th></tr></thead><tbody id="libraryBookRows"></tbody></table><p id="emptyLibraryBooks" class="empty">এখনও কোনো বই যোগ করা হয়নি।</p></div>
+        </div>
+        <div class="panel" id="libraryLoanPanel"><div class="panel-head"><div><h3>বই ইস্যু করুন</h3><p>শিক্ষার্থীকে বই দেওয়ার সময় ফেরতের তারিখ নির্ধারণ করুন</p></div></div>
+          <form id="libraryLoanForm" class="form-grid">
+            <label>বই<select name="book_id" id="libraryLoanBook" required><option value="">বই নির্বাচন</option></select></label>
+            <label>শিক্ষার্থী<select name="student_id" id="libraryLoanStudent" required><option value="">শিক্ষার্থী নির্বাচন</option></select></label>
+            <label>ইস্যুর তারিখ<input name="issued_on" id="libraryIssuedOn" type="date" required /></label><label>ফেরতের তারিখ<input name="due_on" id="libraryDueOn" type="date" required /></label>
+            <div class="form-actions"><button class="primary" type="submit">বই ইস্যু</button></div>
+          </form>
+        </div>
+        <div class="panel"><div class="panel-head"><div><h3>ইস্যু ও ফেরতের রেকর্ড</h3><p>চলমান ও ফেরত দেওয়া বইয়ের হিসাব</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>বই</th><th>শিক্ষার্থী</th><th>ক্লাস</th><th>ইস্যু</th><th>ফেরতের তারিখ</th><th>অবস্থা</th><th>কাজ</th></tr></thead><tbody id="libraryLoanRows"></tbody></table><p id="emptyLibraryLoans" class="empty">এখনও কোনো বই ইস্যু করা হয়নি।</p></div>
+        </div>
+      </section>
+      <section id="inventoryView" class="view hidden">
+        <div class="panel module-intro"><div><p class="eyebrow">SCHOOL ASSETS</p><h2>ইনভেন্টরি ও স্টক</h2><p>স্কুলের সরঞ্জাম, স্টকের পরিমাণ এবং আপডেটের নোট সংরক্ষণ করুন।</p></div><div class="module-icon">▦</div></div>
+        <div class="panel" id="inventoryCreatePanel"><div class="panel-head"><div><h3>নতুন সরঞ্জাম যোগ করুন</h3><p>স্টেশনারি, ল্যাব সরঞ্জাম ও অন্যান্য স্কুল সামগ্রীর হিসাব</p></div></div>
+          <form id="inventoryForm" class="form-grid">
+            <label>আইটেমের নাম<input name="item_name" required maxlength="200" /></label><label>বিভাগ<input name="category" maxlength="100" placeholder="যেমন: স্টেশনারি" /></label>
+            <label>পরিমাণ<input name="quantity" type="number" min="0" step="any" value="0" required /></label><label>একক<input name="unit" maxlength="40" value="piece" required placeholder="টি, প্যাকেট, লিটার" /></label>
+            <label class="full">নোট<textarea name="notes" rows="2" maxlength="2000"></textarea></label><div class="form-actions"><button class="primary" type="submit">স্টক সংরক্ষণ</button></div>
+          </form>
+        </div>
+        <div class="panel"><div class="panel-head"><div><h3>স্টক তালিকা</h3><p id="inventoryCount">আইটেমের তালিকা</p></div><button class="secondary" id="refreshInventory" type="button">রিফ্রেশ</button></div>
+          <div class="student-tools"><label class="student-search-label">আইটেম খুঁজুন<input id="inventorySearch" type="search" placeholder="নাম বা বিভাগ" /></label><p id="inventoryResultCount" class="student-result-count">—</p></div>
+          <div class="table-wrap"><table><thead><tr><th>আইটেম</th><th>বিভাগ</th><th>পরিমাণ</th><th>একক</th><th>নোট</th><th>সর্বশেষ আপডেট</th><th>কাজ</th></tr></thead><tbody id="inventoryRows"></tbody></table><p id="emptyInventory" class="empty">এখনও কোনো সরঞ্জাম যোগ করা হয়নি।</p></div>
         </div>
       </section>
       <section id="settingsView" class="view hidden">
