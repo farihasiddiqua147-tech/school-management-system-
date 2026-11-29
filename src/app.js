@@ -34,23 +34,59 @@ function renderSettings() {
   ['logoUrl','address','phone','email'].forEach(k => { if (form.elements[k]) form.elements[k].value = settings[k] || ''; });
 }
 function renderStudents() {
-  $('studentCount').textContent = students.length;
+  $('studentCount').textContent = students.length.toLocaleString('en-BD');
+  const search = ($('studentSearch')?.value || '').trim().toLocaleLowerCase();
+  const statusFilter = $('studentStatusFilter')?.value || 'all';
+  const filteredStudents = students.filter(student => {
+    const searchable = [
+      student.name,
+      student.class_name || student.className,
+      student.roll,
+      student.guardian_phone || student.phone,
+      student.email
+    ].map(value => String(value ?? '')).join(' ').toLocaleLowerCase();
+    const matchesSearch = !search || searchable.includes(search);
+    const matchesStatus = statusFilter === 'all'
+      || (statusFilter === 'inactive' ? student.status === 'inactive' : student.status !== 'inactive');
+    return matchesSearch && matchesStatus;
+  });
+
   $('studentRows').innerHTML = '';
   $('emptyStudents').classList.toggle('hidden', students.length > 0);
-  students.forEach(s => {
+  const noMatches = $('noStudentMatches');
+  if (noMatches) noMatches.classList.toggle('hidden', students.length === 0 || filteredStudents.length > 0);
+  const resultCount = $('studentResultCount');
+  if (resultCount) {
+    resultCount.textContent = search || statusFilter !== 'all'
+      ? `দেখানো হচ্ছে ${filteredStudents.length.toLocaleString('en-BD')} / ${students.length.toLocaleString('en-BD')} জন`
+      : `মোট ${students.length.toLocaleString('en-BD')} জন শিক্ষার্থী`;
+  }
+
+  filteredStudents.forEach(s => {
     const tr = document.createElement('tr');
     [s.name, s.class_name || s.className, s.roll, s.guardian_phone || s.phone || '—', s.user_id ? 'অ্যাকাউন্ট আছে' : 'নেই'].forEach(v => {
       const td = document.createElement('td'); td.textContent = v ?? '—'; tr.appendChild(td);
     });
-    const action=document.createElement('td');
-    if(adminOnly && s.status==='active'){
-      const btn=document.createElement('button');btn.className='secondary';btn.textContent='নিষ্ক্রিয় করুন';
-      btn.addEventListener('click',async()=>{if(!confirm('এই শিক্ষার্থীর অ্যাকাউন্ট নিষ্ক্রিয় করবেন? পুরোনো রেকর্ড থাকবে।'))return;try{await api('/api/students/'+s.id+'/deactivate',{method:'POST'});await refreshStudents();toast('শিক্ষার্থী অ্যাকাউন্ট নিষ্ক্রিয় হয়েছে');}catch(error){toast(error.message);}});
+    const action = document.createElement('td');
+    if (adminOnly && s.status === 'active') {
+      const btn = document.createElement('button');
+      btn.className = 'secondary';
+      btn.textContent = 'নিষ্ক্রিয় করুন';
+      btn.addEventListener('click', async () => {
+        if (!confirm('এই শিক্ষার্থীর অ্যাকাউন্ট নিষ্ক্রিয় করবেন? পুরোনো রেকর্ড থাকবে।')) return;
+        try {
+          await api('/api/students/' + s.id + '/deactivate', {method:'POST'});
+          await refreshStudents();
+          toast('শিক্ষার্থী অ্যাকাউন্ট নিষ্ক্রিয় হয়েছে');
+        } catch (error) { toast(error.message); }
+      });
       action.appendChild(btn);
-    } else action.textContent=s.status==='inactive'?'নিষ্ক্রিয়':'—';
-    tr.appendChild(action); $('studentRows').appendChild(tr);
+    } else action.textContent = s.status === 'inactive' ? 'নিষ্ক্রিয়' : '—';
+    tr.appendChild(action);
+    $('studentRows').appendChild(tr);
   });
 }
+
 function showView(view) {
   document.querySelectorAll('.view').forEach(el => el.classList.add('hidden'));
   $(view + 'View').classList.remove('hidden');
@@ -59,6 +95,8 @@ function showView(view) {
 }
 document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => { showView(btn.dataset.view); if (btn.dataset.view === 'fees') loadFees(); }));
 document.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('click', () => showView(btn.dataset.go)));
+$('studentSearch').addEventListener('input', renderStudents);
+$('studentStatusFilter').addEventListener('change', renderStudents);
 const logout = document.createElement('button');
 logout.className = 'secondary'; logout.textContent = 'লগআউট'; logout.style.marginLeft = '12px';
 logout.addEventListener('click', () => { sessionStorage.clear(); window.location.href = 'login.html'; });
