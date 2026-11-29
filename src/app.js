@@ -93,7 +93,7 @@ function showView(view) {
   document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === view));
   $('pageTitle').textContent = ({dashboard:'ড্যাশবোর্ড',students:'শিক্ষার্থী',studentPortal:'আমার প্যানেল',teacherPortal:'টিচার প্যানেল',fees:'বেতন ও ফি',results:'পরীক্ষা ও ফলাফল',settings:'অ্যাডমিন সেটিংস'})[view];
 }
-document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => { showView(btn.dataset.view); if (btn.dataset.view === 'fees') loadFees(); if (btn.dataset.view === 'results') loadResultsWorkspace(); }));
+document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => { showView(btn.dataset.view); if (btn.dataset.view === 'fees') loadFees(); if (btn.dataset.view === 'results') loadResultsWorkspace(); if (btn.dataset.view === 'library') loadLibrary(); if (btn.dataset.view === 'inventory') loadInventory(); }));
 document.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('click', () => showView(btn.dataset.go)));
 $('studentSearch').addEventListener('input', renderStudents);
 $('studentStatusFilter').addEventListener('change', renderStudents);
@@ -514,6 +514,107 @@ $('marksheetForm').addEventListener('submit', async event => {
   catch (error) { $('marksheetOutput').textContent = error.message; toast(error.message); }
 });
 
+
+let libraryBooks = [], libraryLoans = [], inventoryItems = [];
+const canManageLibrary = ['admin','teacher'].includes(user.role);
+const canSeeLibrary = ['admin','teacher','student','guardian'].includes(user.role);
+const canSeeInventory = ['admin','accountant'].includes(user.role);
+function setOptions(select, rows, labelFn, placeholder) {
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren(new Option(placeholder, ''));
+  rows.forEach(row => select.add(new Option(labelFn(row), String(row.id))));
+  if ([...select.options].some(option => option.value === previous)) select.value = previous;
+}
+function renderLibraryBooks() {
+  const q = ($('librarySearch')?.value || '').trim().toLocaleLowerCase();
+  const rows = libraryBooks.filter(b => [b.title,b.author,b.isbn,b.category].some(v => String(v || '').toLocaleLowerCase().includes(q)));
+  $('libraryBookRows').replaceChildren();
+  $('emptyLibraryBooks').classList.toggle('hidden', rows.length > 0);
+  $('libraryBookResultCount').textContent = `দেখানো হচ্ছে ${rows.length} / ${libraryBooks.length}টি বই`;
+  $('libraryBookCount').textContent = `মোট ${libraryBooks.length}টি বই`;
+  rows.forEach(book => {
+    const tr = document.createElement('tr');
+    [book.title,book.author || '—',book.category || '—',book.isbn || '—',book.copies_total,book.copies_available].forEach(value => { const td=document.createElement('td');td.textContent=value ?? '—';tr.appendChild(td); });
+    $('libraryBookRows').appendChild(tr);
+  });
+  setOptions($('libraryLoanBook'), libraryBooks.filter(b => Number(b.copies_available) > 0), b => `${b.title} (উপলব্ধ ${b.copies_available})`, 'বই নির্বাচন');
+}
+function renderLibraryLoans() {
+  const body = $('libraryLoanRows'); body.replaceChildren();
+  $('emptyLibraryLoans').classList.toggle('hidden', libraryLoans.length > 0);
+  libraryLoans.forEach(loan => {
+    const tr=document.createElement('tr');
+    [loan.book_title,loan.student_name,loan.class_name,loan.issued_on,loan.due_on].forEach(value=>{const td=document.createElement('td');td.textContent=value || '—';tr.appendChild(td);});
+    const status=document.createElement('td');status.textContent=loan.returned_on ? 'ফেরত হয়েছে' : 'ইস্যু করা আছে';tr.appendChild(status);
+    const action=document.createElement('td');
+    if (canManageLibrary && !loan.returned_on) { const btn=document.createElement('button');btn.className='secondary';btn.textContent='ফেরত নিন';btn.addEventListener('click',async()=>{if(!confirm('বইটি ফেরত নেওয়া হয়েছে নিশ্চিত?'))return;try{await api('/api/library/loans/'+loan.id+'/return',{method:'POST'});await loadLibrary();toast('বই ফেরত নেওয়া হয়েছে');}catch(e){toast(e.message);}});action.appendChild(btn); } else action.textContent=loan.returned_on || '—';
+    tr.appendChild(action);body.appendChild(tr);
+  });
+}
+async function loadLibrary() {
+  if (!canSeeLibrary) return;
+  try {
+    const [books, loans] = await Promise.all([api('/api/library/books'),api('/api/library/loans')]);
+    libraryBooks=books.books || []; libraryLoans=loans.loans || [];
+    renderLibraryBooks(); renderLibraryLoans();
+    setOptions($('libraryLoanStudent'), students.filter(s => s.status !== 'inactive'), s => `${s.name} — ${s.class_name}, রোল ${s.roll}`, 'শিক্ষার্থী নির্বাচন');
+  } catch(e) { toast(e.message); }
+}
+function renderInventory() {
+  const q=($('inventorySearch')?.value || '').trim().toLocaleLowerCase();
+  const rows=inventoryItems.filter(item=>[item.item_name,item.category,item.notes].some(v=>String(v||'').toLocaleLowerCase().includes(q)));
+  $('inventoryRows').replaceChildren();
+  $('emptyInventory').classList.toggle('hidden',rows.length>0);
+  $('inventoryCount').textContent=`মোট ${inventoryItems.length}টি আইটেম`;
+  $('inventoryResultCount').textContent=`দেখানো হচ্ছে ${rows.length} / ${inventoryItems.length}টি`;
+  rows.forEach(item=>{
+    const tr=document.createElement('tr');
+    [item.item_name,item.category||'—',item.quantity,item.unit||'piece',item.notes||'—',item.updated_at||'—'].forEach(value=>{const td=document.createElement('td');td.textContent=value ?? '—';tr.appendChild(td);});
+    const action=document.createElement('td');
+    if (['admin','accountant'].includes(user.role)) {
+      const btn=document.createElement('button');btn.className='secondary';btn.textContent='স্টক আপডেট';
+      btn.addEventListener('click',async()=>{
+        const quantity=prompt(`${item.item_name} — নতুন পরিমাণ লিখুন:`,String(item.quantity));
+        if(quantity===null)return;
+        if(quantity.trim()===''||!Number.isFinite(Number(quantity))||Number(quantity)<0){toast('শূন্য বা তার বেশি সঠিক পরিমাণ দিন');return;}
+        try{await api('/api/inventory/'+item.id,{method:'PATCH',body:JSON.stringify({quantity:Number(quantity)})});await loadInventory();toast('স্টক আপডেট হয়েছে');}catch(e){toast(e.message);}
+      });action.appendChild(btn);
+    } else action.textContent='—';
+    tr.appendChild(action);$('inventoryRows').appendChild(tr);
+  });
+}
+async function loadInventory() {
+  if (!canSeeInventory) return;
+  try { const result=await api('/api/inventory');inventoryItems=result.items||[];renderInventory(); }
+  catch(e){toast(e.message);}
+}
+$('librarySearch').addEventListener('input',renderLibraryBooks);
+$('refreshLibrary').addEventListener('click',loadLibrary);
+$('libraryBookForm').addEventListener('submit',async event=>{
+  event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget).entries());data.copies_total=Number(data.copies_total);
+  try{await api('/api/library/books',{method:'POST',body:JSON.stringify(data)});event.currentTarget.reset();event.currentTarget.elements.copies_total.value='1';await loadLibrary();toast('বই যোগ হয়েছে');}
+  catch(e){toast(e.message);}
+});
+$('libraryLoanForm').addEventListener('submit',async event=>{
+  event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget).entries());data.book_id=Number(data.book_id);data.student_id=Number(data.student_id);
+  if(data.due_on<data.issued_on){toast('ফেরতের তারিখ ইস্যুর তারিখের আগে হতে পারবে না');return;}
+  try{await api('/api/library/loans',{method:'POST',body:JSON.stringify(data)});event.currentTarget.reset();setTodayDefaults();await loadLibrary();toast('বই ইস্যু হয়েছে');}
+  catch(e){toast(e.message);}
+});
+$('inventorySearch').addEventListener('input',renderInventory);
+$('refreshInventory').addEventListener('click',loadInventory);
+$('inventoryForm').addEventListener('submit',async event=>{
+  event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget).entries());data.quantity=Number(data.quantity);
+  try{await api('/api/inventory',{method:'POST',body:JSON.stringify(data)});event.currentTarget.reset();event.currentTarget.elements.unit.value='piece';event.currentTarget.elements.quantity.value='0';await loadInventory();toast('ইনভেন্টরি আইটেম যোগ হয়েছে');}
+  catch(e){toast(e.message);}
+});
+function setTodayDefaults() {
+  const today=new Date();const localDate=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  if ($('libraryIssuedOn') && !$('libraryIssuedOn').value) $('libraryIssuedOn').value=localDate;
+  if ($('libraryDueOn') && !$('libraryDueOn').value) {const due=new Date(today);due.setDate(due.getDate()+14);$('libraryDueOn').value=new Date(due.getTime()-due.getTimezoneOffset()*60000).toISOString().slice(0,10);}
+}
+
 async function init() {
   try {
     const [me, settingsResult, dashboard] = await Promise.all([
@@ -530,7 +631,10 @@ async function init() {
     if (studentOnly) { document.querySelectorAll('.view').forEach(el=>el.classList.add('hidden')); $('studentPortalView').classList.remove('hidden'); $('pageTitle').textContent='আমার প্যানেল'; await loadStudentPortal(); return; }
     if (teacherOnly) { document.querySelectorAll('.view').forEach(el=>el.classList.add('hidden')); $('teacherPortalView').classList.remove('hidden'); $('pageTitle').textContent='টিচার প্যানেল'; await loadTeacherPortal(); await refreshStudents(); return; }
     await refreshStudents();
-    if (!adminOnly) $('settingsView').classList.add('hidden');
+    if (!adminOnly) { $('settingsView').classList.add('hidden'); $('libraryBookCreatePanel').classList.add('hidden'); }
+    if (!canManageLibrary) $('libraryLoanPanel').classList.add('hidden');
+    if (canSeeLibrary) { setTodayDefaults(); await loadLibrary(); }
+    if (canSeeInventory) { if (user.role !== 'admin') $('inventoryCreatePanel').classList.add('hidden'); await loadInventory(); }
     if (financeRole) await loadFees();
     if (adminOnly) { await loadGatewaySettings(); await loadRoutineTeachers(); }
   } catch (error) { toast(error.message); }
