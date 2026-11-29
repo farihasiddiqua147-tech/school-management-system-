@@ -327,8 +327,9 @@ app.get('/api/results',auth,allow('admin','teacher','student','guardian'),(req,r
  if(req.query.exam_id){where.push('r.exam_id=?');args.push(Number(req.query.exam_id));}
  if(req.user.role==='student'){const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');where.push('r.student_id=?');args.push(st.id);}
  if(req.user.role==='guardian'){const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);if(!ids.length)return res.json({results:[]});where.push('r.student_id IN ('+ids.map(()=>'?').join(',')+')');args.push(...ids);}
+ if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({results:[]});where.push('e.class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
  if(where.length)sql+=' WHERE '+where.join(' AND ');
- res.json({results:db.prepare(sql+' ORDER BY e.name,s.class_name,s.roll,r.subject LIMIT 2000').all(...args)});
+ res.json({results:db.prepare(sql+' ORDER BY e.exam_date DESC,s.class_name,s.roll,r.subject LIMIT 2000').all(...args)});
 });
 app.get('/api/fees',auth,allow('admin','accountant'),(req,res)=>{
  let sql='SELECT f.*,s.name student_name,s.class_name,s.roll FROM fees f JOIN students s ON s.id=f.student_id',args=[];
@@ -401,6 +402,8 @@ app.get('/api/reports/marksheet',auth,allow('admin','teacher','student','guardia
   const student=db.prepare('SELECT id,name,class_name,roll,student_code FROM students WHERE id=?').get(studentId);
   const exam=db.prepare('SELECT id,name,class_name,exam_date,academic_year FROM exams WHERE id=?').get(examId);
   if(!student||!exam)return fail(res,404,'Student or exam not found');
+  if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,student.class_name))return fail(res,403,'এই শিক্ষার্থীর মার্কশিট দেখার অনুমতি নেই');
+  if(student.class_name!==exam.class_name)return fail(res,400,'Exam and student must belong to the same class');
   const subjects=db.prepare('SELECT subject,marks,max_marks FROM results WHERE exam_id=? AND student_id=? ORDER BY subject').all(examId,studentId);
   if(!subjects.length)return res.json({student,exam,subjects:[],totalMarks:0,totalMaxMarks:0,percentage:0,gpa:0,grade:'N/A'});
   const enriched=subjects.map(s=>({...s,percentage:Number((s.marks/s.max_marks*100).toFixed(2)),...gradePoint(s.marks/s.max_marks*100)}));
