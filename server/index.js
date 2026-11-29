@@ -315,8 +315,11 @@ app.post('/api/exams',auth,allow('admin','teacher'),validateBody,(req,res)=>{
 });
 app.post('/api/results',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const b=req.body;if(!parseId(b.exam_id)||!parseId(b.student_id)||!String(b.subject||'').trim()||!Number.isFinite(Number(b.marks))||!Number.isFinite(Number(b.max_marks))||Number(b.max_marks)<=0||Number(b.marks)<0||Number(b.marks)>Number(b.max_marks))return fail(res,400,'Valid exam, student, subject and marks are required');
- if(req.user.role==='teacher'){const pair=db.prepare('SELECT e.class_name,s.class_name student_class FROM exams e JOIN students s ON s.id=? WHERE e.id=?').get(b.student_id,b.exam_id);if(!pair||pair.class_name!==pair.student_class||!teacherCanAccessClass(req.user.id,pair.class_name))return fail(res,403,'এই শিক্ষার্থীর ফলাফল সম্পাদনার অনুমতি নেই');}
- db.prepare('INSERT INTO results(exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET marks=excluded.marks,max_marks=excluded.max_marks').run(b.exam_id,b.student_id,b.subject,b.marks,b.max_marks);
+ const pair=db.prepare('SELECT e.class_name,s.class_name student_class FROM exams e JOIN students s ON s.id=? WHERE e.id=?').get(b.student_id,b.exam_id);
+ if(!pair)return fail(res,404,'Exam or student not found');
+ if(pair.class_name!==pair.student_class)return fail(res,400,'Exam and student must belong to the same class');
+ if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,pair.class_name))return fail(res,403,'এই শিক্ষার্থীর ফলাফল সম্পাদনার অনুমতি নেই');
+ db.prepare('INSERT INTO results(exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET marks=excluded.marks,max_marks=excluded.max_marks').run(b.exam_id,b.student_id,String(b.subject).trim(),b.marks,b.max_marks);
  res.json({ok:true});
 });
 app.get('/api/results',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
