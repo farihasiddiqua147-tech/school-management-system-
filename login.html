@@ -1,3 +1,74 @@
 <!doctype html>
-<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>লগইন | School Manager</title><meta name="theme-color" content="#0f766e"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/app-icon.svg" type="image/svg+xml"><link rel="stylesheet" href="src/styles.css"></head>
-<body><main style="max-width:460px;margin:8vh auto;padding:24px"><section class="panel"><h1>স্কুল ম্যানেজমেন্ট লগইন</h1><p>অ্যাডমিন, শিক্ষক অথবা শিক্ষার্থী অ্যাকাউন্ট দিয়ে প্রবেশ করুন।</p><form id="loginForm" class="form-grid"><label>ইমেইল<input name="email" type="email" required autocomplete="username" placeholder="admin@example.com"></label><label>পাসওয়ার্ড<input name="password" type="password" required autocomplete="current-password"></label><button class="primary" type="submit">লগইন</button><p id="message" role="status"></p></form><p><small>সার্ভার চালু না থাকলে বা API ঠিকানা সেট না করলে লগইন কাজ করবে না।</small></p></section></main><script src="src/pwa.js"></script><script src="src/login.js"></script></body></html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d4b50">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>লগইন | School Manager</title>
+  <meta name="description" content="স্কুল ম্যানেজমেন্ট পোর্টালে নিরাপদে প্রবেশ করুন।">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/app-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="src/styles.css">
+  <style>
+    body.login-page{min-height:100vh;background:#f4f8f8;display:grid;place-items:center;padding:28px}
+    .login-layout{width:min(1080px,100%);min-height:630px;display:grid;grid-template-columns:1.02fr .98fr;background:#fff;border:1px solid #e3ecec;border-radius:26px;overflow:hidden;box-shadow:0 28px 90px #123b4317}
+    .login-visual{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;padding:38px;color:#fff;background:linear-gradient(180deg,#0b3d42a8,#0b343be8),url('https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1400&q=85') center/cover no-repeat}
+    .login-brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:16px}
+    .login-brand-mark{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:#ffffff20;border:1px solid #ffffff48;font-size:21px}
+    .login-visual-copy{max-width:390px;margin-bottom:22px}
+    .login-kicker{font-size:11px;letter-spacing:2px;font-weight:700;color:#b6f0e4}
+    .login-visual h2{font-size:clamp(30px,4vw,43px);line-height:1.25;letter-spacing:-1.1px;margin:15px 0}
+    .login-visual p{color:#e0f1ef;line-height:1.9;font-size:14px}
+    .login-trust{font-size:11px;color:#c6e3df}
+    .login-form-side{display:flex;align-items:center;justify-content:center;padding:clamp(25px,5vw,62px)}
+    .login-form-wrap{width:100%;max-width:380px}
+    .login-eyebrow{color:#0a8a7e;font-size:11px;font-weight:800;letter-spacing:1.8px;margin:0 0 10px}
+    .login-form-wrap h1{font-size:30px;letter-spacing:-.8px;color:#17323d;margin:0 0 10px}
+    .login-subtitle{font-size:13px;line-height:1.8;color:#758890;margin:0 0 28px}
+    .login-form{display:grid;gap:17px}
+    .login-form label{display:grid;gap:8px;font-size:12px;font-weight:700;color:#425c65}
+    .login-form input{width:100%;padding:14px 15px;border:1px solid #dce7e8;border-radius:11px;font:inherit;font-size:14px;color:#17323d;outline:none;background:#fbfdfd}
+    .login-form input:focus{border-color:#0b9688;box-shadow:0 0 0 4px #0b968817;background:#fff}
+    .login-form .primary{width:100%;padding:14px;font-size:14px;border-radius:11px;margin-top:4px}
+    #message{font-size:12px;color:#b42318;line-height:1.6;margin:0}
+    .login-help{border-top:1px solid #edf1f2;margin-top:25px;padding-top:18px;font-size:11px;line-height:1.8;color:#8b9ba0}
+    @media(max-width:760px){body.login-page{padding:14px;display:block}.login-layout{grid-template-columns:1fr;min-height:0;border-radius:20px;max-width:480px;margin:4vh auto}.login-visual{min-height:230px;padding:23px 24px;background-position:center 45%}.login-brand-mark{width:38px;height:38px}.login-visual-copy{margin:32px 0 0}.login-visual h2{font-size:26px;margin:8px 0}.login-visual p{font-size:12px;margin-bottom:0}.login-trust{display:none}.login-form-side{padding:30px 24px 28px}.login-form-wrap h1{font-size:26px}.login-subtitle{margin-bottom:22px}}
+    @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+  </style>
+</head>
+<body class="login-page">
+  <main class="login-layout">
+    <section class="login-visual" aria-label="স্কুলের পরিচিতি">
+      <div class="login-brand"><span class="login-brand-mark">S</span><span>School Manager<small style="display:block;font-size:10px;font-weight:400;color:#c4e5e0;margin-top:4px">SCHOOL MANAGEMENT PORTAL</small></span></div>
+      <div class="login-visual-copy">
+        <div class="login-kicker">LEARNING • GROWING • ACHIEVING</div>
+        <h2>শিক্ষার প্রতিটি ধাপ, এখন আরও সহজ।</h2>
+        <p>শিক্ষার্থী, শিক্ষক, উপস্থিতি, ফলাফল ও স্কুলের দৈনন্দিন কার্যক্রম—সবকিছু এক জায়গায়, সুন্দর ও সুসংগঠিতভাবে।</p>
+      </div>
+      <div class="login-trust">সহজ ব্যবস্থাপনা · সুসংগঠিত তথ্য · নিরাপদ প্রবেশ</div>
+    </section>
+    <section class="login-form-side">
+      <div class="login-form-wrap">
+        <p class="login-eyebrow">WELCOME BACK</p>
+        <h1>আপনার অ্যাকাউন্টে প্রবেশ করুন</h1>
+        <p class="login-subtitle">আপনার নির্ধারিত ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।</p>
+        <form id="loginForm" class="login-form">
+          <label>ইমেইল
+            <input name="email" type="email" required autocomplete="username" placeholder="name@school.edu">
+          </label>
+          <label>পাসওয়ার্ড
+            <input name="password" type="password" required autocomplete="current-password" placeholder="আপনার পাসওয়ার্ড">
+          </label>
+          <button class="primary" type="submit">নিরাপদে লগইন করুন <span aria-hidden="true">→</span></button>
+          <p id="message" role="status" aria-live="polite"></p>
+        </form>
+        <div class="login-help">আপনার অ্যাকাউন্টে প্রবেশ করতে সমস্যা হলে স্কুলের প্রশাসকের সঙ্গে যোগাযোগ করুন।</div>
+      </div>
+    </section>
+  </main>
+  <script src="src/pwa.js"></script>
+  <script src="src/login.js"></script>
+</body>
+</html>

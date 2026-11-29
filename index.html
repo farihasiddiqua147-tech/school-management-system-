@@ -22,6 +22,9 @@
         <button class="nav-item hidden" data-view="studentPortal">▣ <span>আমার প্যানেল</span></button>
         <button class="nav-item hidden" data-view="teacherPortal">▤ <span>টিচার প্যানেল</span></button>
         <button class="nav-item" data-view="fees">৳ <span>বেতন ও ফি</span></button>
+        <button class="nav-item" data-view="results">★ <span>পরীক্ষা ও ফলাফল</span></button>
+        <button class="nav-item" data-view="library">▤ <span>লাইব্রেরি</span></button>
+        <button class="nav-item" data-view="inventory">▦ <span>ইনভেন্টরি</span></button>
         <button class="nav-item" data-view="settings">⚙ <span>অ্যাডমিন সেটিংস</span></button>
       </nav>
       <div class="sidebar-note"><strong>স্কুল পোর্টাল</strong><p>শিক্ষার্থী, উপস্থিতি ও ফি-এর তথ্য সার্ভারের API থেকে লোড হয়।</p></div>
@@ -39,6 +42,7 @@
       </section>
       <section id="studentsView" class="view hidden">
         <div class="panel"><div class="panel-head"><div><h3>শিক্ষার্থী তালিকা</h3><p>শিক্ষার্থীদের প্রাথমিক তথ্য পরিচালনা করুন</p></div><button class="primary" id="showStudentForm">＋ শিক্ষার্থী যোগ করুন</button></div>
+          <div class="student-tools"><label class="student-search-label" for="studentSearch">শিক্ষার্থী খুঁজুন<input id="studentSearch" type="search" placeholder="নাম, শ্রেণি, রোল বা ফোন নম্বর..." autocomplete="off" /></label><label class="student-status-label" for="studentStatusFilter">অবস্থা<select id="studentStatusFilter"><option value="all">সব শিক্ষার্থী</option><option value="active">সক্রিয়</option><option value="inactive">নিষ্ক্রিয়</option></select></label><p id="studentResultCount" class="student-result-count" aria-live="polite">তালিকা লোড হচ্ছে…</p></div>
           <form id="studentForm" class="form-grid hidden">
             <label>শিক্ষার্থীর নাম<input required name="name" placeholder="পূর্ণ নাম" /></label>
             <label>শ্রেণি<select name="className"><option>ক্লাস প্লে</option><option>ক্লাস নার্সারি</option><option>Class 1</option><option>Class 2</option><option>Class 3</option><option>Class 4</option><option>Class 5</option><option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option></select></label>
@@ -49,7 +53,7 @@
             <p class="notice">শিক্ষার্থীর লগইন অ্যাকাউন্ট তৈরি করতে ইমেইল ও পাসওয়ার্ড দুটোই দিতে হবে। পাসওয়ার্ড কমপক্ষে ১২ অক্ষরের হতে হবে।</p>
             <div class="form-actions"><button type="button" class="secondary" id="cancelStudent">বাতিল</button><button class="primary" type="submit">সংরক্ষণ করুন</button></div>
           </form>
-          <div class="table-wrap"><table><thead><tr><th>নাম</th><th>শ্রেণি</th><th>রোল</th><th>অভিভাবকের ফোন</th><th>লগইন</th><th>অ্যাকশন</th></tr></thead><tbody id="studentRows"></tbody></table><p id="emptyStudents" class="empty">এখনও কোনো শিক্ষার্থী যোগ করা হয়নি।</p></div>
+          <div class="table-wrap"><table><thead><tr><th>নাম</th><th>শ্রেণি</th><th>রোল</th><th>অভিভাবকের ফোন</th><th>লগইন</th><th>অ্যাকশন</th></tr></thead><tbody id="studentRows"></tbody></table><p id="emptyStudents" class="empty">এখনও কোনো শিক্ষার্থী যোগ করা হয়নি।</p><p id="noStudentMatches" class="empty hidden">এই খোঁজের সঙ্গে মেলে এমন কোনো শিক্ষার্থী পাওয়া যায়নি।</p></div>
         </div>
       </section>
       <section id="studentPortalView" class="view hidden">
@@ -73,6 +77,48 @@
         <div class="panel"><h3>পরীক্ষা ও নম্বর</h3><form id="teacherExamForm" class="form-grid"><label>পরীক্ষার নাম<input name="name" required /></label><label>পরীক্ষার তারিখ<input name="exam_date" type="date" /></label><div class="form-actions"><button class="primary" type="submit">পরীক্ষা তৈরি</button></div></form><form id="teacherMarksForm" class="form-grid"><label>পরীক্ষা<select name="exam_id" id="teacherExamSelect" required><option value="">পরীক্ষা নির্বাচন</option></select></label><label>শিক্ষার্থী<select name="student_id" id="teacherMarkStudent" required><option value="">শিক্ষার্থী নির্বাচন</option></select></label><label>বিষয়<input name="subject" required /></label><label>প্রাপ্ত নম্বর<input name="marks" type="number" min="0" step="0.01" required /></label><label>পূর্ণমান<input name="max_marks" type="number" min="1" step="0.01" value="100" required /></label><div class="form-actions"><button class="primary" type="submit">নম্বর সংরক্ষণ</button></div></form></div>
         <div class="panel"><h3>আমার ক্লাস রুটিন</h3><div class="table-wrap"><table><thead><tr><th>ক্লাস</th><th>দিন</th><th>পিরিয়ড</th><th>বিষয়</th><th>সময়</th><th>রুম</th></tr></thead><tbody id="teacherRoutineRows"></tbody></table></div></div>
       </section>
+      <section id="resultsView" class="view hidden">
+        <div class="panel">
+          <div class="panel-head"><div><h3>নতুন পরীক্ষা তৈরি</h3><p>শ্রেণি অনুযায়ী পরীক্ষার নাম, তারিখ ও শিক্ষাবর্ষ সংরক্ষণ করুন</p></div></div>
+          <form id="adminExamForm" class="form-grid">
+            <label>পরীক্ষার নাম<input name="name" required placeholder="যেমন: বার্ষিক পরীক্ষা" /></label>
+            <label>শ্রেণি<select name="class_name" id="adminExamClass" required><option value="">শ্রেণি নির্বাচন করুন</option></select></label>
+            <label>পরীক্ষার তারিখ<input name="exam_date" type="date" /></label>
+            <label>শিক্ষাবর্ষ<input name="academic_year" type="number" min="2000" max="2100" /></label>
+            <div class="form-actions"><button class="primary" type="submit">পরীক্ষা সংরক্ষণ</button></div>
+          </form>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>নম্বর এন্ট্রি / আপডেট</h3><p>নির্বাচিত পরীক্ষার শিক্ষার্থীর বিষয়ভিত্তিক নম্বর সংরক্ষণ করুন</p></div></div>
+          <form id="adminMarksForm" class="form-grid">
+            <label>পরীক্ষা<select name="exam_id" id="adminMarksExam" required><option value="">পরীক্ষা নির্বাচন করুন</option></select></label>
+            <label>শিক্ষার্থী<select name="student_id" id="adminMarksStudent" required><option value="">পরীক্ষা আগে নির্বাচন করুন</option></select></label>
+            <label>বিষয়<input name="subject" required placeholder="যেমন: বাংলা" /></label>
+            <label>প্রাপ্ত নম্বর<input name="marks" type="number" min="0" step="0.01" required /></label>
+            <label>পূর্ণমান<input name="max_marks" type="number" min="1" step="0.01" value="100" required /></label>
+            <div class="form-actions"><button class="primary" type="submit">নম্বর সংরক্ষণ</button></div>
+          </form>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>পরীক্ষা ও ফলাফল ব্যবস্থাপনা</h3><p>পরীক্ষাভিত্তিক ফলাফল, নম্বর ও GPA/গ্রেড দেখুন</p></div><button class="secondary" id="refreshResults" type="button">রিফ্রেশ</button></div>
+          <div class="student-tools results-tools">
+            <label for="resultExamFilter">পরীক্ষা<select id="resultExamFilter"><option value="">সব পরীক্ষা</option></select></label>
+            <label for="resultStudentFilter">শিক্ষার্থী<select id="resultStudentFilter"><option value="">সব শিক্ষার্থী</option></select></label>
+            <label for="resultSearch">খুঁজুন<input id="resultSearch" type="search" placeholder="নাম, বিষয়, শ্রেণি বা রোল..." autocomplete="off" /></label>
+            <p id="resultCount" class="student-result-count" aria-live="polite">ফলাফল লোড হচ্ছে…</p>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>শিক্ষার্থী</th><th>শ্রেণি / রোল</th><th>পরীক্ষা</th><th>বিষয়</th><th>নম্বর</th><th>শতকরা</th><th>কাজ</th></tr></thead><tbody id="resultRows"></tbody></table><p id="emptyResults" class="empty">এখনও কোনো ফলাফল সংরক্ষণ করা হয়নি।</p><p id="noResultMatches" class="empty hidden">এই খোঁজ বা ফিল্টারের সঙ্গে মেলে এমন ফলাফল পাওয়া যায়নি।</p></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>মার্কশিট তৈরি ও প্রিন্ট</h3><p>একজন শিক্ষার্থীর নির্দিষ্ট পরীক্ষার পূর্ণাঙ্গ মার্কশিট দেখুন</p></div></div>
+          <form id="marksheetForm" class="form-grid">
+            <label>পরীক্ষা<select name="exam_id" id="marksheetExam" required><option value="">পরীক্ষা নির্বাচন করুন</option></select></label>
+            <label>শিক্ষার্থী<select name="student_id" id="marksheetStudent" required><option value="">শিক্ষার্থী নির্বাচন করুন</option></select></label>
+            <div class="form-actions"><button class="primary" type="submit">মার্কশিট দেখুন</button></div>
+          </form>
+          <div id="marksheetOutput" class="marksheet-output hidden" aria-live="polite"></div>
+        </div>
+      </section>
       <section id="feesView" class="view hidden">
         <div class="panel">
           <div class="panel-head"><div><h3>বেতন ও ফি ব্যবস্থাপনা</h3><p>মাসিক বেতন, পরীক্ষার ফি, ভর্তি ফি ও অন্যান্য পাওনা</p></div><span class="pill">BDT ৳</span></div>
@@ -93,7 +139,8 @@
             <article class="stat-card"><p>মোট আদায়</p><strong id="feeCollected">৳0</strong></article>
             <article class="stat-card"><p>মোট বকেয়া</p><strong id="feeDue">৳0</strong></article>
           </div>
-          <div class="table-wrap"><table><thead><tr><th>শিক্ষার্থী</th><th>ফি-এর বিবরণ</th><th>ধার্য</th><th>জমা</th><th>বাকি</th><th>অবস্থা</th><th>কাজ</th></tr></thead><tbody id="feeRows"></tbody></table><p id="emptyFees" class="empty">এখনও কোনো ফি যোগ করা হয়নি।</p></div>
+          <div class="student-tools fee-tools"><label for="feeSearch">ফি খুঁজুন<input id="feeSearch" type="search" placeholder="শিক্ষার্থীর নাম বা ফি-এর বিবরণ..." autocomplete="off" /></label><label for="feeStatusFilter">পেমেন্ট অবস্থা<select id="feeStatusFilter"><option value="all">সব অবস্থা</option><option value="unpaid">বকেয়া</option><option value="partial">আংশিক</option><option value="paid">পরিশোধিত</option></select></label><p id="feeResultCount" class="student-result-count" aria-live="polite">ফি তালিকা</p></div>
+          <div class="table-wrap"><table><thead><tr><th>শিক্ষার্থী</th><th>ফি-এর বিবরণ</th><th>ধার্য</th><th>জমা</th><th>বাকি</th><th>অবস্থা</th><th>কাজ</th></tr></thead><tbody id="feeRows"></tbody></table><p id="emptyFees" class="empty">এখনও কোনো ফি যোগ করা হয়নি।</p><p id="noFeeMatches" class="empty hidden">এই খোঁজ বা ফিল্টারের সঙ্গে মেলে এমন ফি পাওয়া যায়নি।</p></div>
           <p class="notice">বিকাশ/নগদের সরাসরি অনলাইন পেমেন্ট চালু করতে মার্চেন্ট API ও নিরাপদ callback যাচাই যুক্ত করতে হবে। আপাতত এখানে অফিসে পাওয়া পেমেন্টের হিসাব ও রসিদ সংরক্ষণ করা যাবে।</p>
         </div>
         <div class="panel">
@@ -110,6 +157,47 @@
             <article class="stat-card"><p>মাধ্যমভিত্তিক হিসাব</p><strong id="ledgerMethods">—</strong></article>
           </div>
           <div class="table-wrap"><table><thead><tr><th>তারিখ</th><th>রসিদ নম্বর</th><th>শিক্ষার্থী</th><th>ফি</th><th>মাধ্যম</th><th>টাকা</th><th>রসিদ</th></tr></thead><tbody id="ledgerRows"></tbody></table><p id="emptyLedger" class="empty">কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি।</p></div>
+        </div>
+      </section>
+      <section id="libraryView" class="view hidden">
+        <div class="panel module-intro"><div><p class="eyebrow">LEARNING RESOURCES</p><h2>লাইব্রেরি ব্যবস্থাপনা</h2><p>বইয়ের তালিকা, স্টক, বই ইস্যু এবং ফেরত এক জায়গা থেকে পরিচালনা করুন।</p></div><div class="module-icon">▤</div></div>
+        <div class="panel" id="libraryBookCreatePanel">
+          <div class="panel-head"><div><h3>নতুন বই যোগ করুন</h3><p>ISBN থাকলে একই ISBN-এর বই পুনরায় যোগ করা যাবে না</p></div></div>
+          <form id="libraryBookForm" class="form-grid">
+            <label>বইয়ের নাম<input name="title" required maxlength="200" /></label><label>লেখক<input name="author" maxlength="160" /></label>
+            <label>ISBN<input name="isbn" maxlength="40" /></label><label>বিভাগ<input name="category" maxlength="100" placeholder="যেমন: বাংলা, বিজ্ঞান" /></label>
+            <label>মোট কপি<input name="copies_total" type="number" min="1" max="10000" value="1" required /></label>
+            <div class="form-actions"><button class="primary" type="submit">বই সংরক্ষণ</button></div>
+          </form>
+        </div>
+        <div class="panel"><div class="panel-head"><div><h3>বইয়ের ক্যাটালগ</h3><p id="libraryBookCount">বইয়ের তালিকা</p></div><button class="secondary" id="refreshLibrary" type="button">রিফ্রেশ</button></div>
+          <div class="student-tools"><label class="student-search-label">বই খুঁজুন<input id="librarySearch" type="search" placeholder="বই, লেখক বা ISBN" /></label><p class="student-result-count" id="libraryBookResultCount">—</p></div>
+          <div class="table-wrap"><table><thead><tr><th>বই</th><th>লেখক</th><th>বিভাগ</th><th>ISBN</th><th>মোট কপি</th><th>উপলব্ধ</th></tr></thead><tbody id="libraryBookRows"></tbody></table><p id="emptyLibraryBooks" class="empty">এখনও কোনো বই যোগ করা হয়নি।</p></div>
+        </div>
+        <div class="panel" id="libraryLoanPanel"><div class="panel-head"><div><h3>বই ইস্যু করুন</h3><p>শিক্ষার্থীকে বই দেওয়ার সময় ফেরতের তারিখ নির্ধারণ করুন</p></div></div>
+          <form id="libraryLoanForm" class="form-grid">
+            <label>বই<select name="book_id" id="libraryLoanBook" required><option value="">বই নির্বাচন</option></select></label>
+            <label>শিক্ষার্থী<select name="student_id" id="libraryLoanStudent" required><option value="">শিক্ষার্থী নির্বাচন</option></select></label>
+            <label>ইস্যুর তারিখ<input name="issued_on" id="libraryIssuedOn" type="date" required /></label><label>ফেরতের তারিখ<input name="due_on" id="libraryDueOn" type="date" required /></label>
+            <div class="form-actions"><button class="primary" type="submit">বই ইস্যু</button></div>
+          </form>
+        </div>
+        <div class="panel"><div class="panel-head"><div><h3>ইস্যু ও ফেরতের রেকর্ড</h3><p>চলমান ও ফেরত দেওয়া বইয়ের হিসাব</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>বই</th><th>শিক্ষার্থী</th><th>ক্লাস</th><th>ইস্যু</th><th>ফেরতের তারিখ</th><th>অবস্থা</th><th>কাজ</th></tr></thead><tbody id="libraryLoanRows"></tbody></table><p id="emptyLibraryLoans" class="empty">এখনও কোনো বই ইস্যু করা হয়নি।</p></div>
+        </div>
+      </section>
+      <section id="inventoryView" class="view hidden">
+        <div class="panel module-intro"><div><p class="eyebrow">SCHOOL ASSETS</p><h2>ইনভেন্টরি ও স্টক</h2><p>স্কুলের সরঞ্জাম, স্টকের পরিমাণ এবং আপডেটের নোট সংরক্ষণ করুন।</p></div><div class="module-icon">▦</div></div>
+        <div class="panel" id="inventoryCreatePanel"><div class="panel-head"><div><h3>নতুন সরঞ্জাম যোগ করুন</h3><p>স্টেশনারি, ল্যাব সরঞ্জাম ও অন্যান্য স্কুল সামগ্রীর হিসাব</p></div></div>
+          <form id="inventoryForm" class="form-grid">
+            <label>আইটেমের নাম<input name="item_name" required maxlength="200" /></label><label>বিভাগ<input name="category" maxlength="100" placeholder="যেমন: স্টেশনারি" /></label>
+            <label>পরিমাণ<input name="quantity" type="number" min="0" step="any" value="0" required /></label><label>একক<input name="unit" maxlength="40" value="piece" required placeholder="টি, প্যাকেট, লিটার" /></label>
+            <label class="full">নোট<textarea name="notes" rows="2" maxlength="2000"></textarea></label><div class="form-actions"><button class="primary" type="submit">স্টক সংরক্ষণ</button></div>
+          </form>
+        </div>
+        <div class="panel"><div class="panel-head"><div><h3>স্টক তালিকা</h3><p id="inventoryCount">আইটেমের তালিকা</p></div><button class="secondary" id="refreshInventory" type="button">রিফ্রেশ</button></div>
+          <div class="student-tools"><label class="student-search-label">আইটেম খুঁজুন<input id="inventorySearch" type="search" placeholder="নাম বা বিভাগ" /></label><p id="inventoryResultCount" class="student-result-count">—</p></div>
+          <div class="table-wrap"><table><thead><tr><th>আইটেম</th><th>বিভাগ</th><th>পরিমাণ</th><th>একক</th><th>নোট</th><th>সর্বশেষ আপডেট</th><th>কাজ</th></tr></thead><tbody id="inventoryRows"></tbody></table><p id="emptyInventory" class="empty">এখনও কোনো সরঞ্জাম যোগ করা হয়নি।</p></div>
         </div>
       </section>
       <section id="settingsView" class="view hidden">

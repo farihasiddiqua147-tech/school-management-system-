@@ -285,9 +285,11 @@ app.post('/api/staff',auth,allow('admin'),validateBody,(req,res)=>{
 
 app.get('/api/attendance',auth,allow('admin','teacher','guardian','student'),(req,res)=>{
  const date=String(req.query.date||new Date().toISOString().slice(0,10));
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
  let sql='SELECT a.*,s.name student_name,s.class_name,s.roll FROM attendance a JOIN students s ON s.id=a.student_id WHERE attendance_date=?',args=[date];
  if(req.user.role==='student'){const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');sql+=' AND s.id=?';args.push(st.id);}
  if(req.user.role==='guardian'){const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);if(!ids.length)return res.json({date,attendance:[]});sql+=' AND s.id IN ('+ids.map(()=>'?').join(',')+')';args.push(...ids);}
+ if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({date,attendance:[]});sql+=' AND s.class_name IN ('+classes.map(()=>'?').join(',')+')';args.push(...classes);}
  res.json({date,attendance:db.prepare(sql+' ORDER BY s.class_name,s.roll').all(...args)});
 });
 app.post('/api/attendance/bulk',auth,allow('admin','teacher'),validateBody,(req,res)=>{
@@ -297,8 +299,12 @@ app.post('/api/attendance/bulk',auth,allow('admin','teacher'),validateBody,(req,
  try{tx();res.json({ok:true,saved:records.length});}catch(e){return fail(res,400,e.message);}
 });
 app.get('/api/homework',auth,(req,res)=>{
- if(req.user.role==='student'){const st=db.prepare('SELECT class_name FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');return res.json({homework:db.prepare('SELECT * FROM homework WHERE class_name=? ORDER BY due_date DESC LIMIT 300').all(st.class_name)});}
- res.json({homework:db.prepare('SELECT * FROM homework ORDER BY due_date DESC LIMIT 300').all()});
+ let sql='SELECT * FROM homework',where=[],args=[];
+ if(req.user.role==='student'){const st=db.prepare('SELECT class_name FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');where.push('class_name=?');args.push(st.class_name);}
+ if(req.user.role==='guardian'){const classes=[...new Set(db.prepare('SELECT class_name FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.class_name).filter(Boolean))];if(!classes.length)return res.json({homework:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
+ if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({homework:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
+ if(where.length)sql+=' WHERE '+where.join(' AND ');
+ res.json({homework:db.prepare(sql+' ORDER BY due_date DESC LIMIT 300').all(...args)});
 });
 app.post('/api/homework',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const b=req.body;if(!b.class_name||!b.subject||!b.title)return fail(res,400,'Class, subject and title required');
@@ -306,7 +312,14 @@ app.post('/api/homework',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const x=db.prepare('INSERT INTO homework(class_name,subject,title,description,due_date,created_by) VALUES(?,?,?,?,?,?)').run(b.class_name,b.subject,b.title,b.description||null,b.due_date||null,req.user.id);
  res.status(201).json({homework:db.prepare('SELECT * FROM homework WHERE id=?').get(x.lastInsertRowid)});
 });
-app.get('/api/exams',auth,(req,res)=>res.json({exams:db.prepare('SELECT * FROM exams ORDER BY exam_date DESC LIMIT 300').all()}));
+app.get('/api/exams',auth,(req,res)=>{
+ let sql='SELECT * FROM exams',where=[],args=[];
+ if(req.user.role==='student'){const st=db.prepare('SELECT class_name FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');where.push('class_name=?');args.push(st.class_name);}
+ if(req.user.role==='guardian'){const classes=[...new Set(db.prepare('SELECT class_name FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.class_name).filter(Boolean))];if(!classes.length)return res.json({exams:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
+ if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({exams:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
+ if(where.length)sql+=' WHERE '+where.join(' AND ');
+ res.json({exams:db.prepare(sql+' ORDER BY exam_date DESC LIMIT 300').all(...args)});
+});
 app.post('/api/exams',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const b=req.body;if(!b.name||!b.class_name)return fail(res,400,'Exam name and class required');
  if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,b.class_name))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
@@ -315,8 +328,11 @@ app.post('/api/exams',auth,allow('admin','teacher'),validateBody,(req,res)=>{
 });
 app.post('/api/results',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const b=req.body;if(!parseId(b.exam_id)||!parseId(b.student_id)||!String(b.subject||'').trim()||!Number.isFinite(Number(b.marks))||!Number.isFinite(Number(b.max_marks))||Number(b.max_marks)<=0||Number(b.marks)<0||Number(b.marks)>Number(b.max_marks))return fail(res,400,'Valid exam, student, subject and marks are required');
- if(req.user.role==='teacher'){const pair=db.prepare('SELECT e.class_name,s.class_name student_class FROM exams e JOIN students s ON s.id=? WHERE e.id=?').get(b.student_id,b.exam_id);if(!pair||pair.class_name!==pair.student_class||!teacherCanAccessClass(req.user.id,pair.class_name))return fail(res,403,'এই শিক্ষার্থীর ফলাফল সম্পাদনার অনুমতি নেই');}
- db.prepare('INSERT INTO results(exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET marks=excluded.marks,max_marks=excluded.max_marks').run(b.exam_id,b.student_id,b.subject,b.marks,b.max_marks);
+ const pair=db.prepare('SELECT e.class_name,s.class_name student_class FROM exams e JOIN students s ON s.id=? WHERE e.id=?').get(b.student_id,b.exam_id);
+ if(!pair)return fail(res,404,'Exam or student not found');
+ if(pair.class_name!==pair.student_class)return fail(res,400,'Exam and student must belong to the same class');
+ if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,pair.class_name))return fail(res,403,'এই শিক্ষার্থীর ফলাফল সম্পাদনার অনুমতি নেই');
+ db.prepare('INSERT INTO results(exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET marks=excluded.marks,max_marks=excluded.max_marks').run(b.exam_id,b.student_id,String(b.subject).trim(),b.marks,b.max_marks);
  res.json({ok:true});
 });
 app.get('/api/results',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
@@ -324,8 +340,9 @@ app.get('/api/results',auth,allow('admin','teacher','student','guardian'),(req,r
  if(req.query.exam_id){where.push('r.exam_id=?');args.push(Number(req.query.exam_id));}
  if(req.user.role==='student'){const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');where.push('r.student_id=?');args.push(st.id);}
  if(req.user.role==='guardian'){const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);if(!ids.length)return res.json({results:[]});where.push('r.student_id IN ('+ids.map(()=>'?').join(',')+')');args.push(...ids);}
+ if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({results:[]});where.push('e.class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
  if(where.length)sql+=' WHERE '+where.join(' AND ');
- res.json({results:db.prepare(sql+' ORDER BY e.name,s.class_name,s.roll,r.subject LIMIT 2000').all(...args)});
+ res.json({results:db.prepare(sql+' ORDER BY e.exam_date DESC,s.class_name,s.roll,r.subject LIMIT 2000').all(...args)});
 });
 app.get('/api/fees',auth,allow('admin','accountant'),(req,res)=>{
  let sql='SELECT f.*,s.name student_name,s.class_name,s.roll FROM fees f JOIN students s ON s.id=f.student_id',args=[];
@@ -368,10 +385,112 @@ app.post('/api/payments/online',auth,validateBody,(req,res)=>{
  if(!['bkash','nagad'].includes(provider))return fail(res,400,'Unsupported payment provider');
  return res.status(503).json({error:'Online payment gateway is not configured yet. Please use the school office payment option for now.'});
 });
-app.get('/api/notices',auth,(req,res)=>res.json({notices:db.prepare('SELECT id,title,body,audience,published,created_at FROM notices WHERE published=1 ORDER BY created_at DESC LIMIT 300').all()}));
+// Inventory management for school supplies and stock.
+app.get('/api/inventory',auth,allow('admin','accountant'),(req,res)=>{
+ const q=String(req.query.q||'').trim().slice(0,100);
+ const items=q
+  ?db.prepare("SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items WHERE item_name LIKE ? OR category LIKE ? ORDER BY item_name LIMIT 500").all('%'+q+'%','%'+q+'%')
+  :db.prepare('SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items ORDER BY item_name LIMIT 500').all();
+ res.json({items});
+});
+app.post('/api/inventory',auth,allow('admin'),validateBody,(req,res)=>{
+ const b=req.body,itemName=String(b.item_name||'').trim(),category=String(b.category||'').trim(),unit=String(b.unit||'piece').trim(),notes=String(b.notes||'').trim(),quantity=Number(b.quantity??0);
+ if(!itemName||itemName.length>200||category.length>100||unit.length>40||notes.length>2000)return fail(res,400,'ইনভেন্টরির তথ্য সঠিকভাবে দিন');
+ if(!Number.isFinite(quantity)||quantity<0||quantity>1000000000)return fail(res,400,'পরিমাণ শূন্য বা তার বেশি হতে হবে');
+ const x=db.prepare('INSERT INTO inventory_items(item_name,category,quantity,unit,notes,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)').run(itemName,category||null,quantity,unit||'piece',notes||null);
+ res.status(201).json({item:db.prepare('SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items WHERE id=?').get(x.lastInsertRowid)});
+});
+app.patch('/api/inventory/:id',auth,allow('admin','accountant'),validateBody,(req,res)=>{
+ const id=parseId(req.params.id);if(!id)return fail(res,400,'সঠিক item ID দিন');
+ const existing=db.prepare('SELECT * FROM inventory_items WHERE id=?').get(id);if(!existing)return fail(res,404,'ইনভেন্টরি আইটেম পাওয়া যায়নি');
+ const b=req.body,quantity=b.quantity===undefined?existing.quantity:Number(b.quantity);
+ if(!Number.isFinite(quantity)||quantity<0||quantity>1000000000)return fail(res,400,'পরিমাণ শূন্য বা তার বেশি হতে হবে');
+ const notes=b.notes===undefined?existing.notes:String(b.notes).trim();
+ if(notes&&notes.length>2000)return fail(res,400,'নোট ২০০০ অক্ষরের মধ্যে রাখুন');
+ const itemName=b.item_name===undefined?existing.item_name:String(b.item_name).trim();
+ const category=b.category===undefined?existing.category:String(b.category).trim();
+ const unit=b.unit===undefined?existing.unit:String(b.unit).trim();
+ if(!itemName||itemName.length>200||(category||'').length>100||(unit||'').length>40)return fail(res,400,'ইনভেন্টরির তথ্য সঠিকভাবে দিন');
+ db.prepare('UPDATE inventory_items SET item_name=?,category=?,quantity=?,unit=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(itemName,category||null,quantity,unit||'piece',notes||null,id);
+ res.json({item:db.prepare('SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items WHERE id=?').get(id)});
+});
+// Library management: catalogue, loans, and safe one-time returns.
+app.get('/api/library/books',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
+ const q=String(req.query.q||'').trim().slice(0,100);
+ const books=q
+  ?db.prepare("SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE title LIKE ? OR author LIKE ? OR isbn LIKE ? ORDER BY title LIMIT 300").all('%'+q+'%','%'+q+'%','%'+q+'%')
+  :db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books ORDER BY title LIMIT 300').all();
+ res.json({books});
+});
+app.post('/api/library/books',auth,allow('admin'),validateBody,(req,res)=>{
+ const b=req.body,title=String(b.title||'').trim(),author=String(b.author||'').trim(),isbn=String(b.isbn||'').trim(),category=String(b.category||'').trim();
+ const copies=Number(b.copies_total??1);
+ if(!title||title.length>200||author.length>160||isbn.length>40||category.length>100)return fail(res,400,'বইয়ের তথ্য সঠিকভাবে দিন');
+ if(!Number.isInteger(copies)||copies<1||copies>10000)return fail(res,400,'বইয়ের কপি ১ থেকে ১০,০০০ এর মধ্যে হতে হবে');
+ try {
+  const x=db.prepare('INSERT INTO library_books(isbn,title,author,category,copies_total,copies_available) VALUES(?,?,?,?,?,?)').run(isbn||null,title,author||null,category||null,copies,copies);
+  res.status(201).json({book:db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE id=?').get(x.lastInsertRowid)});
+ } catch(e) { if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই ISBN দিয়ে বই আগে থেকেই আছে'); throw e; }
+});
+app.get('/api/library/loans',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
+ let sql="SELECT l.id,l.book_id,l.student_id,l.issued_on,l.due_on,l.returned_on,b.title book_title,s.name student_name,s.class_name,s.roll FROM library_loans l JOIN library_books b ON b.id=l.book_id JOIN students s ON s.id=l.student_id WHERE 1=1",args=[];
+ if(req.user.role==='student'){
+  const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);
+  if(!st)return fail(res,404,'Student profile not linked');
+  sql+=' AND l.student_id=?';args.push(st.id);
+ } else if(req.user.role==='guardian'){
+  const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);
+  if(!ids.length)return res.json({loans:[]});
+  sql+=' AND l.student_id IN ('+ids.map(()=>'?').join(',')+')';args.push(...ids);
+ } else if(req.user.role==='teacher'){
+  const classes=teacherClassNames(req.user.id);
+  if(!classes.length)return res.json({loans:[]});
+  sql+=' AND s.class_name IN ('+classes.map(()=>'?').join(',')+')';args.push(...classes);
+ }
+ res.json({loans:db.prepare(sql+' ORDER BY l.created_at DESC LIMIT 500').all(...args)});
+});
+app.post('/api/library/loans',auth,allow('admin','teacher'),validateBody,(req,res)=>{
+ const bookId=parseId(req.body.book_id),studentId=parseId(req.body.student_id),issuedOn=String(req.body.issued_on||new Date().toISOString().slice(0,10)),dueOn=String(req.body.due_on||'');
+ if(!bookId||!studentId||!/^\d{4}-\d{2}-\d{2}$/.test(issuedOn)||!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)||dueOn<issuedOn)return fail(res,400,'বই, শিক্ষার্থী ও সঠিক ইস্যু/ফেরতের তারিখ দিন');
+ const student=db.prepare('SELECT id,class_name FROM students WHERE id=? AND active=1').get(studentId);
+ if(!student)return fail(res,404,'সক্রিয় শিক্ষার্থী পাওয়া যায়নি');
+ if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,student.class_name))return fail(res,403,'শুধু দায়িত্বপ্রাপ্ত ক্লাসের শিক্ষার্থীকে বই দেওয়া যাবে');
+ const issue=db.transaction(()=>{
+  const book=db.prepare('SELECT id,copies_available FROM library_books WHERE id=?').get(bookId);
+  if(!book)throw new Error('বই পাওয়া যায়নি');
+  if(book.copies_available<1)throw new Error('এই বইয়ের কোনো কপি বর্তমানে উপলব্ধ নেই');
+  const active=db.prepare('SELECT id FROM library_loans WHERE book_id=? AND student_id=? AND returned_on IS NULL').get(bookId,studentId);
+  if(active)throw new Error('এই শিক্ষার্থীর কাছে বইটির একটি কপি আগে থেকেই ইস্যু করা আছে');
+  db.prepare('UPDATE library_books SET copies_available=copies_available-1 WHERE id=? AND copies_available>0').run(bookId);
+  const x=db.prepare('INSERT INTO library_loans(book_id,student_id,issued_on,due_on,issued_by) VALUES(?,?,?,?,?)').run(bookId,studentId,issuedOn,dueOn,req.user.id);
+  return db.prepare('SELECT * FROM library_loans WHERE id=?').get(x.lastInsertRowid);
+ });
+ try {res.status(201).json({loan:issue()});}catch(e){return fail(res,400,e.message);}
+});
+app.post('/api/library/loans/:id/return',auth,allow('admin','teacher'),(req,res)=>{
+ const id=parseId(req.params.id);if(!id)return fail(res,400,'সঠিক loan ID দিন');
+ const ret=db.transaction(()=>{
+  const loan=db.prepare('SELECT l.*,s.class_name FROM library_loans l JOIN students s ON s.id=l.student_id WHERE l.id=?').get(id);
+  if(!loan)throw new Error('বই ইস্যুর রেকর্ড পাওয়া যায়নি');
+  if(loan.returned_on)return {alreadyReturned:true};
+  if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,loan.class_name))throw new Error('এই বই ফেরত নেওয়ার অনুমতি নেই');
+  const today=new Date().toISOString().slice(0,10);
+  db.prepare('UPDATE library_loans SET returned_on=? WHERE id=? AND returned_on IS NULL').run(today,id);
+  db.prepare('UPDATE library_books SET copies_available=MIN(copies_total,copies_available+1) WHERE id=?').run(loan.book_id);
+  return {alreadyReturned:false};
+ });
+ try {const result=ret();res.json({ok:true,...result});}catch(e){return fail(res,e.message.includes('অনুমতি')?403:400,e.message);}
+});
+app.get('/api/notices',auth,(req,res)=>{
+ const notices=db.prepare("SELECT id,title,body,audience,published,created_at FROM notices WHERE published=1 AND (audience='all' OR audience=?) ORDER BY created_at DESC LIMIT 300").all(req.user.role);
+ res.json({notices});
+});
 app.post('/api/notices',auth,allow('admin','teacher'),validateBody,(req,res)=>{
- const b=req.body;if(!String(b.title||'').trim()||!String(b.body||'').trim())return fail(res,400,'Notice title and body required');
- const x=db.prepare('INSERT INTO notices(title,body,audience,published,created_by) VALUES(?,?,?,?,?)').run(b.title,b.body,b.audience||'all',b.published===false?0:1,req.user.id);
+ const b=req.body,title=String(b.title||'').trim(),body=String(b.body||'').trim(),audience=String(b.audience||'all');
+ if(!title||!body)return fail(res,400,'Notice title and body required');
+ if(title.length>200||body.length>10000)return fail(res,400,'Notice title or body is too long');
+ if(!['all','admin','teacher','student','guardian','accountant'].includes(audience))return fail(res,400,'Invalid notice audience');
+ const x=db.prepare('INSERT INTO notices(title,body,audience,published,created_by) VALUES(?,?,?,?,?)').run(title,body,audience,b.published===false?0:1,req.user.id);
  res.status(201).json({notice:db.prepare('SELECT * FROM notices WHERE id=?').get(x.lastInsertRowid)});
 });
 
@@ -398,6 +517,8 @@ app.get('/api/reports/marksheet',auth,allow('admin','teacher','student','guardia
   const student=db.prepare('SELECT id,name,class_name,roll,student_code FROM students WHERE id=?').get(studentId);
   const exam=db.prepare('SELECT id,name,class_name,exam_date,academic_year FROM exams WHERE id=?').get(examId);
   if(!student||!exam)return fail(res,404,'Student or exam not found');
+  if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,student.class_name))return fail(res,403,'এই শিক্ষার্থীর মার্কশিট দেখার অনুমতি নেই');
+  if(student.class_name!==exam.class_name)return fail(res,400,'Exam and student must belong to the same class');
   const subjects=db.prepare('SELECT subject,marks,max_marks FROM results WHERE exam_id=? AND student_id=? ORDER BY subject').all(examId,studentId);
   if(!subjects.length)return res.json({student,exam,subjects:[],totalMarks:0,totalMaxMarks:0,percentage:0,gpa:0,grade:'N/A'});
   const enriched=subjects.map(s=>({...s,percentage:Number((s.marks/s.max_marks*100).toFixed(2)),...gradePoint(s.marks/s.max_marks*100)}));

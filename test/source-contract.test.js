@@ -60,3 +60,75 @@ test('marksheet GPA is zero when any subject is failed', () => {
   const server = read('server/index.js');
   assert.match(server, /enriched\.some\(s=>s\.point===0\)\?0/);
 });
+
+
+test('teacher reads for homework, exams, attendance and results are scoped to assigned classes', () => {
+  const server = read('server/index.js');
+  assert.match(server, /app\.get\('\/api\/homework',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
+  assert.match(server, /app\.get\('\/api\/exams',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
+  assert.match(server, /app\.get\('\/api\/attendance',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
+  assert.match(server, /app\.get\('\/api\/results',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
+  assert.match(server, /এই শিক্ষার্থীর মার্কশিট দেখার অনুমতি নেই/);
+});
+
+test('student and guardian homework and exam lists are restricted to linked classes', () => {
+  const server = read('server/index.js');
+  for (const route of ['/api/homework', '/api/exams']) {
+    const start = server.indexOf("app.get('" + route + "'");
+    const next = server.indexOf("\napp.", start + 1);
+    assert.ok(start >= 0 && next > start, route + ' read route exists');
+    const block = server.slice(start, next);
+    assert.match(block, /req\.user\.role==='student'/);
+    assert.match(block, /req\.user\.role==='guardian'/);
+    assert.match(block, /guardian_user_id=\?/);
+  }
+});
+
+
+test('notices are filtered by the authenticated role and validate audience values', () => {
+  const server = read('server/index.js');
+  assert.match(server, /WHERE published=1 AND \(audience='all' OR audience=\?\)/);
+  assert.match(server, /\.all\(req\.user\.role\)/);
+  assert.match(server, /\['all','admin','teacher','student','guardian','accountant'\]\.includes\(audience\)/);
+  assert.match(server, /title\.length>200\|\|body\.length>10000/);
+});
+
+
+test('library catalogue and loan APIs enforce roles, availability, class access, and one-time returns', () => {
+  const server = read('server/index.js');
+  assert.match(server, /app\.get\('\/api\/library\/books',auth,allow\('admin','teacher','student','guardian'\)/);
+  assert.match(server, /app\.post\('\/api\/library\/books',auth,allow\('admin'\)/);
+  assert.match(server, /copies_available=copies_available-1 WHERE id=\? AND copies_available>0/);
+  assert.match(server, /teacherCanAccessClass\(req\.user\.id,student\.class_name\)/);
+  assert.match(server, /app\.post\('\/api\/library\/loans\/:id\/return',auth,allow\('admin','teacher'\)/);
+  assert.match(server, /WHERE id=\? AND returned_on IS NULL/);
+  assert.match(server, /copies_available=MIN\(copies_total,copies_available\+1\)/);
+  assert.match(server, /req\.user\.role==='guardian'/);
+});
+
+
+test('inventory APIs restrict roles and validate non-negative stock quantities', () => {
+  const server = read('server/index.js');
+  assert.match(server, /app\.get\('\/api\/inventory',auth,allow\('admin','accountant'\)/);
+  assert.match(server, /app\.post\('\/api\/inventory',auth,allow\('admin'\)/);
+  assert.match(server, /app\.patch\('\/api\/inventory\/:id',auth,allow\('admin','accountant'\)/);
+  assert.match(server, /Number\.isFinite\(quantity\)\|\|quantity<0/);
+  assert.match(server, /UPDATE inventory_items SET item_name=\?,category=\?,quantity=\?,unit=\?,notes=\?,updated_at=CURRENT_TIMESTAMP/);
+});
+
+
+test('library and inventory management screens are wired to protected APIs', () => {
+  const html = read('index.html');
+  const app = read('src/app.js');
+  assert.match(html, /id="libraryView"/);
+  assert.match(html, /id="inventoryView"/);
+  assert.match(html, /id="libraryBookForm"/);
+  assert.match(html, /id="libraryLoanForm"/);
+  assert.match(html, /id="inventoryForm"/);
+  assert.match(app, /api\('\/api\/library\/books'/);
+  assert.match(app, /api\('\/api\/library\/loans'/);
+  assert.match(app, /api\('\/api\/inventory'/);
+  assert.match(app, /btn\.dataset\.view === 'library'\) loadLibrary\(\)/);
+  assert.match(app, /btn\.dataset\.view === 'inventory'\) loadInventory\(\)/);
+  assert.match(app, /if \(!canManageLibrary\) \$\('libraryLoanPanel'\)\.classList\.add\('hidden'\)/);
+});
