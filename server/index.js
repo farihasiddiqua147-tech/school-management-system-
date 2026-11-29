@@ -285,7 +285,7 @@ app.post('/api/staff',auth,allow('admin'),validateBody,(req,res)=>{
 
 app.get('/api/attendance',auth,allow('admin','teacher','guardian','student'),(req,res)=>{
  const date=String(req.query.date||new Date().toISOString().slice(0,10));
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
  let sql='SELECT a.*,s.name student_name,s.class_name,s.roll FROM attendance a JOIN students s ON s.id=a.student_id WHERE attendance_date=?',args=[date];
  if(req.user.role==='student'){const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');sql+=' AND s.id=?';args.push(st.id);}
  if(req.user.role==='guardian'){const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);if(!ids.length)return res.json({date,attendance:[]});sql+=' AND s.id IN ('+ids.map(()=>'?').join(',')+')';args.push(...ids);}
@@ -422,7 +422,7 @@ app.get('/api/library/loans',auth,allow('admin','teacher','student','guardian'),
 });
 app.post('/api/library/loans',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const bookId=parseId(req.body.book_id),studentId=parseId(req.body.student_id),issuedOn=String(req.body.issued_on||new Date().toISOString().slice(0,10)),dueOn=String(req.body.due_on||'');
- if(!bookId||!studentId||!/^\\d{4}-\\d{2}-\\d{2}$/.test(issuedOn)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(dueOn)||dueOn<issuedOn)return fail(res,400,'বই, শিক্ষার্থী ও সঠিক ইস্যু/ফেরতের তারিখ দিন');
+ if(!bookId||!studentId||!/^\d{4}-\d{2}-\d{2}$/.test(issuedOn)||!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)||dueOn<issuedOn)return fail(res,400,'বই, শিক্ষার্থী ও সঠিক ইস্যু/ফেরতের তারিখ দিন');
  const student=db.prepare('SELECT id,class_name FROM students WHERE id=? AND active=1').get(studentId);
  if(!student)return fail(res,404,'সক্রিয় শিক্ষার্থী পাওয়া যায়নি');
  if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,student.class_name))return fail(res,403,'শুধু দায়িত্বপ্রাপ্ত ক্লাসের শিক্ষার্থীকে বই দেওয়া যাবে');
