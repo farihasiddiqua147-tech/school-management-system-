@@ -115,3 +115,20 @@ test('inventory APIs restrict roles and validate non-negative stock quantities',
   assert.match(server, /Number\.isFinite\(quantity\)\|\|quantity<0/);
   assert.match(server, /UPDATE inventory_items SET item_name=\?,category=\?,quantity=\?,unit=\?,notes=\?,updated_at=CURRENT_TIMESTAMP/);
 });
+
+
+test('library and inventory management screens are wired to protected APIs', () => {
+  const html = read('index.html');
+  const app = read('src/app.js');
+  assert.match(html, /id="libraryView"/);
+  assert.match(html, /id="inventoryView"/);
+  assert.match(html, /id="libraryBookForm"/);
+  assert.match(html, /id="libraryLoanForm"/);
+  assert.match(html, /id="inventoryForm"/);
+  assert.match(app, /api\('\/api\/library\/books'/);
+  assert.match(app, /api\('\/api\/library\/loans'/);
+  assert.match(app, /api\('\/api\/inventory'/);
+  assert.match(app, /data-view === 'library'\) loadLibrary\(\)/);
+  assert.match(app, /data-view === 'inventory'\) loadInventory\(\)/);
+  assert.match(app, /if \(!canManageLibrary\) \$\('libraryLoanPanel'\)\.classList\.add\('hidden'\)/);
+});
