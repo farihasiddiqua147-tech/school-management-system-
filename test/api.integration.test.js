@@ -133,6 +133,24 @@ test('API integration: authentication, marksheet GPA, receipt and accounting per
   const blockedSecondSchoolDashboard = await request('/api/dashboard', { token: secondLogin.data.token });
   assert.equal(blockedSecondSchoolDashboard.status, 503, 'second-school data access must fail closed before tenant scoping is complete');
 
+  // Verify the fail-closed guard covers representative read/write and financial endpoints,
+  // not just the dashboard, until every legacy SQL query is tenant-scoped.
+  for (const route of [
+    '/api/auth/me',
+    '/api/settings',
+    '/api/students',
+    '/api/fees',
+    '/api/reports/fees',
+    '/api/payment-gateways'
+  ]) {
+    const blocked = await request(route, { token: secondLogin.data.token });
+    assert.equal(blocked.status, 503, `second-school access to ${route} must remain disabled until isolation is complete`);
+  }
+  const blockedSecondSchoolWrite = await request('/api/settings', {
+    token: secondLogin.data.token, method: 'PUT', body: { schoolName: 'Must Not Be Saved' }
+  });
+  assert.equal(blockedSecondSchoolWrite.status, 503, 'second-school writes must fail closed');
+
   const studentResponse = await request('/api/students', {
     token: adminToken, method: 'POST',
     body: { name: 'Integration Student', class_name: 'Class 1', roll: '1' }
