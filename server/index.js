@@ -55,6 +55,40 @@ db.exec(`
   );
 `);
 
+// SaaS tenant/subscription foundation. Existing records stay in one legacy school.
+// IMPORTANT: school onboarding remains disabled until every data route is tenant-scoped.
+db.exec(`
+  INSERT OR IGNORE INTO subscription_plans(code,name,price_monthly,price_yearly,trial_days,max_students,features_json,active)
+  VALUES
+    ('starter','Starter',0,0,14,300,'["students","attendance","fees","results"]',1),
+    ('standard','Standard',0,0,14,1500,'["students","attendance","fees","results","library","inventory","reports"]',1),
+    ('premium','Premium',0,0,14,NULL,'["all_modules","priority_support","advanced_reports"]',1);
+  INSERT OR IGNORE INTO schools(slug,name,country,language,currency,timezone,status)
+  VALUES('legacy-school', 'Legacy School', 'BD', 'bn', 'BDT', 'Asia/Dhaka', 'active');
+`);
+const legacySchool = db.prepare("SELECT id FROM schools WHERE slug='legacy-school'").get();
+const tenantTables = [
+  'users','settings','students','staff','attendance','homework','exams','results','fees',
+  'notices','timetable','library_books','library_loans','inventory_items','audit_logs',
+  'fee_payments','payment_gateway_settings'
+];
+for (const table of tenantTables) {
+  const columns = db.prepare('PRAGMA table_info("' + table + '")').all().map(c => c.name);
+  if (!columns.includes('school_id')) {
+    db.exec('ALTER TABLE "' + table + '" ADD COLUMN school_id INTEGER REFERENCES schools(id)');
+  }
+  db.prepare('UPDATE "' + table + '" SET school_id=? WHERE school_id IS NULL').run(legacySchool.id);
+  db.exec('CREATE INDEX IF NOT EXISTS "idx_' + table + '_school_id" ON "' + table + '"(school_id)');
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS "trg_${table}_legacy_school"
+    AFTER INSERT ON "${table}" WHEN NEW.school_id IS NULL
+    BEGIN
+      UPDATE "${table}" SET school_id=${Number(legacySchool.id)} WHERE rowid=NEW.rowid;
+    END;
+  `);
+}
+
+
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : true }));
 // Branding images are stored as validated data URLs until a persistent object-storage adapter is configured.
@@ -62,14 +96,14 @@ app.use(express.json({ limit: '100kb', type: req => !['/api/settings','/api/plat
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
 
 const roles = ['admin','teacher','student','guardian','accountant'];
-const safeUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+const safeUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role, schoolId: u.school_id });
 const fail = (res, status, message) => res.status(status).json({ error: message });
 function auth(req,res,next) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) return fail(res,401,'Login required');
   try {
     const payload = jwt.verify(header.slice(7), JWT_SECRET);
-    const user = db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
+    const user = db.prepare('SELECT id,name,email,role,active,school_id FROM users WHERE id=?').get(payload.sub);
     if (!user || !user.active) return fail(res,401,'Account unavailable');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
@@ -604,6 +638,36 @@ app.get('/api/reports/fee-ledger',auth,allow('admin','accountant'),(req,res)=>{
     FROM fee_payments p JOIN fees f ON f.id=p.fee_id JOIN students s ON s.id=f.student_id${clause}
     GROUP BY p.method ORDER BY p.method`).all(...args);
   res.json({filters:{from:from||null,to:to||null,studentId},total,byMethod,payments});
+});
+
+
+// Platform owner-only SaaS overview. No public multi-school registration is exposed yet.
+function requirePlatformOwner(req,res,next) {
+  const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL || process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  if (!ownerEmail || String(req.user.email || '').toLowerCase() !== ownerEmail) return fail(res,403,'Platform owner access required');
+  next();
+}
+app.get('/api/super-admin/overview',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const schools=db.prepare("SELECT id,slug,name,country,language,currency,timezone,status,created_at FROM schools ORDER BY id").all();
+  const plans=db.prepare("SELECT id,code,name,price_monthly,price_yearly,trial_days,max_students,features_json,active FROM subscription_plans ORDER BY price_monthly,id").all()
+    .map(p=>({...p,features:JSON.parse(p.features_json || '[]')})).map(({features_json,...p})=>p);
+  const subscriptions=db.prepare(`SELECT s.id,s.school_id,sc.name AS school_name,s.plan_id,p.code AS plan_code,p.name AS plan_name,s.status,s.trial_ends_at,s.current_period_start,s.current_period_end,s.created_at
+    FROM subscriptions s JOIN schools sc ON sc.id=s.school_id JOIN subscription_plans p ON p.id=s.plan_id
+    ORDER BY s.created_at DESC LIMIT 500`).all();
+  res.set('Cache-Control','no-store').json({ok:true,registrationEnabled:false,schools,plans,subscriptions,counts:{
+    schools:schools.length,pending:schools.filter(s=>s.status==='pending').length,active:schools.filter(s=>s.status==='active').length,
+    suspended:schools.filter(s=>s.status==='suspended').length,subscriptions:subscriptions.length
+  }});
+});
+app.patch('/api/super-admin/plans/:code',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const code=String(req.params.code||'').trim().toLowerCase();
+  const priceMonthly=Number(req.body.priceMonthly),priceYearly=Number(req.body.priceYearly),trialDays=Number(req.body.trialDays),maxStudents=req.body.maxStudents===null?null:Number(req.body.maxStudents);
+  if(!/^[a-z0-9-]{2,40}$/.test(code)||!Number.isFinite(priceMonthly)||priceMonthly<0||!Number.isFinite(priceYearly)||priceYearly<0||!Number.isInteger(trialDays)||trialDays<0||trialDays>90||(maxStudents!==null&&(!Number.isInteger(maxStudents)||maxStudents<1)))return fail(res,400,'Valid plan prices, trial days (0–90), and student limit are required');
+  const plan=db.prepare('SELECT id FROM subscription_plans WHERE code=?').get(code);
+  if(!plan)return fail(res,404,'Subscription plan not found');
+  db.prepare('UPDATE subscription_plans SET price_monthly=?,price_yearly=?,trial_days=?,max_students=?,active=?,created_at=created_at WHERE code=?')
+    .run(priceMonthly,priceYearly,trialDays,maxStudents,req.body.active===false?0:1,code);
+  res.json({ok:true,plan:db.prepare('SELECT id,code,name,price_monthly,price_yearly,trial_days,max_students,features_json,active FROM subscription_plans WHERE code=?').get(code)});
 });
 
 // Serve the frontend from the same origin as the API so login works without CORS setup.
