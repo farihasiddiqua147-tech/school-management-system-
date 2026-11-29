@@ -132,3 +132,14 @@ footer{padding:26px}
 #libraryBookRows td,#libraryLoanRows td,#inventoryRows td{vertical-align:middle}
 #libraryBookRows td:first-child,#inventoryRows td:first-child{font-weight:700;color:#203f49}
 @media(max-width:600px){.module-intro{align-items:flex-start}.module-icon{flex-basis:48px;width:48px;height:48px;border-radius:14px;font-size:23px}.module-intro{padding:17px}}
+
+
+/* School and platform branding upload previews */
+.branding-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.branding-previews>div{display:grid;gap:8px;align-content:start}
+.branding-previews span{font-size:12px;font-weight:700;color:var(--muted,#64748b)}
+.brand-preview-logo{width:100px;height:100px;object-fit:contain;border:1px solid #dbe5e7;border-radius:14px;padding:8px;background:#fff}
+.brand-preview-cover{width:100%;max-width:420px;height:120px;object-fit:cover;border:1px solid #dbe5e7;border-radius:14px;background:#f3f7f7}
+.brand-mark-image{background-size:contain!important;background-position:center!important;background-repeat:no-repeat!important;background-color:#fff!important;border:1px solid #dbe5e7}
+.welcome{background-size:cover;background-position:center}
+@media(max-width:560px){.branding-previews{grid-template-columns:1fr}.brand-preview-cover{max-width:100%}}

@@ -204,16 +204,35 @@
         <div class="panel"><div class="panel-head"><div><h3>স্কুল প্রোফাইল ও সেটিংস</h3><p>এই তথ্যগুলো পরে যেকোনো সময় পরিবর্তন করতে পারবেন</p></div><span class="pill">Admin</span></div>
           <form id="settingsForm" class="form-grid settings-grid">
             <label>স্কুলের নাম<input name="schoolName" required placeholder="আপনার স্কুলের নাম" /></label>
-            <label>লোগোর URL<input name="logoUrl" placeholder="https://example.com/logo.png" /></label>
+            <label>দেশ<select name="country" id="schoolCountry" required><option value="">দেশ নির্বাচন করুন</option></select></label>
+            <label>ডিফল্ট ভাষা<select name="language" id="schoolLanguage"><option value="bn">বাংলা</option><option value="en">English</option><option value="ar">العربية</option><option value="hi">हिन्दी</option><option value="ur">اردو</option><option value="fr">Français</option><option value="es">Español</option></select></label>
+            <label>স্কুলের লোগো আপলোড<input id="schoolLogoUpload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /><input type="hidden" name="logoUrl" /><button id="clearSchoolLogo" type="button" class="secondary">লোগো সরান</button></label>
+            <label>স্কুলের কভার ফটো আপলোড<input id="schoolCoverUpload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /><input type="hidden" name="schoolCoverUrl" /><button id="clearSchoolCover" type="button" class="secondary">কভার ফটো সরান</button></label>
+            <div class="branding-previews full"><div><span>লোগো প্রিভিউ</span><img id="schoolLogoPreview" alt="School logo preview" class="brand-preview-logo hidden" /></div><div><span>কভার ফটো প্রিভিউ</span><img id="schoolCoverPreview" alt="School cover preview" class="brand-preview-cover hidden" /></div></div>
             <label class="full">ঠিকানা<textarea name="address" rows="2" placeholder="স্কুলের পূর্ণ ঠিকানা"></textarea></label>
-            <label>ফোন নম্বর<input name="phone" placeholder="01XXXXXXXXX" /></label>
+            <label>ফোন নম্বর<input name="phone" placeholder="+880..." /></label>
             <label>ইমেইল<input name="email" type="email" placeholder="school@example.com" /></label>
+            <label>মুদ্রা কোড<input name="currency" maxlength="3" placeholder="BDT" /></label>
+            <label>টাইমজোন<input name="timezone" placeholder="Asia/Dhaka" /></label>
             <label>বর্তমান শিক্ষাবর্ষ<input name="academicYear" required type="number" min="2000" max="2100" /></label>
             <div class="form-actions"><button type="reset" class="secondary">রিসেট ফর্ম</button><button type="submit" class="primary">সেটিংস সংরক্ষণ</button></div>
           </form>
-          <p class="notice">স্কুলের সেটিংস লগইন করা অ্যাডমিনের মাধ্যমে সার্ভারে সংরক্ষিত হয়। পরিবর্তন সংরক্ষণের পর অন্য অনুমোদিত ব্যবহারকারীরাও আপডেট দেখতে পারবেন।</p>
+          <p class="notice">ছবি PNG, JPG, WebP বা GIF হতে হবে এবং প্রতিটি সর্বোচ্চ ১.৫ MB। সংরক্ষণের পর স্কুলের পরিচিতিতে লোগো ও কভার ফটো ব্যবহার হবে।</p>
         </div>
 
+        <div class="panel">
+          <div class="panel-head"><div><h3>মূল ওয়েবসাইটের ব্র্যান্ডিং</h3><p>পাবলিক লগইন পেজে প্রদর্শিত কোম্পানি/প্ল্যাটফর্মের পরিচিতি</p></div></div>
+          <form id="siteBrandingForm" class="form-grid settings-grid">
+            <label>ওয়েবসাইটের নাম<input name="siteName" placeholder="School SaaS" /></label>
+            <label>ট্যাগলাইন<input name="siteTagline" placeholder="School management, made simple" /></label>
+            <label>ওয়েবসাইটের লোগো আপলোড<input id="siteLogoUpload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /><input type="hidden" name="siteLogoUrl" /><button id="clearSiteLogo" type="button" class="secondary">ওয়েবসাইট লোগো সরান</button></label>
+            <label>হোম/লগইন কভার ফটো<input id="siteHeroUpload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /><input type="hidden" name="siteHeroImageUrl" /><button id="clearSiteHero" type="button" class="secondary">কভার ফটো সরান</button></label>
+            <div class="branding-previews full"><div><span>ওয়েবসাইট লোগো</span><img id="siteLogoPreview" alt="Website logo preview" class="brand-preview-logo hidden" /></div><div><span>ওয়েবসাইট কভার</span><img id="siteHeroPreview" alt="Website cover preview" class="brand-preview-cover hidden" /></div></div>
+            <label>যোগাযোগের ইমেইল<input name="siteContactEmail" type="email" placeholder="hello@example.com" /></label>
+            <div class="form-actions"><button type="submit" class="primary">ওয়েবসাইট ব্র্যান্ডিং সংরক্ষণ</button></div>
+          </form>
+          <p class="notice">এই সেটিংস প্ল্যাটফর্মের পাবলিক লগইন পেজে ব্যবহৃত হবে। ছবির সর্বোচ্চ সাইজ ১.৫ MB।</p>
+        </div>
         <div class="panel">
           <div class="panel-head"><div><h3>শিক্ষক অ্যাকাউন্ট তৈরি</h3><p>শিক্ষকের লগইন তৈরি করে টিচার প্যানেলে প্রবেশের সুযোগ দিন</p></div></div>
           <form id="teacherForm" class="form-grid">

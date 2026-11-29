@@ -4,7 +4,7 @@ const token = sessionStorage.getItem('sms_token');
 const storedUser = sessionStorage.getItem('sms_user');
 if (!token || !storedUser) window.location.replace('login.html');
 const user = (() => { try { return JSON.parse(storedUser || '{}'); } catch { return {}; } })();
-const DEFAULT_SETTINGS = { schoolName: 'School Manager', logoUrl: '', address: '', phone: '', email: '', academicYear: new Date().getFullYear(), currency: 'BDT', timezone: 'Asia/Dhaka' };
+const DEFAULT_SETTINGS = { schoolName: 'School Manager', logoUrl: '', schoolCoverUrl: '', country: 'BD', language: 'bn', address: '', phone: '', email: '', academicYear: new Date().getFullYear(), currency: 'BDT', timezone: 'Asia/Dhaka', siteName: 'School SaaS', siteTagline: '', siteLogoUrl: '', siteHeroImageUrl: '', siteContactEmail: '' };
 let settings = {...DEFAULT_SETTINGS};
 let students = [];
 const $ = id => document.getElementById(id);
@@ -23,15 +23,57 @@ function toast(message) {
   if (target) { target.textContent = message; target.classList.remove('hidden'); setTimeout(() => target.classList.add('hidden'), 2600); }
   else alert(message);
 }
+function setImagePreview(id, value, mode = 'logo') {
+  const image = $(id);
+  if (!image) return;
+  if (value && /^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/i.test(value)) {
+    image.src = value;
+    image.classList.remove('hidden');
+  } else {
+    image.removeAttribute('src');
+    image.classList.add('hidden');
+  }
+}
+const COUNTRY_CODES = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
+function populateCountryOptions() {
+  const select = $('schoolCountry');
+  if (!select || select.options.length > 1) return;
+  const saved = settings.country || 'BD';
+  const display = new Intl.DisplayNames([settings.language || 'bn'], {type:'region'});
+  COUNTRY_CODES.map(code => ({code,label:display.of(code) || code}))
+    .sort((a,b)=>a.label.localeCompare(b.label,settings.language || 'bn'))
+    .forEach(({code,label})=>select.add(new Option(label,code)));
+  select.value = saved;
+}
 function renderSettings() {
   $('sidebarSchoolName').textContent = settings.schoolName || 'School Manager';
   $('welcomeName').textContent = settings.schoolName || 'School Manager';
-  $('brandMark').textContent = (settings.schoolName || 'S').trim().charAt(0).toUpperCase() || 'S';
+  const mark = $('brandMark');
+  mark.textContent = (settings.schoolName || 'S').trim().charAt(0).toUpperCase() || 'S';
+  if (settings.logoUrl) {
+    mark.style.backgroundImage = 'url("' + settings.logoUrl + '")';
+    mark.classList.add('brand-mark-image');
+    mark.textContent = '';
+  } else {
+    mark.style.backgroundImage = '';
+    mark.classList.remove('brand-mark-image');
+  }
+  const welcome = document.querySelector('.welcome');
+  if (welcome) welcome.style.backgroundImage = settings.schoolCoverUrl
+    ? 'linear-gradient(100deg, rgba(10,47,54,.88), rgba(10,47,54,.45)), url("' + settings.schoolCoverUrl + '")'
+    : '';
   $('yearCount').textContent = settings.academicYear || '—';
   $('profileStatus').textContent = settings.schoolName && settings.address && settings.phone ? 'প্রস্তুত' : 'অসম্পূর্ণ';
+  populateCountryOptions();
   const form = $('settingsForm');
-  Object.keys(settings).forEach(k => { if (form.elements[k]) form.elements[k].value = settings[k] ?? ''; });
-  ['logoUrl','address','phone','email'].forEach(k => { if (form.elements[k]) form.elements[k].value = settings[k] || ''; });
+  Object.keys(settings).forEach(k => { if (form.elements[k] && form.elements[k].type !== 'file') form.elements[k].value = settings[k] ?? ''; });
+  const siteForm = $('siteBrandingForm');
+  if (siteForm) for (const key of ['siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteContactEmail']) if (siteForm.elements[key]) siteForm.elements[key].value = settings[key] || '';
+  ['logoUrl','schoolCoverUrl','address','phone','email','country','language','currency','timezone'].forEach(k => { if (form.elements[k]) form.elements[k].value = settings[k] || ''; });
+  setImagePreview('schoolLogoPreview', settings.logoUrl);
+  setImagePreview('schoolCoverPreview', settings.schoolCoverUrl, 'cover');
+  setImagePreview('siteLogoPreview', settings.siteLogoUrl);
+  setImagePreview('siteHeroPreview', settings.siteHeroImageUrl, 'cover');
 }
 function renderStudents() {
   $('studentCount').textContent = students.length.toLocaleString('en-BD');
@@ -164,14 +206,73 @@ $('teacherForm').addEventListener('submit',async e=>{
  try{const result=await api('/api/staff',{method:'POST',body:JSON.stringify(data)});e.currentTarget.reset();toast('শিক্ষক অ্যাকাউন্ট তৈরি হয়েছে: '+result.staff.name);}
  catch(error){toast(error.message);}
 });
+async function imageFileToDataUrl(file) {
+  if (!file) return null;
+  if (!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type)) throw new Error('PNG, JPG, WebP বা GIF ছবি নির্বাচন করুন');
+  if (file.size > 1.5 * 1024 * 1024) throw new Error('প্রতিটি ছবির সাইজ সর্বোচ্চ ১.৫ MB হতে পারবে');
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('ছবি পড়া যায়নি, আবার চেষ্টা করুন'));
+    reader.readAsDataURL(file);
+  });
+}
+function connectImageUpload(inputId, previewId) {
+  const input = $(inputId);
+  if (!input) return;
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    try { setImagePreview(previewId, await imageFileToDataUrl(file)); }
+    catch (error) { input.value = ''; toast(error.message); }
+  });
+}
+connectImageUpload('schoolLogoUpload', 'schoolLogoPreview');
+connectImageUpload('schoolCoverUpload', 'schoolCoverPreview');
+connectImageUpload('siteLogoUpload', 'siteLogoPreview');
+connectImageUpload('siteHeroUpload', 'siteHeroPreview');
+function clearBrandImage(buttonId, inputId, hiddenName, previewId) {
+  $(buttonId)?.addEventListener('click', () => {
+    const input = $(inputId);
+    if (input) input.value = '';
+    const hidden = document.querySelector('#settingsForm [name="' + hiddenName + '"], #siteBrandingForm [name="' + hiddenName + '"]');
+    if (hidden) hidden.value = '';
+    setImagePreview(previewId, '');
+    settings[hiddenName] = '';
+    toast('ছবিটি সরানো হয়েছে; পরিবর্তন সংরক্ষণ করুন');
+  });
+}
+clearBrandImage('clearSchoolLogo','schoolLogoUpload','logoUrl','schoolLogoPreview');
+clearBrandImage('clearSchoolCover','schoolCoverUpload','schoolCoverUrl','schoolCoverPreview');
+clearBrandImage('clearSiteLogo','siteLogoUpload','siteLogoUrl','siteLogoPreview');
+clearBrandImage('clearSiteHero','siteHeroUpload','siteHeroImageUrl','siteHeroPreview');
 $('settingsForm').addEventListener('submit', async e => {
   e.preventDefault();
   try {
     const data = Object.fromEntries(new FormData(e.currentTarget).entries());
+    const logo = await imageFileToDataUrl($('schoolLogoUpload').files[0]);
+    const cover = await imageFileToDataUrl($('schoolCoverUpload').files[0]);
+    if (logo) data.logoUrl = logo;
+    if (cover) data.schoolCoverUrl = cover;
     data.academicYear = Number(data.academicYear);
     const result = await api('/api/settings', {method:'PUT',body:JSON.stringify(data)});
-    settings = {...DEFAULT_SETTINGS,...result.settings,academicYear:Number(result.settings.academicYear || DEFAULT_SETTINGS.academicYear)};
+    settings = {...settings,...result.settings,academicYear:Number(result.settings.academicYear || DEFAULT_SETTINGS.academicYear)};
+    $('schoolLogoUpload').value = ''; $('schoolCoverUpload').value = '';
     renderSettings(); toast('স্কুলের সেটিংস সার্ভারে সংরক্ষণ হয়েছে');
+  } catch (error) { toast(error.message); }
+});
+$('siteBrandingForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const data = Object.fromEntries(new FormData(e.currentTarget).entries());
+    const logo = await imageFileToDataUrl($('siteLogoUpload').files[0]);
+    const hero = await imageFileToDataUrl($('siteHeroUpload').files[0]);
+    if (logo) data.siteLogoUrl = logo;
+    if (hero) data.siteHeroImageUrl = hero;
+    const result = await api('/api/platform-branding', {method:'PUT',body:JSON.stringify(data)});
+    settings = {...settings,...result.settings};
+    $('siteLogoUpload').value = ''; $('siteHeroUpload').value = '';
+    renderSettings(); toast('মূল ওয়েবসাইটের ব্র্যান্ডিং সংরক্ষণ হয়েছে');
   } catch (error) { toast(error.message); }
 });
 $('showStudentForm').addEventListener('click', () => $('studentForm').classList.toggle('hidden'));
@@ -618,11 +719,11 @@ function setTodayDefaults() {
 
 async function init() {
   try {
-    const [me, settingsResult, dashboard] = await Promise.all([
-      api('/api/auth/me'), api('/api/settings'), api('/api/dashboard')
+    const [me, settingsResult, dashboard, publicBrandingResult] = await Promise.all([
+      api('/api/auth/me'), api('/api/settings'), api('/api/dashboard'), api('/api/public/branding')
     ]);
     sessionStorage.setItem('sms_user', JSON.stringify(me.user));
-    settings = {...DEFAULT_SETTINGS,...settingsResult.settings,academicYear:Number(settingsResult.settings.academicYear || DEFAULT_SETTINGS.academicYear)};
+    settings = {...DEFAULT_SETTINGS,...settingsResult.settings,...(publicBrandingResult.branding || {}),academicYear:Number(settingsResult.settings.academicYear || DEFAULT_SETTINGS.academicYear)};
     const roleLabel = {admin:'Administrator',teacher:'Teacher',student:'Student',guardian:'Guardian',accountant:'Accountant'};
     document.querySelector('.admin-chip b').textContent = me.user.name;
     document.querySelector('.admin-chip small').textContent = roleLabel[me.user.role] || me.user.role;
