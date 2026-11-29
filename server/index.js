@@ -25,6 +25,7 @@ db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 
+
 // Tenant schema foundation. This backfills existing single-school data to one
 // explicit legacy school. It does NOT enable multi-school access: API query
 // scoping and tenant-aware constraints must be completed before onboarding more schools.
@@ -96,6 +97,7 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 `);
+
 
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : true }));
