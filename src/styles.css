@@ -122,3 +122,13 @@ footer{padding:26px}
 .marksheet-actions{margin-top:18px}
 @media(max-width:850px){.results-tools{grid-template-columns:1fr 1fr}.results-tools label:last-of-type{grid-column:1/-1}.results-tools .student-result-count{grid-column:1/-1}.marksheet-summary{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.results-tools{grid-template-columns:1fr}.results-tools label:last-of-type,.results-tools .student-result-count{grid-column:1}.marksheet-output{padding:14px}.marksheet-heading h3{font-size:18px}.marksheet-student{grid-template-columns:1fr;gap:0}.marksheet-summary{gap:8px}.marksheet-summary>div{padding:10px}.marksheet-summary strong{font-size:17px}}
+
+/* Library and inventory module surfaces */
+.module-intro{display:flex;align-items:center;justify-content:space-between;gap:18px;overflow:hidden;background:linear-gradient(115deg,#f4fbfa,#f7f8ff)}
+.module-intro h2{margin:3px 0 8px;font-size:clamp(21px,3vw,29px);color:#173943}
+.module-intro p:not(.eyebrow){max-width:650px;margin:0;color:#607780;line-height:1.7}
+.module-intro .eyebrow{margin:0;color:#0b9185;font-size:11px;font-weight:800;letter-spacing:1.5px}
+.module-icon{display:grid;place-items:center;flex:0 0 64px;width:64px;height:64px;border-radius:18px;background:#dff4ef;color:#0c8178;font-size:30px}
+#libraryBookRows td,#libraryLoanRows td,#inventoryRows td{vertical-align:middle}
+#libraryBookRows td:first-child,#inventoryRows td:first-child{font-weight:700;color:#203f49}
+@media(max-width:600px){.module-intro{align-items:flex-start}.module-icon{flex-basis:48px;width:48px;height:48px;border-radius:14px;font-size:23px}.module-intro{padding:17px}}
