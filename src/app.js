@@ -267,7 +267,7 @@ async function recordFeePayment(fee) {
   const remaining=Number(fee.amount)-Number(fee.paid_amount);
   const raw=prompt(`কত টাকা গ্রহণ করা হয়েছে? বাকি: ${money(remaining)}`,String(remaining));
   if(raw===null)return;
-  const amount=Number(raw);if(!Number.isFinite(amount)||amount<=0){toast('সঠিক টাকার পরিমাণ লিখুন');return;}
+  const amount=Number(raw);if(!Number.isFinite(amount)||amount<=0){toast('সঠিক টাকার পরিমাণ লিখুন');return;}if(amount>remaining){toast('জমার পরিমাণ বকেয়া টাকার বেশি হতে পারবে না');return;}
   const methodRaw=prompt('পেমেন্ট মাধ্যম লিখুন: cash / bank / bkash / nagad','cash');
   if(methodRaw===null)return;
   const method=methodRaw.trim().toLowerCase();
