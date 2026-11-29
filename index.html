@@ -94,7 +94,8 @@
             <article class="stat-card"><p>মোট আদায়</p><strong id="feeCollected">৳0</strong></article>
             <article class="stat-card"><p>মোট বকেয়া</p><strong id="feeDue">৳0</strong></article>
           </div>
-          <div class="table-wrap"><table><thead><tr><th>শিক্ষার্থী</th><th>ফি-এর বিবরণ</th><th>ধার্য</th><th>জমা</th><th>বাকি</th><th>অবস্থা</th><th>কাজ</th></tr></thead><tbody id="feeRows"></tbody></table><p id="emptyFees" class="empty">এখনও কোনো ফি যোগ করা হয়নি।</p></div>
+          <div class="student-tools fee-tools"><label for="feeSearch">ফি খুঁজুন<input id="feeSearch" type="search" placeholder="শিক্ষার্থীর নাম বা ফি-এর বিবরণ..." autocomplete="off" /></label><label for="feeStatusFilter">পেমেন্ট অবস্থা<select id="feeStatusFilter"><option value="all">সব অবস্থা</option><option value="unpaid">বকেয়া</option><option value="partial">আংশিক</option><option value="paid">পরিশোধিত</option></select></label><p id="feeResultCount" class="student-result-count" aria-live="polite">ফি তালিকা</p></div>
+          <div class="table-wrap"><table><thead><tr><th>শিক্ষার্থী</th><th>ফি-এর বিবরণ</th><th>ধার্য</th><th>জমা</th><th>বাকি</th><th>অবস্থা</th><th>কাজ</th></tr></thead><tbody id="feeRows"></tbody></table><p id="emptyFees" class="empty">এখনও কোনো ফি যোগ করা হয়নি।</p><p id="noFeeMatches" class="empty hidden">এই খোঁজ বা ফিল্টারের সঙ্গে মেলে এমন ফি পাওয়া যায়নি।</p></div>
           <p class="notice">বিকাশ/নগদের সরাসরি অনলাইন পেমেন্ট চালু করতে মার্চেন্ট API ও নিরাপদ callback যাচাই যুক্ত করতে হবে। আপাতত এখানে অফিসে পাওয়া পেমেন্টের হিসাব ও রসিদ সংরক্ষণ করা যাবে।</p>
         </div>
         <div class="panel">
