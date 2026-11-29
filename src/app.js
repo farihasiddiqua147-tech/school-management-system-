@@ -185,11 +185,28 @@ function fillFeeStudents() {
     });
   });
 }
+let currentFees = [];
 function renderFees(fees) {
+  currentFees = fees;
   const total=fees.reduce((n,f)=>n+Number(f.amount),0), collected=fees.reduce((n,f)=>n+Number(f.paid_amount),0);
   $('feeTotal').textContent=money(total); $('feeCollected').textContent=money(collected); $('feeDue').textContent=money(total-collected);
-  const body=$('feeRows'); body.innerHTML=''; $('emptyFees').classList.toggle('hidden',fees.length>0);
-  fees.forEach(f=>{
+  const search = ($('feeSearch')?.value || '').trim().toLocaleLowerCase();
+  const statusFilter = $('feeStatusFilter')?.value || 'all';
+  const filteredFees = fees.filter(f => {
+    const remaining = Number(f.amount) - Number(f.paid_amount);
+    const status = remaining <= 0 ? 'paid' : Number(f.paid_amount) > 0 ? 'partial' : 'unpaid';
+    const searchable = [f.student_name, f.description, f.fee_type, f.billing_period, f.class_name, f.roll]
+      .map(value => String(value ?? '')).join(' ').toLocaleLowerCase();
+    return (!search || searchable.includes(search)) && (statusFilter === 'all' || status === statusFilter);
+  });
+  const body=$('feeRows'); body.innerHTML='';
+  $('emptyFees').classList.toggle('hidden',fees.length>0);
+  $('noFeeMatches').classList.toggle('hidden',fees.length===0 || filteredFees.length>0);
+  const feeResultCount=$('feeResultCount');
+  if(feeResultCount) feeResultCount.textContent=(search || statusFilter!=='all')
+    ? `দেখানো হচ্ছে ${filteredFees.length.toLocaleString('en-BD')} / ${fees.length.toLocaleString('en-BD')}টি ফি`
+    : `মোট ${fees.length.toLocaleString('en-BD')}টি ফি`;
+  filteredFees.forEach(f=>{
     const tr=document.createElement('tr');
     const values=[f.student_name,`${f.description} (${f.fee_type||'other'})`,money(f.amount),money(f.paid_amount),money(Number(f.amount)-Number(f.paid_amount)),f.status==='paid'?'পরিশোধিত':f.status==='partial'?'আংশিক':'বকেয়া'];
     values.forEach(v=>{const td=document.createElement('td');td.textContent=v??'—';tr.appendChild(td);});
@@ -274,6 +291,8 @@ $('feeForm').addEventListener('submit',async e=>{
   catch(error){toast(error.message);}
 });
 $('refreshFees').addEventListener('click',loadFees);
+$('feeSearch').addEventListener('input',()=>renderFees(currentFees));
+$('feeStatusFilter').addEventListener('change',()=>renderFees(currentFees));
 $('studentForm').addEventListener('submit', async e => {
   e.preventDefault();
   const data = new FormData(e.currentTarget);
