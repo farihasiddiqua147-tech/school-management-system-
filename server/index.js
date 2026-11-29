@@ -24,49 +24,6 @@ const db = new Database(dbFile);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-
-
-// Tenant schema foundation. This backfills existing single-school data to one
-// explicit legacy school. It does NOT enable multi-school access: API query
-// scoping and tenant-aware constraints must be completed before onboarding more schools.
-db.exec(`
-  CREATE TABLE IF NOT EXISTS schools (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    slug TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','suspended')),
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-`);
-let legacySchool = db.prepare("SELECT id FROM schools WHERE slug='legacy-school'").get();
-if (!legacySchool) {
-  const inserted = db.prepare("INSERT INTO schools(slug,name) VALUES('legacy-school',?)").run(String(process.env.SCHOOL_NAME || 'Legacy School').slice(0,200));
-  legacySchool = { id: inserted.lastInsertRowid };
-}
-const tenantTables = [
-  'users','settings','students','staff','attendance','homework','exams','results','fees',
-  'notices','timetable','library_books','library_loans','inventory_items','audit_logs',
-  'fee_payments','payment_gateway_settings'
-];
-for (const table of tenantTables) {
-  const columns = db.prepare('PRAGMA table_info("' + table + '")').all().map(c => c.name);
-  if (!columns.includes('school_id')) {
-    db.exec('ALTER TABLE "' + table + '" ADD COLUMN school_id INTEGER REFERENCES schools(id)');
-  }
-  db.prepare('UPDATE "' + table + '" SET school_id=? WHERE school_id IS NULL').run(legacySchool.id);
-  db.exec('CREATE INDEX IF NOT EXISTS "idx_' + table + '_school_id" ON "' + table + '"(school_id)');
-  // Keep the legacy single-school deployment working while ensuring new rows
-  // are assigned explicitly rather than left without tenant ownership.
-  db.exec(`
-    CREATE TRIGGER IF NOT EXISTS "trg_${table}_legacy_school"
-    AFTER INSERT ON "${table}" WHEN NEW.school_id IS NULL
-    BEGIN
-      UPDATE "${table}" SET school_id=${Number(legacySchool.id)} WHERE rowid=NEW.rowid;
-    END;
-  `);
-}
-
 // Link student records to individual login accounts.
 const studentColumns = db.prepare("PRAGMA table_info(students)").all().map(c => c.name);
 if (!studentColumns.includes('user_id')) db.exec("ALTER TABLE students ADD COLUMN user_id INTEGER REFERENCES users(id)");
@@ -97,6 +54,44 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 `);
+
+ // Tenant schema foundation. Existing single-school data is backfilled to a
+ // legacy tenant. This does not by itself enable safe multi-school API access.
+ db.exec(`
+   CREATE TABLE IF NOT EXISTS schools (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     slug TEXT NOT NULL UNIQUE,
+     name TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','suspended')),
+     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+   );
+ `);
+ let legacySchool = db.prepare("SELECT id FROM schools WHERE slug='legacy-school'").get();
+ if (!legacySchool) {
+   const inserted = db.prepare("INSERT INTO schools(slug,name) VALUES('legacy-school',?)").run(String(process.env.SCHOOL_NAME || 'Legacy School').slice(0,200));
+   legacySchool = { id: inserted.lastInsertRowid };
+ }
+ const tenantTables = [
+   'users','settings','students','staff','attendance','homework','exams','results','fees',
+   'notices','timetable','library_books','library_loans','inventory_items','audit_logs',
+   'fee_payments','payment_gateway_settings'
+ ];
+ for (const table of tenantTables) {
+   const columns = db.prepare('PRAGMA table_info("' + table + '")').all().map(c => c.name);
+   if (!columns.includes('school_id')) {
+     db.exec('ALTER TABLE "' + table + '" ADD COLUMN school_id INTEGER REFERENCES schools(id)');
+   }
+   db.prepare('UPDATE "' + table + '" SET school_id=? WHERE school_id IS NULL').run(legacySchool.id);
+   db.exec('CREATE INDEX IF NOT EXISTS "idx_' + table + '_school_id" ON "' + table + '"(school_id)');
+   db.exec(`
+     CREATE TRIGGER IF NOT EXISTS "trg_${table}_legacy_school"
+     AFTER INSERT ON "${table}" WHEN NEW.school_id IS NULL
+     BEGIN
+       UPDATE "${table}" SET school_id=${Number(legacySchool.id)} WHERE rowid=NEW.rowid;
+     END;
+   `);
+ }
 
 
 app.use(helmet());
