@@ -554,6 +554,7 @@ function renderLibraryLoans() {
 }
 async function loadLibrary() {
   if (!canSeeLibrary) return;
+  setTodayDefaults();
   try {
     const [books, loans] = await Promise.all([api('/api/library/books'),api('/api/library/loans')]);
     libraryBooks=books.books || []; libraryLoans=loans.loans || [];
