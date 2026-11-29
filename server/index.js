@@ -385,6 +385,73 @@ app.post('/api/payments/online',auth,validateBody,(req,res)=>{
  if(!['bkash','nagad'].includes(provider))return fail(res,400,'Unsupported payment provider');
  return res.status(503).json({error:'Online payment gateway is not configured yet. Please use the school office payment option for now.'});
 });
+// Library management: catalogue, loans, and safe one-time returns.
+app.get('/api/library/books',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
+ const q=String(req.query.q||'').trim().slice(0,100);
+ const books=q
+  ?db.prepare("SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE title LIKE ? OR author LIKE ? OR isbn LIKE ? ORDER BY title LIMIT 300").all('%'+q+'%','%'+q+'%','%'+q+'%')
+  :db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books ORDER BY title LIMIT 300').all();
+ res.json({books});
+});
+app.post('/api/library/books',auth,allow('admin'),validateBody,(req,res)=>{
+ const b=req.body,title=String(b.title||'').trim(),author=String(b.author||'').trim(),isbn=String(b.isbn||'').trim(),category=String(b.category||'').trim();
+ const copies=Number(b.copies_total??1);
+ if(!title||title.length>200||author.length>160||isbn.length>40||category.length>100)return fail(res,400,'বইয়ের তথ্য সঠিকভাবে দিন');
+ if(!Number.isInteger(copies)||copies<1||copies>10000)return fail(res,400,'বইয়ের কপি ১ থেকে ১০,০০০ এর মধ্যে হতে হবে');
+ try {
+  const x=db.prepare('INSERT INTO library_books(isbn,title,author,category,copies_total,copies_available) VALUES(?,?,?,?,?,?)').run(isbn||null,title,author||null,category||null,copies,copies);
+  res.status(201).json({book:db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE id=?').get(x.lastInsertRowid)});
+ } catch(e) { if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই ISBN দিয়ে বই আগে থেকেই আছে'); throw e; }
+});
+app.get('/api/library/loans',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
+ let sql="SELECT l.id,l.book_id,l.student_id,l.issued_on,l.due_on,l.returned_on,b.title book_title,s.name student_name,s.class_name,s.roll FROM library_loans l JOIN library_books b ON b.id=l.book_id JOIN students s ON s.id=l.student_id WHERE 1=1",args=[];
+ if(req.user.role==='student'){
+  const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);
+  if(!st)return fail(res,404,'Student profile not linked');
+  sql+=' AND l.student_id=?';args.push(st.id);
+ } else if(req.user.role==='guardian'){
+  const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);
+  if(!ids.length)return res.json({loans:[]});
+  sql+=' AND l.student_id IN ('+ids.map(()=>'?').join(',')+')';args.push(...ids);
+ } else if(req.user.role==='teacher'){
+  const classes=teacherClassNames(req.user.id);
+  if(!classes.length)return res.json({loans:[]});
+  sql+=' AND s.class_name IN ('+classes.map(()=>'?').join(',')+')';args.push(...classes);
+ }
+ res.json({loans:db.prepare(sql+' ORDER BY l.created_at DESC LIMIT 500').all(...args)});
+});
+app.post('/api/library/loans',auth,allow('admin','teacher'),validateBody,(req,res)=>{
+ const bookId=parseId(req.body.book_id),studentId=parseId(req.body.student_id),issuedOn=String(req.body.issued_on||new Date().toISOString().slice(0,10)),dueOn=String(req.body.due_on||'');
+ if(!bookId||!studentId||!/^\\d{4}-\\d{2}-\\d{2}$/.test(issuedOn)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(dueOn)||dueOn<issuedOn)return fail(res,400,'বই, শিক্ষার্থী ও সঠিক ইস্যু/ফেরতের তারিখ দিন');
+ const student=db.prepare('SELECT id,class_name FROM students WHERE id=? AND active=1').get(studentId);
+ if(!student)return fail(res,404,'সক্রিয় শিক্ষার্থী পাওয়া যায়নি');
+ if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,student.class_name))return fail(res,403,'শুধু দায়িত্বপ্রাপ্ত ক্লাসের শিক্ষার্থীকে বই দেওয়া যাবে');
+ const issue=db.transaction(()=>{
+  const book=db.prepare('SELECT id,copies_available FROM library_books WHERE id=?').get(bookId);
+  if(!book)throw new Error('বই পাওয়া যায়নি');
+  if(book.copies_available<1)throw new Error('এই বইয়ের কোনো কপি বর্তমানে উপলব্ধ নেই');
+  const active=db.prepare('SELECT id FROM library_loans WHERE book_id=? AND student_id=? AND returned_on IS NULL').get(bookId,studentId);
+  if(active)throw new Error('এই শিক্ষার্থীর কাছে বইটির একটি কপি আগে থেকেই ইস্যু করা আছে');
+  db.prepare('UPDATE library_books SET copies_available=copies_available-1 WHERE id=? AND copies_available>0').run(bookId);
+  const x=db.prepare('INSERT INTO library_loans(book_id,student_id,issued_on,due_on,issued_by) VALUES(?,?,?,?,?)').run(bookId,studentId,issuedOn,dueOn,req.user.id);
+  return db.prepare('SELECT * FROM library_loans WHERE id=?').get(x.lastInsertRowid);
+ });
+ try {res.status(201).json({loan:issue()});}catch(e){return fail(res,400,e.message);}
+});
+app.post('/api/library/loans/:id/return',auth,allow('admin','teacher'),(req,res)=>{
+ const id=parseId(req.params.id);if(!id)return fail(res,400,'সঠিক loan ID দিন');
+ const ret=db.transaction(()=>{
+  const loan=db.prepare('SELECT l.*,s.class_name FROM library_loans l JOIN students s ON s.id=l.student_id WHERE l.id=?').get(id);
+  if(!loan)throw new Error('বই ইস্যুর রেকর্ড পাওয়া যায়নি');
+  if(loan.returned_on)return {alreadyReturned:true};
+  if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,loan.class_name))throw new Error('এই বই ফেরত নেওয়ার অনুমতি নেই');
+  const today=new Date().toISOString().slice(0,10);
+  db.prepare('UPDATE library_loans SET returned_on=? WHERE id=? AND returned_on IS NULL').run(today,id);
+  db.prepare('UPDATE library_books SET copies_available=MIN(copies_total,copies_available+1) WHERE id=?').run(loan.book_id);
+  return {alreadyReturned:false};
+ });
+ try {const result=ret();res.json({ok:true,...result});}catch(e){return fail(res,e.message.includes('অনুমতি')?403:400,e.message);}
+});
 app.get('/api/notices',auth,(req,res)=>{
  const notices=db.prepare("SELECT id,title,body,audience,published,created_at FROM notices WHERE published=1 AND (audience='all' OR audience=?) ORDER BY created_at DESC LIMIT 300").all(req.user.role);
  res.json({notices});
