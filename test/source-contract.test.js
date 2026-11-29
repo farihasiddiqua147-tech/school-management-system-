@@ -128,7 +128,7 @@ test('library and inventory management screens are wired to protected APIs', () 
   assert.match(app, /api\('\/api\/library\/books'/);
   assert.match(app, /api\('\/api\/library\/loans'/);
   assert.match(app, /api\('\/api\/inventory'/);
-  assert.match(app, /data-view === 'library'\) loadLibrary\(\)/);
-  assert.match(app, /data-view === 'inventory'\) loadInventory\(\)/);
+  assert.match(app, /btn\.dataset\.view === 'library'\) loadLibrary\(\)/);
+  assert.match(app, /btn\.dataset\.view === 'inventory'\) loadInventory\(\)/);
   assert.match(app, /if \(!canManageLibrary\) \$\('libraryLoanPanel'\)\.classList\.add\('hidden'\)/);
 });
