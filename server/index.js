@@ -67,6 +67,9 @@ db.exec(`
   VALUES('legacy-school', 'Legacy School', 'BD', 'bn', 'BDT', 'Asia/Dhaka', 'active');
 `);
 const legacySchool = db.prepare("SELECT id FROM schools WHERE slug='legacy-school'").get();
+db.exec(`CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+db.prepare("INSERT OR IGNORE INTO platform_settings(key,value,updated_at) SELECT key,value,updated_at FROM settings WHERE key IN ('siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteContactEmail')").run();
+const schoolSettingStorageKey = (schoolId, key) => Number(schoolId) === Number(legacySchool.id) ? key : String(schoolId) + ':' + key;
 const tenantTables = [
   'users','settings','students','staff','attendance','homework','exams','results','fees',
   'notices','timetable','library_books','library_loans','inventory_items','audit_logs',
@@ -136,7 +139,7 @@ app.post('/api/users',auth,allow('admin'),validateBody,(req,res)=>{
   const name=String(req.body.name||'').trim(), email=String(req.body.email||'').trim().toLowerCase(), password=String(req.body.password||''), role=String(req.body.role||'');
   if(!name||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||!roles.includes(role)) return fail(res,400,'Name, valid email, role and password of at least 12 characters required');
   try {
-    const info=db.prepare('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)').run(name,email,bcrypt.hashSync(password,12),role);
+    const info=db.prepare('INSERT INTO users(name,email,password_hash,role,school_id) VALUES(?,?,?,?,?)').run(name,email,bcrypt.hashSync(password,12),role,req.user.school_id);
     res.status(201).json({user:safeUser(db.prepare('SELECT id,name,email,role FROM users WHERE id=?').get(info.lastInsertRowid))});
   } catch(e) { if(String(e.message).includes('UNIQUE')) return fail(res,409,'Email already exists'); throw e; }
 });
@@ -151,22 +154,22 @@ const safeImageValue = value => {
   return /^https:\/\/[^\s]+$/i.test(text);
 };
 app.get('/api/settings',auth,(req,res)=>{
-  const rows=db.prepare('SELECT key,value FROM settings').all();
-  const all=Object.fromEntries(rows.map(r=>[r.key,r.value]));
+  const rows=db.prepare('SELECT key,value FROM settings WHERE school_id=?').all(req.user.school_id);
+  const all={}; for (const r of rows) { const prefix=String(req.user.school_id)+':'; const key=r.key.startsWith(prefix)?r.key.slice(prefix.length):r.key; all[key]=r.value; }
   res.json({settings:Object.fromEntries(schoolSettingKeys.filter(k=>all[k]!==undefined).map(k=>[k,all[k]]))});
 });
 app.put('/api/settings',auth,allow('admin'),express.json({limit:'10mb'}),validateBody,(req,res)=>{
-  const save=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
+  const save=db.prepare('INSERT INTO settings(key,value,updated_at,school_id) VALUES(?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP,school_id=excluded.school_id');
   for (const key of ['logoUrl','schoolCoverUrl']) {
     if (req.body[key] !== undefined && !safeImageValue(req.body[key])) return fail(res,400,'Invalid image format or image is too large');
   }
-  const tx=db.transaction(()=>{ for(const key of schoolSettingKeys) if(req.body[key]!==undefined) save.run(key,String(req.body[key]).slice(0,2_100_000)); }); tx();
-  const rows=db.prepare('SELECT key,value FROM settings').all();
-  const all=Object.fromEntries(rows.map(r=>[r.key,r.value]));
+  const tx=db.transaction(()=>{ for(const key of schoolSettingKeys) if(req.body[key]!==undefined) save.run(schoolSettingStorageKey(req.user.school_id,key),String(req.body[key]).slice(0,2_100_000),req.user.school_id); }); tx();
+  const rows=db.prepare('SELECT key,value FROM settings WHERE school_id=?').all(req.user.school_id);
+  const all={}; for (const r of rows) { const prefix=String(req.user.school_id)+':'; const key=r.key.startsWith(prefix)?r.key.slice(prefix.length):r.key; all[key]=r.value; }
   res.json({ok:true,settings:Object.fromEntries(schoolSettingKeys.filter(k=>all[k]!==undefined).map(k=>[k,all[k]]))});
 });
 app.get('/api/public/branding',(req,res)=>{
-  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
+  const rows=db.prepare('SELECT key,value FROM platform_settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
   const branding=Object.fromEntries(rows.map(r=>[r.key,r.value]));
   res.set('Cache-Control','no-store').json({branding});
 });
@@ -176,7 +179,7 @@ app.put('/api/platform-branding',auth,allow('admin'),express.json({limit:'10mb'}
   for (const key of ['siteLogoUrl','siteHeroImageUrl']) {
     if (req.body[key] !== undefined && !safeImageValue(req.body[key])) return fail(res,400,'Invalid image format or image is too large');
   }
-  const save=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
+  const save=db.prepare('INSERT INTO platform_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
   const tx=db.transaction(()=>{ for(const key of platformBrandingKeys) if(req.body[key]!==undefined) save.run(key,String(req.body[key]).slice(0,2_100_000)); }); tx();
   const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
   res.json({ok:true,settings:Object.fromEntries(rows.map(r=>[r.key,r.value]))});
@@ -316,8 +319,8 @@ app.post('/api/students',auth,allow('admin','teacher'),validateBody,(req,res)=>{
   try {
     const create=db.transaction(()=>{
       let userId=null;
-      if(email){const u=db.prepare("INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,'student')").run(name,email,bcrypt.hashSync(password,12));userId=u.lastInsertRowid;}
-      const x=db.prepare('INSERT INTO students(student_code,name,class_name,roll,guardian_name,guardian_phone,guardian_user_id,user_id) VALUES(?,?,?,?,?,?,?,?)').run(b.student_code||null,name,cls,roll,b.guardian_name||null,b.guardian_phone||null,b.guardian_user_id||null,userId);
+      if(email){const u=db.prepare("INSERT INTO users(name,email,password_hash,role,school_id) VALUES(?,?,?,'student',?)").run(name,email,bcrypt.hashSync(password,12),req.user.school_id);userId=u.lastInsertRowid;}
+      const x=db.prepare('INSERT INTO students(student_code,name,class_name,roll,guardian_name,guardian_phone,guardian_user_id,user_id,school_id) VALUES(?,?,?,?,?,?,?,?,?)').run(b.student_code||null,name,cls,roll,b.guardian_name||null,b.guardian_phone||null,b.guardian_user_id||null,userId,req.user.school_id);
       return db.prepare('SELECT id,student_code,name,class_name,roll,guardian_name,guardian_phone,status,user_id FROM students WHERE id=?').get(x.lastInsertRowid);
     });
     res.status(201).json({student:create()});
@@ -346,8 +349,8 @@ app.post('/api/staff',auth,allow('admin'),validateBody,(req,res)=>{
  try{
   const create=db.transaction(()=>{
    let userId=null;
-   if(email){const u=db.prepare("INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,'teacher')").run(name,email,bcrypt.hashSync(password,12));userId=u.lastInsertRowid;}
-   const x=db.prepare('INSERT INTO staff(user_id,name,designation,phone,joined_on) VALUES(?,?,?,?,?)').run(userId,String(name),String(designation),b.phone||null,b.joined_on||null);
+   if(email){const u=db.prepare("INSERT INTO users(name,email,password_hash,role,school_id) VALUES(?,?,?,'teacher',?)").run(name,email,bcrypt.hashSync(password,12),req.user.school_id);userId=u.lastInsertRowid;}
+   const x=db.prepare('INSERT INTO staff(user_id,name,designation,phone,joined_on,school_id) VALUES(?,?,?,?,?,?)').run(userId,String(name),String(designation),b.phone||null,b.joined_on||null,req.user.school_id);
    return db.prepare('SELECT id,user_id,name,designation,phone,joined_on,active FROM staff WHERE id=?').get(x.lastInsertRowid);
   });
   res.status(201).json({staff:create()});
