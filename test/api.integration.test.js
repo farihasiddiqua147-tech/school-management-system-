@@ -100,6 +100,8 @@ test('API integration: authentication, marksheet GPA, receipt and accounting per
     body: { siteName: 'Raiyan School Cloud', siteTagline: 'School management made simple' }
   });
   assert.equal(savedPlatformBranding.status, 200);
+  assert.equal(savedPlatformBranding.data.settings.siteName, 'Raiyan School Cloud', 'save response must read from platform_settings');
+  assert.equal(savedPlatformBranding.data.settings.siteTagline, 'School management made simple');
   const publicBranding = await request('/api/public/branding');
   assert.equal(publicBranding.status, 200);
   assert.equal(publicBranding.data.branding.siteName, 'Raiyan School Cloud');
