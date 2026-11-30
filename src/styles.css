@@ -143,3 +143,26 @@ footer{padding:26px}
 .brand-mark-image{background-size:contain!important;background-position:center!important;background-repeat:no-repeat!important;background-color:#fff!important;border:1px solid #dbe5e7}
 .welcome{background-size:cover;background-position:center}
 @media(max-width:560px){.branding-previews{grid-template-columns:1fr}.brand-preview-cover{max-width:100%}}
+
+
+/* Single-school dashboard photo gallery */
+.school-gallery{margin:26px 0 8px;padding:26px;border:1px solid #e4ecef;border-radius:20px;background:linear-gradient(135deg,#fff 0%,#f5fbfa 100%);box-shadow:0 10px 32px #17323d08}
+.gallery-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:19px}
+.gallery-heading .eyebrow{margin:0 0 7px;font-size:10px;letter-spacing:1.8px}
+.gallery-heading h3{margin:0 0 7px;color:#173943;font-size:clamp(18px,2.4vw,24px);letter-spacing:-.4px}
+.gallery-heading p:not(.eyebrow){margin:0;color:#788b91;font-size:12px;line-height:1.7}
+.gallery-sparkle{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:14px;background:#dff5ef;color:#0b897e;font-size:23px}
+.gallery-grid{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px}
+.gallery-card{position:relative;isolation:isolate;min-height:230px;overflow:hidden;border-radius:15px;background:#1b4146;box-shadow:0 8px 22px #17323d12}
+.gallery-card-large{min-height:290px}
+.gallery-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s ease;z-index:-2}
+.gallery-card:after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(9,32,39,.02) 15%,rgba(9,32,39,.18) 42%,rgba(8,32,38,.9) 100%)}
+.gallery-card:hover img{transform:scale(1.045)}
+.gallery-caption{position:absolute;left:18px;right:16px;bottom:17px;color:#fff}
+.gallery-caption span{font-size:9px;font-weight:800;letter-spacing:1.6px;color:#b7eee3}
+.gallery-caption h4{font-size:17px;line-height:1.35;margin:8px 0 5px;letter-spacing:-.2px}
+.gallery-caption p{font-size:11px;line-height:1.6;color:#e0eeed;margin:0}
+.gallery-note{font-size:11px;color:#87969b;line-height:1.7;margin:14px 0 0}
+@media(max-width:900px){.school-gallery{padding:20px}.gallery-grid{grid-template-columns:1fr 1fr}.gallery-card-large{grid-column:1/-1;min-height:250px}.gallery-card{min-height:210px}}
+@media(max-width:520px){.school-gallery{padding:15px;margin-top:18px;border-radius:15px}.gallery-heading{margin-bottom:14px}.gallery-sparkle{width:34px;height:34px;flex-basis:34px;font-size:18px}.gallery-grid{grid-template-columns:1fr;gap:11px}.gallery-card,.gallery-card-large{grid-column:auto;min-height:220px}.gallery-caption{left:15px;bottom:14px}.gallery-caption h4{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.gallery-card img{transition:none}}
