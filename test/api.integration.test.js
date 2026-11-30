@@ -5,6 +5,8 @@ const net = require('node:net');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const Database = require('better-sqlite3');
+const bcrypt = require('bcryptjs');
 
 async function freePort() {
   const server = net.createServer();
@@ -79,6 +81,77 @@ test('API integration: authentication, marksheet GPA, receipt and accounting per
   assert.equal(login.status, 200);
   const adminToken = login.data.token;
   assert.ok(adminToken);
+
+  const currentUser = await request('/api/auth/me', { token: adminToken });
+  assert.equal(currentUser.status, 200);
+  assert.equal(currentUser.data.user.schoolId, 1, 'bootstrap admin belongs to the legacy school');
+
+  const savedSchoolSettings = await request('/api/settings', {
+    token: adminToken, method: 'PUT',
+    body: { schoolName: 'Integration Academy', country: 'BD', language: 'bn', logoUrl: '' }
+  });
+  assert.equal(savedSchoolSettings.status, 200);
+  assert.equal(savedSchoolSettings.data.settings.schoolName, 'Integration Academy');
+  const readSchoolSettings = await request('/api/settings', { token: adminToken });
+  assert.equal(readSchoolSettings.data.settings.schoolName, 'Integration Academy');
+
+  const savedPlatformBranding = await request('/api/platform-branding', {
+    token: adminToken, method: 'PUT',
+    body: { siteName: 'Raiyan School Cloud', siteTagline: 'School management made simple' }
+  });
+  assert.equal(savedPlatformBranding.status, 200);
+  assert.equal(savedPlatformBranding.data.settings.siteName, 'Raiyan School Cloud', 'save response must read from platform_settings');
+  assert.equal(savedPlatformBranding.data.settings.siteTagline, 'School management made simple');
+  const publicBranding = await request('/api/public/branding');
+  assert.equal(publicBranding.status, 200);
+  assert.equal(publicBranding.data.branding.siteName, 'Raiyan School Cloud');
+
+
+  const unauthSaasOverview = await request('/api/super-admin/overview');
+  assert.equal(unauthSaasOverview.status, 401);
+  const saasOverview = await request('/api/super-admin/overview', { token: adminToken });
+  assert.equal(saasOverview.status, 200);
+  assert.equal(saasOverview.data.registrationEnabled, false, 'school signup stays disabled until all data routes are tenant-scoped');
+  assert.equal(saasOverview.data.schools.length, 1);
+  assert.ok(saasOverview.data.plans.some(plan => plan.code === 'starter'));
+  const updatedPlan = await request('/api/super-admin/plans/starter', {
+    token: adminToken, method: 'PATCH',
+    body: { priceMonthly: 100, priceYearly: 1000, trialDays: 14, maxStudents: 300, active: true }
+  });
+  assert.equal(updatedPlan.status, 200);
+  assert.equal(updatedPlan.data.plan.price_monthly, 100);
+
+  // Safety gate: a second-school account must not reach APIs that still contain legacy global queries.
+  const fixtureDb = new Database(path.join(tempDir, 'test.sqlite'));
+  const secondSchool = fixtureDb.prepare("INSERT INTO schools(slug,name,country,language,currency,timezone,status) VALUES(?,?,?,?,?,?,?)")
+    .run('second-school', 'Second School', 'BD', 'bn', 'BDT', 'Asia/Dhaka', 'active');
+  fixtureDb.prepare("INSERT INTO users(name,email,password_hash,role,school_id) VALUES(?,?,?,?,?)")
+    .run('Second School Admin', 'second-admin@example.test', bcrypt.hashSync('Second-School-Password-123!', 4), 'admin', secondSchool.lastInsertRowid);
+  fixtureDb.close();
+  const secondLogin = await request('/api/auth/login', {
+    method: 'POST', body: { email: 'second-admin@example.test', password: 'Second-School-Password-123!' }
+  });
+  assert.equal(secondLogin.status, 200, 'second-school credentials can be verified while onboarding remains closed');
+  const blockedSecondSchoolDashboard = await request('/api/dashboard', { token: secondLogin.data.token });
+  assert.equal(blockedSecondSchoolDashboard.status, 503, 'second-school data access must fail closed before tenant scoping is complete');
+
+  // Verify the fail-closed guard covers representative read/write and financial endpoints,
+  // not just the dashboard, until every legacy SQL query is tenant-scoped.
+  for (const route of [
+    '/api/auth/me',
+    '/api/settings',
+    '/api/students',
+    '/api/fees',
+    '/api/reports/fees',
+    '/api/payment-gateways'
+  ]) {
+    const blocked = await request(route, { token: secondLogin.data.token });
+    assert.equal(blocked.status, 503, `second-school access to ${route} must remain disabled until isolation is complete`);
+  }
+  const blockedSecondSchoolWrite = await request('/api/settings', {
+    token: secondLogin.data.token, method: 'PUT', body: { schoolName: 'Must Not Be Saved' }
+  });
+  assert.equal(blockedSecondSchoolWrite.status, 503, 'second-school writes must fail closed');
 
   const studentResponse = await request('/api/students', {
     token: adminToken, method: 'POST',

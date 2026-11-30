@@ -55,6 +55,66 @@ db.exec(`
   );
 `);
 
+// SaaS tenant/subscription foundation. Existing records stay in one legacy school.
+// IMPORTANT: school onboarding remains disabled until every data route is tenant-scoped.
+db.exec(`
+  INSERT OR IGNORE INTO subscription_plans(code,name,price_monthly,price_yearly,trial_days,max_students,features_json,active)
+  VALUES
+    ('starter','Starter',0,0,14,300,'["students","attendance","fees","results"]',1),
+    ('standard','Standard',0,0,14,1500,'["students","attendance","fees","results","library","inventory","reports"]',1),
+    ('premium','Premium',0,0,14,NULL,'["all_modules","priority_support","advanced_reports"]',1);
+  INSERT OR IGNORE INTO schools(slug,name,country,language,currency,timezone,status)
+  VALUES('legacy-school', 'Legacy School', 'BD', 'bn', 'BDT', 'Asia/Dhaka', 'active');
+`);
+const legacySchool = db.prepare("SELECT id FROM schools WHERE slug='legacy-school'").get();
+db.exec(`CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+db.prepare("INSERT OR IGNORE INTO platform_settings(key,value,updated_at) SELECT key,value,updated_at FROM settings WHERE key IN ('siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteContactEmail')").run();
+const schoolSettingStorageKey = (schoolId, key) => Number(schoolId) === Number(legacySchool.id) ? key : String(schoolId) + ':' + key;
+
+// Payment gateway configuration must be unique per school, not global per provider.
+// Keep the old table for migration compatibility; runtime reads/writes use this tenant-safe table.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS school_payment_gateway_settings (
+    school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL CHECK(provider IN ('bkash','nagad')),
+    merchant_id TEXT NOT NULL DEFAULT '',
+    encrypted_credentials TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (school_id, provider)
+  );
+  CREATE INDEX IF NOT EXISTS idx_school_payment_gateway_settings_school ON school_payment_gateway_settings(school_id);
+`);
+const tenantTables = [
+  'users','settings','students','staff','attendance','homework','exams','results','fees',
+  'notices','timetable','library_books','library_loans','inventory_items','audit_logs',
+  'fee_payments','payment_gateway_settings'
+];
+for (const table of tenantTables) {
+  const columns = db.prepare('PRAGMA table_info("' + table + '")').all().map(c => c.name);
+  if (!columns.includes('school_id')) {
+    db.exec('ALTER TABLE "' + table + '" ADD COLUMN school_id INTEGER REFERENCES schools(id)');
+  }
+  db.prepare('UPDATE "' + table + '" SET school_id=? WHERE school_id IS NULL').run(legacySchool.id);
+  db.exec('CREATE INDEX IF NOT EXISTS "idx_' + table + '_school_id" ON "' + table + '"(school_id)');
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS "trg_${table}_legacy_school"
+    AFTER INSERT ON "${table}" WHEN NEW.school_id IS NULL
+    BEGIN
+      UPDATE "${table}" SET school_id=${Number(legacySchool.id)} WHERE rowid=NEW.rowid;
+    END;
+  `);
+}
+
+// Copy legacy gateway configuration only after the old table has received its school_id column.
+db.exec(`
+  INSERT OR IGNORE INTO school_payment_gateway_settings
+    (school_id,provider,merchant_id,encrypted_credentials,enabled,updated_at)
+    SELECT COALESCE(school_id,${Number(legacySchool.id)}),provider,merchant_id,encrypted_credentials,enabled,updated_at
+    FROM payment_gateway_settings;
+`);
+
+
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : true }));
 // Branding images are stored as validated data URLs until a persistent object-storage adapter is configured.
@@ -62,15 +122,20 @@ app.use(express.json({ limit: '100kb', type: req => !['/api/settings','/api/plat
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
 
 const roles = ['admin','teacher','student','guardian','accountant'];
-const safeUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+const safeUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role, schoolId: u.school_id });
 const fail = (res, status, message) => res.status(status).json({ error: message });
 function auth(req,res,next) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) return fail(res,401,'Login required');
   try {
     const payload = jwt.verify(header.slice(7), JWT_SECRET);
-    const user = db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
+    const user = db.prepare('SELECT id,name,email,role,active,school_id FROM users WHERE id=?').get(payload.sub);
     if (!user || !user.active) return fail(res,401,'Account unavailable');
+    // Fail closed for any non-legacy tenant until every data route has verified school_id scoping.
+    // This prevents a provisioned second school from reaching legacy global queries by accident.
+    if (Number(user.school_id) !== Number(legacySchool.id) && !req.path.startsWith('/api/super-admin/')) {
+      return fail(res,503,'Multi-school access is temporarily disabled until tenant-isolation checks are complete');
+    }
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -97,7 +162,7 @@ app.post('/api/users',auth,allow('admin'),validateBody,(req,res)=>{
   const name=String(req.body.name||'').trim(), email=String(req.body.email||'').trim().toLowerCase(), password=String(req.body.password||''), role=String(req.body.role||'');
   if(!name||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||!roles.includes(role)) return fail(res,400,'Name, valid email, role and password of at least 12 characters required');
   try {
-    const info=db.prepare('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)').run(name,email,bcrypt.hashSync(password,12),role);
+    const info=db.prepare('INSERT INTO users(name,email,password_hash,role,school_id) VALUES(?,?,?,?,?)').run(name,email,bcrypt.hashSync(password,12),role,req.user.school_id);
     res.status(201).json({user:safeUser(db.prepare('SELECT id,name,email,role FROM users WHERE id=?').get(info.lastInsertRowid))});
   } catch(e) { if(String(e.message).includes('UNIQUE')) return fail(res,409,'Email already exists'); throw e; }
 });
@@ -112,22 +177,22 @@ const safeImageValue = value => {
   return /^https:\/\/[^\s]+$/i.test(text);
 };
 app.get('/api/settings',auth,(req,res)=>{
-  const rows=db.prepare('SELECT key,value FROM settings').all();
-  const all=Object.fromEntries(rows.map(r=>[r.key,r.value]));
+  const rows=db.prepare('SELECT key,value FROM settings WHERE school_id=?').all(req.user.school_id);
+  const all={}; for (const r of rows) { const prefix=String(req.user.school_id)+':'; const key=r.key.startsWith(prefix)?r.key.slice(prefix.length):r.key; all[key]=r.value; }
   res.json({settings:Object.fromEntries(schoolSettingKeys.filter(k=>all[k]!==undefined).map(k=>[k,all[k]]))});
 });
 app.put('/api/settings',auth,allow('admin'),express.json({limit:'10mb'}),validateBody,(req,res)=>{
-  const save=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
+  const save=db.prepare('INSERT INTO settings(key,value,updated_at,school_id) VALUES(?,?,CURRENT_TIMESTAMP,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP,school_id=excluded.school_id');
   for (const key of ['logoUrl','schoolCoverUrl']) {
     if (req.body[key] !== undefined && !safeImageValue(req.body[key])) return fail(res,400,'Invalid image format or image is too large');
   }
-  const tx=db.transaction(()=>{ for(const key of schoolSettingKeys) if(req.body[key]!==undefined) save.run(key,String(req.body[key]).slice(0,2_100_000)); }); tx();
-  const rows=db.prepare('SELECT key,value FROM settings').all();
-  const all=Object.fromEntries(rows.map(r=>[r.key,r.value]));
+  const tx=db.transaction(()=>{ for(const key of schoolSettingKeys) if(req.body[key]!==undefined) save.run(schoolSettingStorageKey(req.user.school_id,key),String(req.body[key]).slice(0,2_100_000),req.user.school_id); }); tx();
+  const rows=db.prepare('SELECT key,value FROM settings WHERE school_id=?').all(req.user.school_id);
+  const all={}; for (const r of rows) { const prefix=String(req.user.school_id)+':'; const key=r.key.startsWith(prefix)?r.key.slice(prefix.length):r.key; all[key]=r.value; }
   res.json({ok:true,settings:Object.fromEntries(schoolSettingKeys.filter(k=>all[k]!==undefined).map(k=>[k,all[k]]))});
 });
 app.get('/api/public/branding',(req,res)=>{
-  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
+  const rows=db.prepare('SELECT key,value FROM platform_settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
   const branding=Object.fromEntries(rows.map(r=>[r.key,r.value]));
   res.set('Cache-Control','no-store').json({branding});
 });
@@ -137,9 +202,9 @@ app.put('/api/platform-branding',auth,allow('admin'),express.json({limit:'10mb'}
   for (const key of ['siteLogoUrl','siteHeroImageUrl']) {
     if (req.body[key] !== undefined && !safeImageValue(req.body[key])) return fail(res,400,'Invalid image format or image is too large');
   }
-  const save=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
+  const save=db.prepare('INSERT INTO platform_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
   const tx=db.transaction(()=>{ for(const key of platformBrandingKeys) if(req.body[key]!==undefined) save.run(key,String(req.body[key]).slice(0,2_100_000)); }); tx();
-  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
+  const rows=db.prepare('SELECT key,value FROM platform_settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
   res.json({ok:true,settings:Object.fromEntries(rows.map(r=>[r.key,r.value]))});
 });
   
@@ -163,7 +228,7 @@ const gatewayFields = {
   nagad: ['merchantPrivateKey','pgPublicKey']
 };
 app.get('/api/payment-gateways', auth, allow('admin'), (req,res) => {
-  const rows = db.prepare('SELECT provider,merchant_id,encrypted_credentials,enabled,updated_at FROM payment_gateway_settings').all();
+  const rows = db.prepare('SELECT provider,merchant_id,encrypted_credentials,enabled,updated_at FROM school_payment_gateway_settings WHERE school_id=?').all(req.user.school_id);
   const gateways = {};
   for (const provider of ['bkash','nagad']) {
     const row = rows.find(r => r.provider === provider);
@@ -185,7 +250,7 @@ app.put('/api/payment-gateways/:provider', auth, allow('admin'), validateBody, (
   const merchantId = String(req.body.merchantId || '').trim().slice(0,120);
   const enabled = req.body.enabled === true ? 1 : 0;
   const supplied = req.body.credentials && typeof req.body.credentials === 'object' && !Array.isArray(req.body.credentials) ? req.body.credentials : {};
-  const existing = db.prepare('SELECT encrypted_credentials FROM payment_gateway_settings WHERE provider=?').get(provider);
+  const existing = db.prepare('SELECT encrypted_credentials FROM school_payment_gateway_settings WHERE school_id=? AND provider=?').get(req.user.school_id,provider);
   let credentials = {};
   try { credentials = existing ? decryptPaymentCredentials(existing.encrypted_credentials) : {}; }
   catch { return fail(res,500,'Saved payment credentials could not be decrypted. Check the server secret configuration.'); }
@@ -199,10 +264,10 @@ app.put('/api/payment-gateways/:provider', auth, allow('admin'), validateBody, (
     return fail(res,400,'Merchant ID and all required credentials must be saved before enabling this configuration');
   }
   const encrypted = encryptPaymentCredentials(credentials);
-  db.prepare(`INSERT INTO payment_gateway_settings(provider,merchant_id,encrypted_credentials,enabled,updated_at)
-    VALUES(?,?,?,?,CURRENT_TIMESTAMP)
-    ON CONFLICT(provider) DO UPDATE SET merchant_id=excluded.merchant_id,encrypted_credentials=excluded.encrypted_credentials,enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
-    .run(provider,merchantId,encrypted,enabled);
+  db.prepare(`INSERT INTO school_payment_gateway_settings(school_id,provider,merchant_id,encrypted_credentials,enabled,updated_at)
+    VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)
+    ON CONFLICT(school_id,provider) DO UPDATE SET merchant_id=excluded.merchant_id,encrypted_credentials=excluded.encrypted_credentials,enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP`)
+    .run(req.user.school_id,provider,merchantId,encrypted,enabled);
   res.json({ok:true,message:'Payment gateway settings saved securely. Live checkout still requires provider API integration and callback verification.'});
 });
 
@@ -277,8 +342,8 @@ app.post('/api/students',auth,allow('admin','teacher'),validateBody,(req,res)=>{
   try {
     const create=db.transaction(()=>{
       let userId=null;
-      if(email){const u=db.prepare("INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,'student')").run(name,email,bcrypt.hashSync(password,12));userId=u.lastInsertRowid;}
-      const x=db.prepare('INSERT INTO students(student_code,name,class_name,roll,guardian_name,guardian_phone,guardian_user_id,user_id) VALUES(?,?,?,?,?,?,?,?)').run(b.student_code||null,name,cls,roll,b.guardian_name||null,b.guardian_phone||null,b.guardian_user_id||null,userId);
+      if(email){const u=db.prepare("INSERT INTO users(name,email,password_hash,role,school_id) VALUES(?,?,?,'student',?)").run(name,email,bcrypt.hashSync(password,12),req.user.school_id);userId=u.lastInsertRowid;}
+      const x=db.prepare('INSERT INTO students(student_code,name,class_name,roll,guardian_name,guardian_phone,guardian_user_id,user_id,school_id) VALUES(?,?,?,?,?,?,?,?,?)').run(b.student_code||null,name,cls,roll,b.guardian_name||null,b.guardian_phone||null,b.guardian_user_id||null,userId,req.user.school_id);
       return db.prepare('SELECT id,student_code,name,class_name,roll,guardian_name,guardian_phone,status,user_id FROM students WHERE id=?').get(x.lastInsertRowid);
     });
     res.status(201).json({student:create()});
@@ -307,8 +372,8 @@ app.post('/api/staff',auth,allow('admin'),validateBody,(req,res)=>{
  try{
   const create=db.transaction(()=>{
    let userId=null;
-   if(email){const u=db.prepare("INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,'teacher')").run(name,email,bcrypt.hashSync(password,12));userId=u.lastInsertRowid;}
-   const x=db.prepare('INSERT INTO staff(user_id,name,designation,phone,joined_on) VALUES(?,?,?,?,?)').run(userId,String(name),String(designation),b.phone||null,b.joined_on||null);
+   if(email){const u=db.prepare("INSERT INTO users(name,email,password_hash,role,school_id) VALUES(?,?,?,'teacher',?)").run(name,email,bcrypt.hashSync(password,12),req.user.school_id);userId=u.lastInsertRowid;}
+   const x=db.prepare('INSERT INTO staff(user_id,name,designation,phone,joined_on,school_id) VALUES(?,?,?,?,?,?)').run(userId,String(name),String(designation),b.phone||null,b.joined_on||null,req.user.school_id);
    return db.prepare('SELECT id,user_id,name,designation,phone,joined_on,active FROM staff WHERE id=?').get(x.lastInsertRowid);
   });
   res.status(201).json({staff:create()});
@@ -604,6 +669,36 @@ app.get('/api/reports/fee-ledger',auth,allow('admin','accountant'),(req,res)=>{
     FROM fee_payments p JOIN fees f ON f.id=p.fee_id JOIN students s ON s.id=f.student_id${clause}
     GROUP BY p.method ORDER BY p.method`).all(...args);
   res.json({filters:{from:from||null,to:to||null,studentId},total,byMethod,payments});
+});
+
+
+// Platform owner-only SaaS overview. No public multi-school registration is exposed yet.
+function requirePlatformOwner(req,res,next) {
+  const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL || process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  if (!ownerEmail || String(req.user.email || '').toLowerCase() !== ownerEmail) return fail(res,403,'Platform owner access required');
+  next();
+}
+app.get('/api/super-admin/overview',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const schools=db.prepare("SELECT id,slug,name,country,language,currency,timezone,status,created_at FROM schools ORDER BY id").all();
+  const plans=db.prepare("SELECT id,code,name,price_monthly,price_yearly,trial_days,max_students,features_json,active FROM subscription_plans ORDER BY price_monthly,id").all()
+    .map(p=>({...p,features:JSON.parse(p.features_json || '[]')})).map(({features_json,...p})=>p);
+  const subscriptions=db.prepare(`SELECT s.id,s.school_id,sc.name AS school_name,s.plan_id,p.code AS plan_code,p.name AS plan_name,s.status,s.trial_ends_at,s.current_period_start,s.current_period_end,s.created_at
+    FROM subscriptions s JOIN schools sc ON sc.id=s.school_id JOIN subscription_plans p ON p.id=s.plan_id
+    ORDER BY s.created_at DESC LIMIT 500`).all();
+  res.set('Cache-Control','no-store').json({ok:true,registrationEnabled:false,schools,plans,subscriptions,counts:{
+    schools:schools.length,pending:schools.filter(s=>s.status==='pending').length,active:schools.filter(s=>s.status==='active').length,
+    suspended:schools.filter(s=>s.status==='suspended').length,subscriptions:subscriptions.length
+  }});
+});
+app.patch('/api/super-admin/plans/:code',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const code=String(req.params.code||'').trim().toLowerCase();
+  const priceMonthly=Number(req.body.priceMonthly),priceYearly=Number(req.body.priceYearly),trialDays=Number(req.body.trialDays),maxStudents=req.body.maxStudents===null?null:Number(req.body.maxStudents);
+  if(!/^[a-z0-9-]{2,40}$/.test(code)||!Number.isFinite(priceMonthly)||priceMonthly<0||!Number.isFinite(priceYearly)||priceYearly<0||!Number.isInteger(trialDays)||trialDays<0||trialDays>90||(maxStudents!==null&&(!Number.isInteger(maxStudents)||maxStudents<1)))return fail(res,400,'Valid plan prices, trial days (0–90), and student limit are required');
+  const plan=db.prepare('SELECT id FROM subscription_plans WHERE code=?').get(code);
+  if(!plan)return fail(res,404,'Subscription plan not found');
+  db.prepare('UPDATE subscription_plans SET price_monthly=?,price_yearly=?,trial_days=?,max_students=?,active=?,created_at=created_at WHERE code=?')
+    .run(priceMonthly,priceYearly,trialDays,maxStudents,req.body.active===false?0:1,code);
+  res.json({ok:true,plan:db.prepare('SELECT id,code,name,price_monthly,price_yearly,trial_days,max_students,features_json,active FROM subscription_plans WHERE code=?').get(code)});
 });
 
 // Serve the frontend from the same origin as the API so login works without CORS setup.

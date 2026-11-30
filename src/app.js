@@ -717,6 +717,65 @@ function setTodayDefaults() {
   if ($('libraryDueOn') && !$('libraryDueOn').value) {const due=new Date(today);due.setDate(due.getDate()+14);$('libraryDueOn').value=new Date(due.getTime()-due.getTimezoneOffset()*60000).toISOString().slice(0,10);}
 }
 
+
+let saasPlans = [];
+function selectSaasPlan() {
+  const plan=saasPlans.find(item=>item.code===$('saasPlanCode').value);
+  if(!plan)return;
+  $('saasPlanMonthly').value=plan.price_monthly;
+  $('saasPlanYearly').value=plan.price_yearly;
+  $('saasPlanTrial').value=plan.trial_days;
+  $('saasPlanStudents').value=plan.max_students ?? '';
+  $('saasPlanActive').value=String(!!plan.active);
+}
+async function loadSaasAdmin() {
+  const panel=$('saasOverviewPanel');
+  if(!panel||!adminOnly)return;
+  try {
+    const data=await api('/api/super-admin/overview');
+    panel.classList.remove('hidden');
+    saasPlans=data.plans||[];
+    $('saasOverviewStatus').textContent=data.registrationEnabled
+      ? 'স্কুল রেজিস্ট্রেশন চালু আছে।'
+      : 'স্কুল রেজিস্ট্রেশন নিরাপত্তা যাচাই শেষ না হওয়া পর্যন্ত বন্ধ আছে।';
+    $('saasCounts').innerHTML='';
+    [['মোট স্কুল',data.counts?.schools],['অনুমোদনের অপেক্ষায়',data.counts?.pending],['সক্রিয় স্কুল',data.counts?.active],['স্থগিত স্কুল',data.counts?.suspended],['সাবস্ক্রিপশন',data.counts?.subscriptions]].forEach(([label,value])=>{
+      const card=document.createElement('div');card.className='stat-card';
+      const title=document.createElement('span');title.textContent=label;
+      const count=document.createElement('strong');count.textContent=Number(value||0).toLocaleString();
+      card.append(title,count);$('saasCounts').appendChild(card);
+    });
+    $('saasSchools').innerHTML='';
+    (data.schools||[]).forEach(school=>{
+      const tr=document.createElement('tr');
+      [school.name,school.country,school.status,school.created_at].forEach(value=>{const td=document.createElement('td');td.textContent=value||'—';tr.appendChild(td);});
+      $('saasSchools').appendChild(tr);
+    });
+    if(!(data.schools||[]).length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='এখনো কোনো স্কুল নেই';tr.appendChild(td);$('saasSchools').appendChild(tr);}
+    selectSaasPlan();
+  } catch(error) {
+    panel.classList.add('hidden');
+  }
+}
+$('saasPlanCode')?.addEventListener('change',selectSaasPlan);
+$('saasPlanForm')?.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const code=$('saasPlanCode').value;
+  const maxValue=$('saasPlanStudents').value.trim();
+  const body={
+    priceMonthly:Number($('saasPlanMonthly').value),
+    priceYearly:Number($('saasPlanYearly').value),
+    trialDays:Number($('saasPlanTrial').value),
+    maxStudents:maxValue===''?null:Number(maxValue),
+    active:$('saasPlanActive').value==='true'
+  };
+  try{
+    await api('/api/super-admin/plans/'+encodeURIComponent(code),{method:'PATCH',body:JSON.stringify(body)});
+    toast('সাবস্ক্রিপশন প্ল্যান সংরক্ষণ হয়েছে');
+    await loadSaasAdmin();
+  }catch(error){toast(error.message);}
+});
+
 async function init() {
   try {
     const [me, settingsResult, dashboard, publicBrandingResult] = await Promise.all([
@@ -738,7 +797,7 @@ async function init() {
     if (canSeeLibrary) { setTodayDefaults(); await loadLibrary(); }
     if (canSeeInventory) { if (user.role !== 'admin') $('inventoryCreatePanel').classList.add('hidden'); await loadInventory(); }
     if (financeRole) await loadFees();
-    if (adminOnly) { await loadGatewaySettings(); await loadRoutineTeachers(); }
+    if (adminOnly) { await loadGatewaySettings(); await loadRoutineTeachers(); await loadSaasAdmin(); }
   } catch (error) { toast(error.message); }
 }
 init();
