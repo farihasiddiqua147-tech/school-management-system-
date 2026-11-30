@@ -204,7 +204,7 @@ app.put('/api/platform-branding',auth,allow('admin'),express.json({limit:'10mb'}
   }
   const save=db.prepare('INSERT INTO platform_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
   const tx=db.transaction(()=>{ for(const key of platformBrandingKeys) if(req.body[key]!==undefined) save.run(key,String(req.body[key]).slice(0,2_100_000)); }); tx();
-  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
+  const rows=db.prepare('SELECT key,value FROM platform_settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
   res.json({ok:true,settings:Object.fromEntries(rows.map(r=>[r.key,r.value]))});
 });
   
