@@ -261,6 +261,15 @@ class SubscriptionPaymentController extends Controller
                 }
             });
 
+        app(SchoolSmsNotifications::class)->subscriptionPaymentReviewed(
+            $reviewedPayment->school,
+            $data['decision'],
+            $reviewedPayment->plan->name,
+            number_format((float) $reviewedPayment->amount, 2, '.', ''),
+            $reviewedPayment->currency,
+            $data['review_note'] ?? null,
+        );
+
         $message = $data['decision'] === 'approve'
             ? 'Payment request approved and subscription activated.'
             : 'Payment request rejected.';
