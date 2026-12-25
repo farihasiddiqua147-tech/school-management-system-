@@ -15,7 +15,7 @@ class LibraryDueDateTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_due_date_can_use_default_issue_date_but_cannot_precede_it(): void
+    public function test_due_date_cannot_precede_the_explicit_issue_date(): void
     {
         $plan = Plan::create([
             'name' => 'Basic', 'code' => 'basic', 'monthly_price' => 499,
@@ -50,11 +50,13 @@ class LibraryDueDateTest extends TestCase
 
         $this->postJson('/api/library/loans', [
             'book_id' => $book['id'], 'student_id' => $studentId,
+            'issued_on' => now('Asia/Dhaka')->toDateString(),
             'due_on' => now('Asia/Dhaka')->addDays(7)->toDateString(),
         ])->assertCreated();
 
         $this->postJson('/api/library/loans', [
             'book_id' => $book['id'], 'student_id' => $studentId,
+            'issued_on' => now('Asia/Dhaka')->toDateString(),
             'due_on' => '2000-01-01',
         ])->assertUnprocessable()
           ->assertJsonFragment(['message' => 'The due date cannot be before the issue date.']);
