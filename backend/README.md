@@ -34,6 +34,7 @@ Never commit .env, secrets, tokens, real student records, or production database
 - Platform branding settings: product and company names, logo, favicon, homepage banner, brand color, tagline, footer, support email, WhatsApp contact, maintenance mode, default language/currency, payment-method toggles, bKash payment number, bank instructions and VAT rate.
 - Per-country subscription price overrides on each plan. Example JSON: `{"US":{"monthly_price":9.99,"currency":"USD"},"GB":{"monthly_price":7.99,"currency":"GBP"}}`. A country without an override falls back to that plan's base price and currency; configure all intended markets before charging international schools.
 - Subscription coupon management with percentage/fixed discounts, validity windows, currency restriction, redemption limits and redemption counting after payment approval.
+- Renewal invoices generated alongside school payment requests, linked to manual payment review, visible to the school owner and Super Admin, and marked paid only after approval; rejected requests can reuse an outstanding matching invoice.
 - Manual subscription payment-reference flow for bKash, bank transfer and optional Nagad. The final amount is validated against the school's country-specific plan price, coupon discount and configured VAT. This does not move money or automatically verify transactions; an administrator must independently verify the reference before approval. Never enter a PIN, password or OTP.
 - School support tickets with school-scoped visibility, platform replies, priorities, assignment, internal notes and statuses.
 - School identity-verification requests and manual review; these store reference codes only, not uploaded identity documents.
@@ -49,7 +50,7 @@ Public:
 - POST `/api/register-school`, POST `/api/login`
 
 Authenticated school account:
-- GET `/api/me`, POST `/api/logout`, GET `/api/dashboard`, GET `/api/reports/fee-receipts/{payment}`
+- GET `/api/me`, POST `/api/logout`, GET `/api/dashboard`, GET `/api/reports/fee-receipts/{payment}`, GET `/api/subscription-invoices`
 - GET/POST/PATCH `/api/support-tickets`, PATCH `/api/support-tickets/{id}`
 - GET/POST `/api/identity-verification`, POST `/api/coupons/validate`
 - GET/POST `/api/subscription-payments`
@@ -59,7 +60,7 @@ Authenticated Super Admin:
 - GET `/api/super-admin/overview`, GET `/api/super-admin/schools`
 - POST `/api/super-admin/schools/{id}/approve`, POST `/api/super-admin/schools/{id}/suspend`, PATCH `/api/super-admin/schools/{id}/subscription`
 - GET/POST `/api/super-admin/plans`, PATCH `/api/super-admin/plans/{id}`
-- GET `/api/super-admin/settings`, PATCH `/api/super-admin/settings`, POST `/api/super-admin/settings/branding`
+- GET `/api/super-admin/settings`, PATCH `/api/super-admin/settings`, POST `/api/super-admin/settings/branding`, GET/PATCH `/api/super-admin/renewal-invoices`
 - GET/POST/PATCH/DELETE `/api/super-admin/coupons`
 - GET/PATCH `/api/super-admin/support-tickets`, GET/PATCH `/api/super-admin/security-alerts`
 - GET/PATCH `/api/super-admin/identity-verification`, GET `/api/super-admin/reports`, GET `/api/super-admin/audit-logs`
