@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
+use App\Models\PlatformAuditLog;
+use App\Models\PlatformSecurityAlert;
 use App\Models\School;
 use App\Models\Subscription;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +18,19 @@ class SuperAdminController extends Controller
     private function requireSuperAdmin(Request $request): void
     {
         abort_unless($request->user()?->role === 'super_admin', 403, 'Super-admin access required.');
+    }
+
+    private function audit(Request $request, string $action, string $type, string $id, array $metadata = []): void
+    {
+        PlatformAuditLog::create([
+            'actor_user_id' => $request->user()?->id,
+            'action' => $action,
+            'target_type' => $type,
+            'target_id' => $id,
+            'metadata' => $metadata,
+            'ip_address' => $request->ip(),
+            'created_at' => now(),
+        ]);
     }
 
     public function overview(Request $request): JsonResponse
@@ -32,6 +47,11 @@ class SuperAdminController extends Controller
                 'trial' => Subscription::where('status', 'trial')->count(),
                 'active' => Subscription::where('status', 'active')->count(),
                 'expired' => Subscription::where('status', 'expired')->count(),
+                'expiring_7_days' => Subscription::whereIn('status', ['trial', 'active'])->where(function ($q): void { $q->whereBetween('ends_at', [now(), now()->addDays(7)])->orWhereBetween('trial_ends_at', [now(), now()->addDays(7)]); })->count(),
+                'pending_payments' => \App\Models\SubscriptionPaymentRequest::where('status', 'pending')->count(),
+                'open_support_tickets' => \App\Models\SchoolSupportTicket::whereIn('status', ['open', 'in_progress', 'waiting_customer'])->count(),
+                'open_security_alerts' => PlatformSecurityAlert::whereIn('status', ['open', 'investigating'])->count(),
+                'pending_identity_verifications' => \App\Models\SchoolIdentityVerificationRequest::where('status', 'pending')->count(),
             ],
         ]);
     }
@@ -67,6 +87,7 @@ class SuperAdminController extends Controller
             $school->update(['status' => 'active']);
             $school->subscription()->update(['status' => 'trial', 'starts_at' => now(), 'trial_ends_at' => now()->addDays(30), 'approved_at' => now()]);
         });
+        $this->audit($request, 'school.approved', 'school', (string) $school->id, ['trial_days' => 30]);
         return response()->json(['message' => 'School approved. Its 30-day trial starts now.', 'school' => $school->fresh()->load('subscription.plan')]);
     }
 
@@ -77,9 +98,42 @@ class SuperAdminController extends Controller
             $school->update(['status' => 'suspended']);
             $school->subscription()->update(['status' => 'suspended']);
         });
+        PlatformSecurityAlert::create(['school_id' => $school->id, 'alert_type' => 'school_suspended', 'severity' => 'high', 'summary' => 'School access was suspended by a platform administrator.', 'details' => ['school_name' => $school->name], 'status' => 'open']);
+        $this->audit($request, 'school.suspended', 'school', (string) $school->id, ['school_name' => $school->name]);
         return response()->json(['message' => 'School suspended. Its records have been retained.']);
     }
 
+
+    public function updateSchoolSubscription(Request $request, School $school): JsonResponse
+    {
+        $this->requireSuperAdmin($request);
+        $data = $request->validate([
+            'plan_id' => ['required','integer',Rule::exists('plans','id')->where('is_active', true)],
+            'status' => ['required',Rule::in(['trial','active','suspended','expired'])],
+            'days' => ['sometimes','integer','min:1','max:365'],
+            'note' => ['nullable','string','max:500'],
+        ]);
+        $subscription = $school->subscription()->firstOrFail();
+        $days = (int) ($data['days'] ?? 30);
+        DB::transaction(function () use ($school, $subscription, $data, $days): void {
+            $changes = ['plan_id' => $data['plan_id'], 'status' => $data['status']];
+            if ($data['status'] === 'trial') {
+                $changes += ['starts_at' => now(), 'trial_ends_at' => now()->addDays($days), 'ends_at' => null, 'approved_at' => now()];
+                $school->update(['status' => 'active']);
+            } elseif ($data['status'] === 'active') {
+                $start = $subscription->status === 'active' && $subscription->ends_at?->isFuture() ? $subscription->ends_at->copy() : now();
+                $changes += ['starts_at' => $start, 'ends_at' => $start->copy()->addDays($days), 'trial_ends_at' => null, 'approved_at' => now()];
+                $school->update(['status' => 'active']);
+            } elseif ($data['status'] === 'suspended') {
+                $school->update(['status' => 'suspended']);
+            } else {
+                $school->update(['status' => 'suspended']);
+            }
+            $subscription->update($changes);
+        });
+        $this->audit($request, 'school.subscription.updated', 'school', (string) $school->id, ['plan_id' => $data['plan_id'], 'status' => $data['status'], 'days' => $days, 'note' => $data['note'] ?? null]);
+        return response()->json(['message' => 'School subscription updated.', 'school' => $school->fresh()->load('subscription.plan')]);
+    }
 
     public function plans(Request $request): JsonResponse
     {
@@ -101,6 +155,7 @@ class SuperAdminController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
         $plan = Plan::create($data + ['is_active' => $data['is_active'] ?? true]);
+        $this->audit($request, 'plan.created', 'plan', (string) $plan->id, ['code' => $plan->code]);
         return response()->json(['data' => $plan], 201);
     }
 
@@ -117,6 +172,7 @@ class SuperAdminController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
         $plan->update($data);
+        $this->audit($request, 'plan.updated', 'plan', (string) $plan->id, ['fields' => array_keys($data)]);
         return response()->json(['data' => $plan->fresh()]);
     }
 
