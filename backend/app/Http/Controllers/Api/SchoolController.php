@@ -16,7 +16,7 @@ class SchoolController extends Controller
     {
         $user = $request->user();
         abort_unless($user && $user->school_id && $user->school, 403, 'A school account is required.');
-        abort_unless(in_array($user->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'Your role cannot access school settings.');
+        abort_unless(in_array($user->role, ['school_admin', 'teacher', 'accountant', 'student', 'guardian'], true), 403, 'Your role cannot access this school.');
         abort_unless($user->school->status === 'active' && $user->school->subscription?->isAccessible(), 403, 'School access is inactive.');
         return $user->school;
     }
