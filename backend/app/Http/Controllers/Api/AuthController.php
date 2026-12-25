@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
+use App\Models\PlatformSecurityAlert;
+use App\Models\PlatformSetting;
 use App\Models\School;
 use App\Models\Subscription;
 use App\Models\User;
@@ -78,7 +80,19 @@ class AuthController extends Controller
         $user = User::where('email', strtolower($data['email']))->where('is_active', true)->first();
 
         if (!$user || !Hash::check($data['password'], $user->password)) {
+            if (User::where('email', strtolower($data['email']))->where('role', 'super_admin')->exists()) {
+                PlatformSecurityAlert::create([
+                    'alert_type' => 'failed_super_admin_login',
+                    'severity' => 'high',
+                    'summary' => 'A failed sign-in attempt targeted a platform administrator account.',
+                    'details' => ['email' => strtolower($data['email']), 'ip_address' => $request->ip()],
+                    'status' => 'open',
+                ]);
+            }
             throw ValidationException::withMessages(['email' => 'The supplied credentials are incorrect.']);
+        }
+        if ($user->role !== 'super_admin' && PlatformSetting::first()?->maintenance_mode) {
+            return response()->json(['message' => 'The platform is temporarily under maintenance. Please try again later.'], 503);
         }
         if ($user->role !== 'super_admin' && (!$user->school || $user->school->status === 'pending')) {
             return response()->json(['message' => 'School registration is still awaiting approval.'], 403);
