@@ -75,7 +75,12 @@ class StudentController extends Controller
         abort_unless($student->school_id === $schoolId, 404);
         $data = $request->validate($this->rules($schoolId, $student->id));
         $student->update($data);
-        if (($data['status'] ?? null) !== null && $data['status'] !== 'active') User::where('student_id', $student->id)->update(['is_active' => false]);
+        // Keep the linked student login in sync in both directions. Previously,
+        // reactivating a student record left the login disabled indefinitely.
+        if (array_key_exists('status', $data)) {
+            User::where('student_id', $student->id)
+                ->update(['is_active' => $data['status'] === 'active']);
+        }
         return response()->json(['data' => $student->fresh()]);
     }
 
