@@ -183,7 +183,7 @@ class SubscriptionPaymentController extends Controller
                 ? $subscription->ends_at->copy()
                 : now();
             $subscription->update([
-                'plan_id' => $payment->plan_id,
+                'plan_id' => $lockedPayment->plan_id,
                 'status' => 'active',
                 'starts_at' => $startAt,
                 'ends_at' => $startAt->copy()->addDays(30),
