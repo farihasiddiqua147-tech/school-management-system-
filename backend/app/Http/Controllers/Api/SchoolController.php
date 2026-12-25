@@ -121,8 +121,21 @@ class SchoolController extends Controller
             'grading_scheme.*.gpa' => ['required_with:grading_scheme', 'numeric', 'min:0', 'max:5'],
         ]);
         if (isset($data['grading_scheme'])) {
-            foreach ($data['grading_scheme'] as $band) {
-                abort_unless((float) $band['max'] >= (float) $band['min'], 422, 'Each grading band maximum must be greater than or equal to its minimum.');
+            $bands = collect($data['grading_scheme'])
+                ->sortBy(fn (array $band) => (float) $band['min'])
+                ->values();
+            $previousMax = null;
+
+            foreach ($bands as $band) {
+                $minimum = (float) $band['min'];
+                $maximum = (float) $band['max'];
+                abort_unless($maximum >= $minimum, 422, 'Each grading band maximum must be greater than or equal to its minimum.');
+                abort_unless(
+                    $previousMax === null || $minimum > $previousMax,
+                    422,
+                    'Grading bands cannot overlap. Adjust the minimum percentage for each band.'
+                );
+                $previousMax = $maximum;
             }
         }
         $school->update(array_map(fn ($value) => is_string($value) ? trim($value) : $value, $data));
