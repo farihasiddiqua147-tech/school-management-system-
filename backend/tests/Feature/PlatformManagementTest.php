@@ -176,6 +176,34 @@ class PlatformManagementTest extends TestCase
         ]);
     }
 
+    public function test_subscription_payment_creates_invoice_and_approval_marks_it_paid(): void
+    {
+        $plan = $this->plan();
+        $school = $this->school('invoice-school');
+        $owner = $this->user($school->id, 'invoice-owner@example.test', 'school_admin');
+        $admin = $this->user(null, 'invoice-reviewer@example.test', 'super_admin');
+
+        $submitted = $this->actingAs($owner, 'sanctum')->postJson('/api/subscription-payments', [
+            'plan_id' => $plan->id,
+            'method' => 'bkash',
+            'transaction_reference' => 'BKASH-INV-001',
+            'amount' => 499,
+            'currency' => 'BDT',
+        ])->assertCreated()->assertJsonPath('data.status', 'pending');
+
+        $invoiceId = $submitted->json('data.invoice_id');
+        $this->assertNotEmpty($invoiceId);
+        $this->assertDatabaseHas('school_subscription_invoices', ['id' => $invoiceId, 'status' => 'issued']);
+
+        $paymentId = $submitted->json('data.id');
+        $this->actingAs($admin, 'sanctum')->postJson('/api/super-admin/subscription-payments/'.$paymentId.'/review', [
+            'decision' => 'approve',
+            'review_note' => 'Reference verified.',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('school_subscription_invoices', ['id' => $invoiceId, 'status' => 'paid']);
+    }
+
     public function test_accountant_can_get_a_tenant_scoped_printable_fee_receipt(): void
     {
         $this->plan();
