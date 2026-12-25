@@ -280,6 +280,13 @@ class PlatformManagementController extends Controller
         return response()->json(['data' => $query->paginate(50)]);
     }
 
+    public function myIdentityRequests(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user?->role === 'school_admin' && $user->school_id, 403, 'Only a school administrator can view school verification requests.');
+        return response()->json(['data' => SchoolIdentityVerificationRequest::where('school_id', $user->school_id)->latest()->get()]);
+    }
+
     public function submitIdentityRequest(Request $request): JsonResponse
     {
         $user = $request->user();
