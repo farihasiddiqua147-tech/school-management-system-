@@ -50,6 +50,10 @@ class StudentController extends Controller
     public function store(Request $request): JsonResponse
     {
         $schoolId = $this->ensureSchoolAccess($request);
+        $plan = $request->user()->school->subscription?->plan;
+        if ($plan?->student_limit !== null && Student::where('school_id', $schoolId)->where('status', 'active')->count() >= $plan->student_limit) {
+            return response()->json(['message' => 'Your current plan student limit has been reached. Upgrade the plan to add more students.'], 422);
+        }
         $data = $request->validate(array_merge($this->rules($schoolId), ['admission_number' => ['required', 'string', 'max:60', Rule::unique('students', 'admission_number')->where('school_id', $schoolId)], 'name' => ['required', 'string', 'max:160'], 'class_name' => ['required', 'string', 'max:80']]));
         $student = Student::create($data + ['school_id' => $schoolId, 'status' => 'active']);
         return response()->json(['data' => $student], 201);
