@@ -5,11 +5,33 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\SchoolRecord;
 use App\Models\Student;
+use App\Models\Student;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class ReportController extends Controller
 {
+    public function feeReceipt(Request $request, SchoolRecord $payment): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->school_id && $user->school && $user->school->status === 'active' && $user->school->subscription?->isAccessible(), 403, 'School access is inactive.');
+        abort_unless(in_array($user->role, ['school_admin', 'accountant'], true), 403, 'Only school administrators and accountants can print fee receipts.');
+        abort_unless($payment->school_id === $user->school_id && $payment->module === 'payments' && $payment->status === 'paid', 404, 'Paid payment record not found.');
+        $studentId = (int) data_get($payment->payload, 'student_id', 0);
+        $feeId = (int) data_get($payment->payload, 'fee_record_id', 0);
+        abort_unless($studentId > 0 && $feeId > 0, 422, 'Payment is missing its student or fee reference.');
+        $student = Student::where('school_id', $user->school_id)->whereKey($studentId)->firstOrFail();
+        $fee = SchoolRecord::where('school_id', $user->school_id)->where('module', 'fees')->whereKey($feeId)->firstOrFail();
+        return response()->json(['data' => [
+            'receipt_number' => strtoupper($user->school->slug).'-RCPT-'.$payment->id,
+            'issued_at' => now()->toISOString(),
+            'school' => ['name' => $user->school->name, 'email' => $user->school->email, 'phone' => $user->school->phone, 'currency' => $user->school->currency],
+            'student' => ['name' => $student->name, 'admission_number' => $student->admission_number, 'class_name' => $student->class_name, 'section' => $student->section],
+            'fee' => ['title' => $fee->title, 'amount' => $fee->amount, 'status' => $fee->status, 'due_date' => data_get($fee->payload, 'due_date')],
+            'payment' => ['amount' => $payment->amount, 'record_date' => $payment->record_date, 'title' => $payment->title, 'transaction_reference' => data_get($payment->payload, 'transaction_reference'), 'payment_method' => data_get($payment->payload, 'payment_method')],
+        ]]);
+    }
+
     public function student(Request $request, Student $student): JsonResponse
     {
         $user = $request->user();
