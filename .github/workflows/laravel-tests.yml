@@ -1,13 +1,9 @@
 name: Laravel backend tests
 
+# The main CI and School SaaS backend workflows both exercise Laravel. Keep
+# this standalone test workflow available for manual reruns only.
 on:
-  push:
-    branches:
-      - saas-laravel-migration
-  pull_request:
-    branches:
-      - main
-      - saas-laravel-migration
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,14 +24,6 @@ jobs:
           php-version: '8.3'
           extensions: mbstring, dom, fileinfo, pdo_sqlite, sqlite3, xml, curl
           coverage: none
-
-      - name: Set up Composer cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.composer/cache
-          key: composer-${{ runner.os }}-${{ hashFiles('backend/composer.lock', 'backend/composer.json') }}
-          restore-keys: |
-            composer-${{ runner.os }}-
 
       - name: Install PHP dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
