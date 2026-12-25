@@ -217,6 +217,8 @@ class TenantIsolationTest extends TestCase
         ])->assertCreated();
         $firstId = $first->json('data.id');
         $this->assertSame('partial', $fee->fresh()->status);
+        $this->patchJson('/api/records/fees/'.$fee->id, ['status' => 'paid'])->assertStatus(409);
+        $this->assertSame('partial', $fee->fresh()->status);
 
         $this->postJson('/api/records/payments', [
             'title' => 'Annual fee overpayment', 'amount' => 151, 'status' => 'paid',
