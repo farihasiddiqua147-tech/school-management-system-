@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
@@ -67,16 +68,24 @@ class UserController extends Controller
             return response()->json(['message' => 'This student already has a login account.'], 422);
         }
 
-        $account = User::create([
-            'school_id' => $schoolId,
-            'student_id' => $data['student_id'] ?? null,
-            'name' => trim($data['name']),
-            'email' => strtolower($data['email']),
-            'password' => Hash::make($data['password']),
-            'role' => $data['role'],
-            'is_active' => true,
-        ]);
-        if ($data['role'] === 'guardian') $account->linkedStudents()->sync($data['student_ids']);
+        // Keep account creation and guardian-to-student linking atomic. If the
+        // relation write fails, do not leave behind an unusable guardian login.
+        $account = DB::transaction(function () use ($data, $schoolId): User {
+            $account = User::create([
+                'school_id' => $schoolId,
+                'student_id' => $data['student_id'] ?? null,
+                'name' => trim($data['name']),
+                'email' => strtolower($data['email']),
+                'password' => Hash::make($data['password']),
+                'role' => $data['role'],
+                'is_active' => true,
+            ]);
+            if ($data['role'] === 'guardian') {
+                $account->linkedStudents()->sync($data['student_ids']);
+            }
+            return $account;
+        });
+
         return response()->json(['data' => $account->load(['student', 'linkedStudents'])->only(['id', 'name', 'email', 'role', 'is_active', 'student_id', 'student', 'linked_students'])], 201);
     }
 
