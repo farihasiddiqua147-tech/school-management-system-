@@ -27,6 +27,75 @@
 <section class="card"><div class="section-head"><div><h2 style="margin-bottom:3px">School registrations & access</h2><div class="muted">Approve pending schools, or suspend active access without deleting records.</div></div><div class="actions"><input id="school-search" placeholder="Search school or email"><select id="school-status-filter"><option value="">All statuses</option><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option></select><button id="search-schools" class="secondary">Search</button></div></div><div id="message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>School</th><th>Owner / Email</th><th>Plan</th><th>Requested</th><th>Actions</th></tr></thead><tbody id="school-rows"></tbody></table></div><div id="empty" class="empty hidden">No pending registrations found.</div></section>
 <section class="card" style="margin-top:16px"><div class="section-head"><div><h2 style="margin-bottom:3px">Subscription plans</h2><div class="muted">Review plan prices, student limits and availability.</div></div></div><div class="table-wrap"><table><thead><tr><th>Plan</th><th>Monthly price</th><th>Student limit</th><th>Features</th><th>Availability</th><th>Actions</th></tr></thead><tbody id="plan-rows"></tbody></table></div></section>
 <section class="card" style="margin-top:16px"><div class="section-head"><div><h2 style="margin-bottom:3px">Subscription payment requests</h2><div class="muted">Verify the transaction reference outside this dashboard before approving.</div></div></div><div class="table-wrap"><table><thead><tr><th>School</th><th>Plan</th><th>Payment</th><th>Reference</th><th>Submitted</th><th>Review</th></tr></thead><tbody id="payment-rows"></tbody></table></div><div id="payment-empty" class="empty hidden">No pending payment requests.</div></section>
+
+<section class="card" style="margin-top:16px" id="platform-settings-card">
+<div class="section-head"><div><h2>Platform settings & branding</h2><div class="muted">Manage product identity, support contact, localization defaults and payment options.</div></div><button id="load-settings" class="secondary">Reload settings</button></div>
+<form id="settings-form">
+<div class="settings-grid">
+<div class="field"><label for="setting-product-name">Product name</label><input id="setting-product-name" required maxlength="80"></div>
+<div class="field"><label for="setting-company-name">Company / brand name</label><input id="setting-company-name" required maxlength="120"></div>
+<div class="field"><label for="setting-support-email">Support email</label><input id="setting-support-email" type="email" maxlength="254"></div>
+<div class="field"><label for="setting-whatsapp">WhatsApp support</label><input id="setting-whatsapp" type="tel" maxlength="32" placeholder="+8801XXXXXXXXX"></div>
+<div class="field"><label for="setting-locale">Default language</label><select id="setting-locale"><option value="en">English</option><option value="bn">বাংলা</option></select></div>
+<div class="field"><label for="setting-currency">Default currency</label><input id="setting-currency" maxlength="3" minlength="3" value="BDT"></div>
+<div class="field"><label for="setting-color">Primary brand color</label><input id="setting-color" type="color" value="#3659d9"></div>
+<div class="field"><label for="setting-tagline">Tagline</label><input id="setting-tagline" maxlength="160"></div>
+</div>
+<div class="field"><label for="setting-footer">Footer text</label><textarea id="setting-footer" rows="2" maxlength="300"></textarea></div>
+<div class="actions" style="margin:12px 0"><label><input id="setting-maintenance" type="checkbox" style="width:auto;margin-right:6px"> Maintenance mode</label><label><input id="setting-bkash" type="checkbox" style="width:auto;margin-right:6px"> bKash transfer</label><label><input id="setting-bank" type="checkbox" style="width:auto;margin-right:6px"> Bank transfer</label><label><input id="setting-nagad" type="checkbox" style="width:auto;margin-right:6px"> Nagad (manual)</label></div>
+<div class="notice" id="settings-message" role="status"></div><button class="primary" type="submit">Save platform settings</button>
+</form>
+<div class="divider"></div><h3>Website assets</h3><p class="muted">Logo, favicon and banner are separate files. Images are stored in the public storage disk; enable the Laravel storage link in deployment setup.</p>
+<form id="branding-form"><div class="settings-grid">
+<div class="field"><label for="brand-logo">Platform logo (PNG/JPG/WebP, max 2 MB)</label><input id="brand-logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp"></div>
+<div class="field"><label for="brand-favicon">Favicon (max 256 KB)</label><input id="brand-favicon" name="favicon" type="file" accept="image/png,image/jpeg,image/webp"></div>
+<div class="field"><label for="brand-banner">Homepage banner (max 5 MB)</label><input id="brand-banner" name="banner" type="file" accept="image/png,image/jpeg,image/webp"></div>
+</div><button class="secondary" type="submit">Upload selected assets</button><div id="branding-message" class="notice" role="status"></div></form>
+<div id="branding-preview" class="actions"></div>
+</section>
+
+<section class="card" style="margin-top:16px" id="coupons-card">
+<div class="section-head"><div><h2>Coupons & discounts</h2><div class="muted">Create fixed or percentage discounts for subscription renewals.</div></div><button id="reload-coupons" class="secondary">Refresh</button></div>
+<form id="coupon-form"><div class="settings-grid">
+<div class="field"><label for="coupon-code">Coupon code</label><input id="coupon-code" required minlength="3" maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_-]*"></div>
+<div class="field"><label for="coupon-description">Description</label><input id="coupon-description" maxlength="500"></div>
+<div class="field"><label for="coupon-type">Discount type</label><select id="coupon-type"><option value="percent">Percentage</option><option value="fixed">Fixed amount</option></select></div>
+<div class="field"><label for="coupon-value">Discount value</label><input id="coupon-value" type="number" min="0.01" max="10000000" step="0.01" value="10" required></div>
+<div class="field"><label for="coupon-currency">Currency</label><select id="coupon-currency"><option value="BDT">BDT</option><option value="USD">USD</option></select></div>
+<div class="field"><label for="coupon-limit">Maximum redemptions (blank = unlimited)</label><input id="coupon-limit" type="number" min="1" step="1"></div>
+<div class="field"><label for="coupon-start">Starts at (optional)</label><input id="coupon-start" type="datetime-local"></div>
+<div class="field"><label for="coupon-end">Ends at (optional)</label><input id="coupon-end" type="datetime-local"></div>
+</div><button class="primary" type="submit">Create coupon</button><div id="coupon-message" class="notice" role="status"></div></form>
+<div class="table-wrap"><table><thead><tr><th>Code</th><th>Discount</th><th>Usage</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead><tbody id="coupon-rows"></tbody></table></div>
+</section>
+
+<section class="card" style="margin-top:16px" id="support-card">
+<div class="section-head"><div><h2>School support tickets</h2><div class="muted">Reply to school owners, assign tickets and update their status.</div></div><button id="reload-tickets" class="secondary">Refresh</button></div>
+<div class="field"><label for="ticket-status-filter">Filter status</label><select id="ticket-status-filter"><option value="">All</option><option value="open">Open</option><option value="in_progress">In progress</option><option value="waiting_customer">Waiting for school</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></div>
+<div id="ticket-message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>Ticket / School</th><th>Request</th><th>Priority / status</th><th>Reply / action</th></tr></thead><tbody id="ticket-rows"></tbody></table></div>
+</section>
+
+<section class="card" style="margin-top:16px" id="alerts-card">
+<div class="section-head"><div><h2>Security alerts</h2><div class="muted">Investigate and close security or account-risk alerts.</div></div><button id="reload-alerts" class="secondary">Refresh</button></div>
+<div id="alert-message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>Severity</th><th>School</th><th>Alert</th><th>Status</th><th>Actions</th></tr></thead><tbody id="alert-rows"></tbody></table></div>
+</section>
+
+<section class="card" style="margin-top:16px" id="verification-card">
+<div class="section-head"><div><h2>School identity verification</h2><div class="muted">Review school registration references manually; do not treat submitted references as independently verified documents.</div></div><button id="reload-verification" class="secondary">Refresh</button></div>
+<div id="verification-message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>School</th><th>Verification type</th><th>Reference</th><th>Status</th><th>Review</th></tr></thead><tbody id="verification-rows"></tbody></table></div>
+</section>
+
+<section class="card" style="margin-top:16px" id="reports-card">
+<div class="section-head"><div><h2>Platform reports</h2><div class="muted">School growth, subscription health, renewals and manually verified revenue.</div></div><button id="reload-reports" class="secondary">Refresh reports</button></div>
+<div class="settings-grid"><div class="stat"><div class="muted">Total schools</div><div id="report-total-schools" class="number">—</div></div><div class="stat"><div class="muted">Trial subscriptions</div><div id="report-trials" class="number">—</div></div><div class="stat"><div class="muted">Active subscriptions</div><div id="report-active-subs" class="number">—</div></div><div class="stat"><div class="muted">Expiring in 7 days</div><div id="report-expiring" class="number">—</div></div><div class="stat"><div class="muted">Approved payments (selected range)</div><div id="report-payments" class="number">—</div></div></div>
+<h3>Recent registrations</h3><div class="table-wrap"><table><thead><tr><th>School</th><th>Email</th><th>Country</th><th>Status</th><th>Registered</th></tr></thead><tbody id="report-registration-rows"></tbody></table></div>
+<h3 style="margin-top:20px">Pending payment requests</h3><div class="table-wrap"><table><thead><tr><th>School</th><th>Plan</th><th>Amount</th><th>Reference</th></tr></thead><tbody id="report-pending-payment-rows"></tbody></table></div>
+</section>
+
+<section class="card" style="margin-top:16px" id="audit-card">
+<div class="section-head"><div><h2>Platform audit log</h2><div class="muted">Review administrative changes with actor, target and timestamp.</div></div><button id="reload-audit" class="secondary">Refresh log</button></div>
+<div id="audit-message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Metadata</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
+</section>
 </main>
 </div>
 <script>
