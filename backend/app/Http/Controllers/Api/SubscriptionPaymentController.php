@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
+use App\Models\PlatformCoupon;
 use App\Models\Subscription;
 use App\Models\SubscriptionPaymentRequest;
 use Illuminate\Http\JsonResponse;
@@ -37,6 +38,7 @@ class SubscriptionPaymentController extends Controller
             'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999'],
             'currency' => ['required', 'string', 'size:3'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'coupon_code' => ['nullable', 'string', 'max:40'],
         ]);
         $plan = Plan::findOrFail($data['plan_id']);
         abort_unless(
