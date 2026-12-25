@@ -92,9 +92,9 @@ class SubscriptionPaymentNotificationTest extends TestCase
     public function test_mail_transport_failure_does_not_reverse_the_payment_review(): void
     {
         [$school, $admin, $superAdmin, $payment] = $this->paymentReviewFixture('mail-failure');
-        \\Illuminate\\Support\\Facades\\Notification::shouldReceive('send')
+        \Illuminate\Support\Facades\Notification::shouldReceive('send')
             ->once()
-            ->andThrow(new \\RuntimeException('SMTP unavailable'));
+            ->andThrow(new \RuntimeException('SMTP unavailable'));
 
         $this->actingAs($superAdmin, 'sanctum')
             ->postJson('/api/super-admin/subscription-payments/'.$payment->id.'/review', [
