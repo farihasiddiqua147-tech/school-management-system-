@@ -89,7 +89,7 @@ class LibraryController extends Controller
         $data = $request->validate([
             'book_id' => ['required', 'integer', Rule::exists('library_books', 'id')->where('school_id', $schoolId)],
             'student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)->where('status', 'active')],
-            'issued_on' => ['sometimes', 'date'],
+            'issued_on' => ['required', 'date'],
             'due_on' => ['required', 'date', 'after_or_equal:issued_on'],
         ]);
         $loan = DB::transaction(function () use ($data, $schoolId, $request) {
