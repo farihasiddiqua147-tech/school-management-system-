@@ -30,6 +30,20 @@ class SchoolController extends Controller
     {
         $school = $this->school($request)->load('subscription.plan');
         $schoolId = $school->id;
+        $user = $request->user();
+        if (in_array($user->role, ['student', 'guardian'], true)) {
+            $counts = [
+                'students' => $user->role === 'student' && $user->student_id ? 1 : 0,
+                'attendance_today' => $user->role === 'student' && $user->student_id
+                    ? SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today())->where('payload->student_id', $user->student_id)->count()
+                    : 0,
+                'unpaid_fees' => $user->role === 'student' && $user->student_id
+                    ? SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->where('payload->student_id', $user->student_id)->sum('amount')
+                    : 0,
+                'notices' => SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
+            ];
+            return response()->json(['school' => $school, 'counts' => $counts]);
+        }
         return response()->json([
             'school' => $school,
             'counts' => [
