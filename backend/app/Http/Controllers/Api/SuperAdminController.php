@@ -1,13 +1,14 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api;
+namespace App\Http\Controllers\Api;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\School;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\Rule;
+use App\Http\Controllers\Controller;
+use App\Models\School;
+use App\Models\Subscription;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class SuperAdminController extends Controller
 {
@@ -19,7 +20,6 @@ class SuperAdminController extends Controller
     public function overview(Request $request): JsonResponse
     {
         $this->requireSuperAdmin($request);
-
         return response()->json([
             'schools' => [
                 'total' => School::count(),
@@ -28,9 +28,9 @@ class SuperAdminController extends Controller
                 'suspended' => School::where('status', 'suspended')->count(),
             ],
             'subscriptions' => [
-                'trial' => \\App\\Models\\Subscription::where('status', 'trial')->count(),
-                'active' => \\App\\Models\\Subscription::where('status', 'active')->count(),
-                'expired' => \\App\\Models\\Subscription::where('status', 'expired')->count(),
+                'trial' => Subscription::where('status', 'trial')->count(),
+                'active' => Subscription::where('status', 'active')->count(),
+                'expired' => Subscription::where('status', 'expired')->count(),
             ],
         ]);
     }
@@ -42,20 +42,13 @@ class SuperAdminController extends Controller
             'status' => ['nullable', Rule::in(['pending', 'active', 'suspended'])],
             'search' => ['nullable', 'string', 'max:120'],
         ]);
-
-        $query = School::with(['subscription.plan', 'users' => fn ($q) => $q->whereIn('role', ['school_admin'])->select('id', 'school_id', 'name', 'email')])
-            ->withCount('students')
-            ->orderByDesc('created_at');
-
-        if (!empty($filters['status'])) {
-            $query->where('status', $filters['status']);
-        }
+        $query = School::with(['subscription.plan', 'users' => fn ($q) => $q->where('role', 'school_admin')->select('id', 'school_id', 'name', 'email')])
+            ->withCount('students')->orderByDesc('created_at');
+        if (!empty($filters['status'])) $query->where('status', $filters['status']);
         if (!empty($filters['search'])) {
-            $term = $filters['search'];
-            $like = '%'.mb_strtolower($term).'%';
+            $like = '%'.mb_strtolower($filters['search']).'%';
             $query->where(fn ($q) => $q->whereRaw('LOWER(name) LIKE ?', [$like])->orWhereRaw('LOWER(email) LIKE ?', [$like]));
         }
-
         return response()->json(['data' => $query->paginate(25)]);
     }
 
@@ -69,12 +62,10 @@ class SuperAdminController extends Controller
     {
         $this->requireSuperAdmin($request);
         abort_unless($school->status === 'pending', 409, 'Only pending schools can be approved.');
-
         DB::transaction(function () use ($school): void {
             $school->update(['status' => 'active']);
             $school->subscription()->update(['status' => 'trial', 'starts_at' => now(), 'trial_ends_at' => now()->addDays(30), 'approved_at' => now()]);
         });
-
         return response()->json(['message' => 'School approved. Its 30-day trial starts now.', 'school' => $school->fresh()->load('subscription.plan')]);
     }
 
