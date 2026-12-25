@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\PlanController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SchoolController;
 use App\Http\Controllers\Api\SchoolRecordController;
 use App\Http\Controllers\Api\StudentController;
@@ -20,6 +21,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
 
     Route::get('/dashboard', [SchoolController::class, 'dashboard']);
+    Route::get('/reports/students/{student}', [ReportController::class, 'student']);
     Route::get('/subscription-payments', [SubscriptionPaymentController::class, 'mine']);
     Route::post('/subscription-payments', [SubscriptionPaymentController::class, 'submit']);
     Route::get('/school', [SchoolController::class, 'show']);
