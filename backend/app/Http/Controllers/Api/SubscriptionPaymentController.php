@@ -250,7 +250,7 @@ class SubscriptionPaymentController extends Controller
             ->each(function (User $schoolAdmin) use ($notification, $reviewedPayment): void {
                 try {
                     $schoolAdmin->notify($notification);
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     Log::warning('Subscription review email could not be sent.', [
                         'school_id' => $reviewedPayment->school_id,
                         'payment_id' => $reviewedPayment->id,
