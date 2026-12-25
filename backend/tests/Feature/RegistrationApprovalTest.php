@@ -126,6 +126,11 @@ class RegistrationApprovalTest extends TestCase
         $this->assertSame('active', $school->fresh()->status);
         $this->assertSame('active', $school->fresh()->subscription->status);
         $this->assertTrue($school->fresh()->subscription->ends_at->isFuture());
+
+        // A reviewed reference must not be approved twice or renew the plan again.
+        $this->actingAs($superAdmin, 'sanctum')->postJson('/api/super-admin/subscription-payments/'.$payment->id.'/review', [
+            'decision' => 'approve', 'review_note' => 'Duplicate review attempt',
+        ])->assertStatus(409);
     }
 
 
