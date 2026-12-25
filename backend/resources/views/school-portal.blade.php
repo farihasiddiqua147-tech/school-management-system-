@@ -15,12 +15,48 @@ const modules=['students','classes','routines','attendance','homework','exams','
 const names={en:{dashboard:'Overview',students:'Students',classes:'Classes',routines:'Class routines',attendance:'Attendance',homework:'Homework',exams:'Exams',results:'Results',fees:'Fees',payments:'Payments',notices:'Notices',guardians:'Guardians',users:'Accounts',settings:'School settings',support:'Support tickets',verification:'School verification',login:'Sign in',logout:'Log out',email:'Email',password:'Password',add:'Add new',save:'Save',search:'Search',title:'Title',date:'Date',status:'Status',amount:'Amount',name:'Name',class:'Class',section:'Section',roll:'Roll number',admission:'Admission number',guardian:'Guardian name',phone:'Phone',empty:'No records found.',loading:'Loading…',refresh:'Refresh',language:'Language'},bn:{dashboard:'সারসংক্ষেপ',students:'শিক্ষার্থী',classes:'শ্রেণি',routines:'ক্লাস রুটিন',attendance:'উপস্থিতি',homework:'বাড়ির কাজ',exams:'পরীক্ষা',results:'ফলাফল',fees:'ফি',payments:'পেমেন্ট',notices:'নোটিশ',guardians:'অভিভাবক',users:'অ্যাকাউন্ট',settings:'স্কুল সেটিংস',support:'সাপোর্ট টিকিট',verification:'স্কুল যাচাই',login:'লগইন',logout:'লগআউট',email:'ইমেইল',password:'পাসওয়ার্ড',add:'নতুন যোগ করুন',save:'সংরক্ষণ',search:'খুঁজুন',title:'শিরোনাম',date:'তারিখ',status:'অবস্থা',amount:'পরিমাণ',name:'নাম',class:'শ্রেণি',section:'শাখা',roll:'রোল নম্বর',admission:'ভর্তির নম্বর',guardian:'অভিভাবকের নাম',phone:'ফোন',empty:'কোনো তথ্য পাওয়া যায়নি।',loading:'লোড হচ্ছে…',refresh:'রিফ্রেশ',language:'ভাষা'}};
 const t=k=>(names[lang]&&names[lang][k])||names.en[k]||k;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const viewPhrases={
+'School-specific accounts and roles':'স্কুলভিত্তিক অ্যাকাউন্ট ও ভূমিকা',
+'Only school administrators can manage accounts.':'শুধু স্কুল অ্যাডমিন অ্যাকাউন্ট পরিচালনা করতে পারবেন।',
+'Linked student (required for student role)':'সংযুক্ত শিক্ষার্থী (শিক্ষার্থী অ্যাকাউন্টের জন্য আবশ্যক)',
+'Linked students (select one or more)':'সংযুক্ত শিক্ষার্থী (এক বা একাধিক নির্বাচন করুন)',
+'Password (at least 12 characters)':'পাসওয়ার্ড (কমপক্ষে ১২ অক্ষর)',
+'Confirm password':'পাসওয়ার্ড নিশ্চিত করুন',
+'Student record is required for student accounts.':'শিক্ষার্থী অ্যাকাউন্টের জন্য শিক্ষার্থী রেকর্ড আবশ্যক।',
+'Account created.':'অ্যাকাউন্ট তৈরি হয়েছে।',
+'Disable':'নিষ্ক্রিয় করুন','Enable':'সক্রিয় করুন','Disabled':'নিষ্ক্রিয়','Active':'সক্রিয়',
+'Student reports':'শিক্ষার্থী প্রতিবেদন','Student report / marksheet':'শিক্ষার্থী প্রতিবেদন / মার্কশিট',
+'Attendance, academic results and fee summary.':'উপস্থিতি, শিক্ষাগত ফলাফল ও ফি-এর সারসংক্ষেপ।',
+'No linked student records are available for this account.':'এই অ্যাকাউন্টের সঙ্গে কোনো শিক্ষার্থী রেকর্ড যুক্ত নেই।',
+'Generate report':'প্রতিবেদন তৈরি করুন','Print report':'প্রতিবেদন প্রিন্ট করুন',
+'Attendance records':'উপস্থিতির রেকর্ড','Present / Absent / Late':'উপস্থিত / অনুপস্থিত / দেরি',
+'Marks percentage':'নম্বরের শতাংশ','Average GPA':'গড় GPA','Unpaid fees':'বকেয়া ফি','Paid amount':'পরিশোধিত পরিমাণ',
+'Results':'ফলাফল','Attendance':'উপস্থিতি','Homework':'বাড়ির কাজ','Exams':'পরীক্ষা','Fees':'ফি','Payments':'পেমেন্ট',
+'Date':'তারিখ','Subject':'বিষয়','Marks':'নম্বর','Grade':'গ্রেড','GPA':'GPA','Status':'অবস্থা','Details':'বিস্তারিত',
+'Due date':'জমা দেওয়ার তারিখ','Description':'বিবরণ','Exam':'পরীক্ষা','Total marks':'মোট নম্বর','Amount':'পরিমাণ',
+'School name':'স্কুলের নাম','Contact email':'যোগাযোগের ইমেইল','Country code (ISO)':'দেশের কোড (ISO)',
+'Currency (ISO)':'মুদ্রা (ISO)','Language':'ভাষা','Timezone':'সময় অঞ্চল',
+'Grading scheme JSON (percentage bands)':'গ্রেডিং স্কিম JSON (শতাংশের সীমা)',
+'Each band needs min, max, grade and GPA. Results calculate percentage, grade and GPA from marks when grade/GPA are left blank.':'প্রতিটি স্তরে min, max, grade ও GPA দিতে হবে। গ্রেড/GPA ফাঁকা থাকলে নম্বর থেকে হিসাব হবে।',
+'School branding':'স্কুলের ব্র্যান্ডিং','Logo (JPG/PNG/WebP, max 2 MB)':'লোগো (JPG/PNG/WebP, সর্বোচ্চ ২ MB)',
+'Cover image (max 5 MB)':'কভার ছবি (সর্বোচ্চ ৫ MB)','School settings':'স্কুল সেটিংস',
+'School account':'স্কুল অ্যাকাউন্ট','Sign in with your school account.':'আপনার স্কুল অ্যাকাউন্ট দিয়ে লগইন করুন।',
+'New school?':'নতুন স্কুল?','Register your school':'আপনার স্কুল নিবন্ধন করুন',
+'Request failed':'অনুরোধ ব্যর্থ হয়েছে','Plan:':'প্ল্যান:','Locale:':'ভাষা:','Currency:':'মুদ্রা:'
+};
+function translateVisibleView(){
+ if(lang!=='bn')return;
+ const root=$('view');if(!root)return;
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+ for(const node of nodes){const raw=node.nodeValue;const trimmed=raw.trim();if(viewPhrases[trimmed])node.nodeValue=raw.replace(trimmed,viewPhrases[trimmed]);}
+}
 function msg(text,error=false,id='message'){$(id).textContent=text||'';$(id).classList.toggle('error',!!error)}
 async function api(path,opts={}){const headers={'Accept':'application/json',...(token?{'Authorization':'Bearer '+token}:{})};if(!(opts.body instanceof FormData))headers['Content-Type']='application/json';const r=await fetch('/api'+path,{...opts,headers:{...headers,...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.message||Object.values(d.errors||{}).flat().join(' ')||'Request failed ('+r.status+')');return d}
 function show(on){$('login').classList.toggle('hidden',on);$('app').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on)}
 function renderNav(){const allowed=user?.role==='school_admin'?modules:user?.role==='teacher'?['dashboard','students','classes','routines','attendance','homework','exams','results','reports','notices']:user?.role==='accountant'?['dashboard','fees','payments','reports','notices']:user?.role==='student'?['dashboard','classes','routines','attendance','homework','results','reports','notices']:['dashboard','classes','routines','reports','notices'];$('nav').innerHTML=allowed.map(k=>'<button data-view="'+k+'" class="'+(view===k?'active':'')+'">'+esc(t(k))+'</button>').join('');$('nav').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>openView(b.dataset.view)))}
 function branding(){ $('school-name').textContent=school?.name||'School Portal';$('user-line').textContent=(user?.name||'')+' · '+(user?.role||'');$('role-label').textContent=lang==='bn'?'স্কুল অ্যাকাউন্ট':'School account';$('school-branding').innerHTML=school?.cover_path?'<img class="cover" src="/storage/'+esc(school.cover_path)+'" alt="School cover">':''+(school?.logo_path?'<img src="/storage/'+esc(school.logo_path)+'" alt="School logo" style="width:52px;height:52px;object-fit:contain">':'');}
-async function start(){const d=await api('/me');user=d.user;school=user.school;if(!school||user.role==='super_admin')throw new Error('Use the Super Admin dashboard for this account.');if(school.status!=='active')throw new Error('School access is pending or suspended.');show(true);branding();renderNav();await openView('dashboard')}
+async function start(){const d=await api('/me');user=d.user;school=user.school;if(school?.locale==='bn'||school?.locale==='en'){lang=school.locale;$('language').value=lang}if(!school||user.role==='super_admin')throw new Error('Use the Super Admin dashboard for this account.');if(school.status!=='active')throw new Error('School access is pending or suspended.');show(true);branding();renderNav();await openView('dashboard')}
 function dashboardHTML(c){return '<h1>'+esc(t('dashboard'))+'</h1><p class="muted">'+esc(school?.name||'')+'</p><div class="stats"><div class="card stat"><span class="muted">'+esc(t('students'))+'</span><strong>'+esc(c.students||0)+'</strong></div><div class="card stat"><span class="muted">'+esc(t('attendance'))+'</span><strong>'+esc(c.attendance_today||0)+'</strong></div><div class="card stat"><span class="muted">'+esc(t('fees'))+' ('+esc(t('status'))+')</span><strong>'+esc(c.unpaid_fees||0)+' '+esc(school?.currency||'BDT')+'</strong></div><div class="card stat"><span class="muted">'+esc(t('notices'))+'</span><strong>'+esc(c.notices||0)+'</strong></div></div><div class="card"><h2>'+esc(t('dashboard'))+'</h2><p class="muted">Your records are scoped to this school. Choose a module from the menu to manage information.</p><p><b>Plan:</b> '+esc(school?.subscription?.plan?.name||'')+' · <b>Locale:</b> '+esc(school?.locale||'en')+' · <b>Currency:</b> '+esc(school?.currency||'BDT')+'</p></div>'}
 async function openView(next){view=next;renderNav();msg('');try{
 if(next==='dashboard'){const d=await api('/dashboard');school=d.school;branding();$('view').innerHTML=dashboardHTML(d.counts||{});return}
@@ -31,7 +67,7 @@ if(next==='reports'){await reportsView();return}
 if(next==='students'){await studentsView();return}
 if(next==='users'){await usersView();return}
 await recordsView(next)
-}catch(e){msg(e.message,true);$('view').innerHTML='<div class="card"><h2>'+esc(t(next))+'</h2><p class="muted">'+esc(e.message)+'</p></div>'}}
+}catch(e){msg(e.message,true);$('view').innerHTML='<div class="card"><h2>'+esc(t(next))+'</h2><p class="muted">'+esc(e.message)+'</p></div>'}finally{translateVisibleView()}}
 async function loadPlatformBranding(){try{const r=await fetch('/api/platform-info',{headers:{Accept:'application/json'}});if(!r.ok)return;const p=await r.json();document.title=(p.product_name||'School SaaS')+' · School Portal';$('user-line').textContent=p.product_name||'School SaaS';$('login-title').textContent=p.product_name||'School Portal';if(/^#[0-9a-fA-F]{6}$/.test(p.primary_color||''))document.documentElement.style.setProperty('--brand',p.primary_color);if(p.favicon_path){let link=document.querySelector('link[rel="icon"]');if(!link){link=document.createElement('link');link.rel='icon';document.head.appendChild(link)}link.href='/storage/'+p.favicon_path}}catch{}}
 async function supportView(){
 const d=await api('/support-tickets');const rows=d.data?.data||[];
