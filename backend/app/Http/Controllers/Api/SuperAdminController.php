@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Plan;
 use App\Models\School;
 use App\Models\Subscription;
 use Illuminate\Http\JsonResponse;
@@ -78,4 +79,45 @@ class SuperAdminController extends Controller
         });
         return response()->json(['message' => 'School suspended. Its records have been retained.']);
     }
+
+
+    public function plans(Request $request): JsonResponse
+    {
+        $this->requireSuperAdmin($request);
+        return response()->json(['data' => Plan::orderBy('monthly_price')->get()]);
+    }
+
+    public function storePlan(Request $request): JsonResponse
+    {
+        $this->requireSuperAdmin($request);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'code' => ['required', 'alpha_dash', 'max:40', 'unique:plans,code'],
+            'monthly_price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
+            'currency' => ['required', 'string', 'size:3'],
+            'student_limit' => ['nullable', 'integer', 'min:1'],
+            'features' => ['required', 'array'],
+            'features.*' => ['string', 'max:60'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+        $plan = Plan::create($data + ['is_active' => $data['is_active'] ?? true]);
+        return response()->json(['data' => $plan], 201);
+    }
+
+    public function updatePlan(Request $request, Plan $plan): JsonResponse
+    {
+        $this->requireSuperAdmin($request);
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:80'],
+            'monthly_price' => ['sometimes', 'required', 'numeric', 'min:0', 'max:9999999999'],
+            'currency' => ['sometimes', 'required', 'string', 'size:3'],
+            'student_limit' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'features' => ['sometimes', 'required', 'array'],
+            'features.*' => ['string', 'max:60'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+        $plan->update($data);
+        return response()->json(['data' => $plan->fresh()]);
+    }
+
 }
