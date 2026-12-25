@@ -1,0 +1,50 @@
+name: School SaaS Laravel backend
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/school-saas-backend.yml'
+  push:
+    branches: [saas-laravel-migration]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/school-saas-backend.yml'
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_pgsql, pgsql, pdo_sqlite, sqlite3
+          coverage: none
+      - uses: actions/cache@v4
+        with:
+          path: backend/vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('backend/composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-
+      - run: composer validate --no-check-publish
+      - run: composer install --no-interaction --prefer-dist
+      - run: cp .env.example .env
+      - run: php artisan key:generate
+      - run: php artisan route:list
+      - run: composer test
+      - run: php -l app/Http/Controllers/Api/AuthController.php
+      - run: php -l app/Http/Controllers/Api/SuperAdminController.php
+      - run: php -l app/Http/Controllers/Api/StudentController.php
+      - run: php -l app/Console/Commands/ExpireSchoolTrials.php
+      - run: php -l app/Http/Controllers/Api/SchoolController.php
+      - run: php -l app/Http/Controllers/Api/SchoolRecordController.php
+      - run: php -l app/Http/Controllers/Api/UserController.php
+      - run: php -l app/Models/SchoolRecord.php
+      - run: php -l tests/Feature/TenantIsolationTest.php
+      - run: php -l app/Http/Controllers/Api/SubscriptionPaymentController.php
+      - run: php -l app/Http/Middleware/EnsureAccountActive.php
+      - run: php -l app/Models/Subscription.php
+      - run: php -l app/Models/SubscriptionPaymentRequest.php
+      - run: php -l tests/Feature/RegistrationApprovalTest.php
