@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['ok' => true, 'service' => 'school-saas-api']));
 Route::get('/plans', [PlanController::class, 'index']);
+Route::get('/platform-info', [PlatformManagementController::class, 'publicInfo']);
 Route::post('/register-school', [AuthController::class, 'registerSchool'])->middleware('throttle:5,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
