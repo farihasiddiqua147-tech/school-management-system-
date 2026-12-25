@@ -162,7 +162,7 @@ const viewPhrases={
 'Inventory item added.':'ইনভেন্টরি আইটেম যোগ করা হয়েছে।','Stock quantity updated.':'মজুতের পরিমাণ হালনাগাদ হয়েছে।',
 'Inventory item deleted.':'ইনভেন্টরি আইটেম মুছে ফেলা হয়েছে।',
 'The library module is not included in the current subscription plan.':'বর্তমান সাবস্ক্রিপশন প্ল্যানে লাইব্রেরি মডিউল নেই।',
-'The inventory module is not included in the current subscription plan.':'বর্তমান সাবস্ক্রিপশন প্ল্যানে ইনভেন্টরি মডিউল নেই।',,
+'The inventory module is not included in the current subscription plan.':'বর্তমান সাবস্ক্রিপশন প্ল্যানে ইনভেন্টরি মডিউল নেই।',
 'Payment amount':'পেমেন্টের পরিমাণ','Leave blank to pay full balance':'সম্পূর্ণ বকেয়া পরিশোধ করতে ফাঁকা রাখুন',
 'Enter an installment amount, or leave blank to pay the full outstanding balance.':'কিস্তির পরিমাণ লিখুন, অথবা সম্পূর্ণ বকেয়া পরিশোধ করতে ফাঁকা রাখুন।',
 'Select fee with balance…':'বকেয়া থাকা ফি নির্বাচন করুন…','Total fee':'মোট ফি','Total paid to date':'এ পর্যন্ত মোট পরিশোধ',
