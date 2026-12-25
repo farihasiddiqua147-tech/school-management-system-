@@ -85,6 +85,9 @@ class UserController extends Controller
         $schoolId = $this->schoolAdmin($request);
         abort_unless($user->school_id === $schoolId && $user->id !== $request->user()->id, 404);
         $data = $request->validate(['is_active' => ['required', 'boolean']]);
+        if ($data['is_active'] && $user->role === 'student') {
+            abort_unless($user->student && $user->student->status === 'active', 422, 'Reactivate the student record before enabling this login.');
+        }
         $user->update(['is_active' => $data['is_active']]);
         return response()->json(['message' => 'Account status updated.', 'data' => $user->only(['id', 'name', 'email', 'role', 'is_active'])]);
     }
