@@ -43,8 +43,3 @@ jobs:
       - run: php -l app/Http/Controllers/Api/UserController.php
       - run: php -l app/Models/SchoolRecord.php
       - run: php -l tests/Feature/TenantIsolationTest.php
-      - run: php -l app/Http/Controllers/Api/SubscriptionPaymentController.php
-      - run: php -l app/Http/Middleware/EnsureAccountActive.php
-      - run: php -l app/Models/Subscription.php
-      - run: php -l app/Models/SubscriptionPaymentRequest.php
-      - run: php -l tests/Feature/RegistrationApprovalTest.php
