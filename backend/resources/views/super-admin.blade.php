@@ -21,10 +21,10 @@
 <div class="section-head"><div><h1>Platform overview</h1><p class="muted">Review new schools and control access without deleting school records.</p></div><button id="refresh" class="secondary">Refresh list</button></div>
 <div class="stats">
 <div class="card stat"><div class="muted">Pending schools</div><div id="pending-count" class="number">—</div></div>
-<div class="card stat"><div class="muted">Trial policy</div><div class="number">30 days</div><small class="muted">Starts after approval</small></div>
-<div class="card stat"><div class="muted">Data policy</div><div class="number" style="font-size:21px">Retained</div><small class="muted">Suspension does not delete records</small></div>
+<div class="card stat"><div class="muted">Active schools</div><div id="active-count" class="number">—</div><small class="muted">Currently approved</small></div>
+<div class="card stat"><div class="muted">Suspended schools</div><div id="suspended-count" class="number">—</div><small class="muted">Records are retained</small></div>
 </div>
-<section class="card"><div class="section-head"><div><h2 style="margin-bottom:3px">Pending school registrations</h2><div class="muted">Approve a registration to activate its 30-day trial.</div></div></div><div id="message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>School</th><th>Owner / Email</th><th>Plan</th><th>Requested</th><th>Actions</th></tr></thead><tbody id="school-rows"></tbody></table></div><div id="empty" class="empty hidden">No pending registrations found.</div></section>
+<section class="card"><div class="section-head"><div><h2 style="margin-bottom:3px">School registrations & access</h2><div class="muted">Approve pending schools, or suspend active access without deleting records.</div></div></div><div id="message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>School</th><th>Owner / Email</th><th>Plan</th><th>Requested</th><th>Actions</th></tr></thead><tbody id="school-rows"></tbody></table></div><div id="empty" class="empty hidden">No pending registrations found.</div></section>
 </main>
 </div>
 <script>
@@ -35,7 +35,22 @@ const msg=(id,text,error=false)=>{const el=document.getElementById(id);el.textCo
 function showApp(on){loginCard.classList.toggle('hidden',on);dashboard.classList.toggle('hidden',!on);logout.classList.toggle('hidden',!on)}
 async function api(path,opts={}){const res=await fetch('/api'+path,{...opts,headers:{'Accept':'application/json','Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token}:{}),...(opts.headers||{})}});let data={};try{data=await res.json()}catch{}if(!res.ok){if(res.status===401){token='';sessionStorage.removeItem(tokenKey);showApp(false)}throw new Error(data.message||'Request failed ('+res.status+')')}return data}
 function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function loadSchools(){msg('message','Loading registrations…');document.getElementById('school-rows').innerHTML='';document.getElementById('empty').classList.add('hidden');try{const data=await api('/super-admin/schools/pending');const schools=data.data?.data||[];document.getElementById('pending-count').textContent=data.data?.total??schools.length;document.getElementById('school-rows').innerHTML=schools.map(s=>{const sub=s.subscription||{};return '<tr><td><strong>'+escapeHtml(s.name)+'</strong><small>'+escapeHtml(s.slug)+' · '+escapeHtml(s.country_code||'')+'</small></td><td>'+escapeHtml(s.email)+'<small>'+escapeHtml(s.phone||'No phone provided')+'</small></td><td><span class="pill">'+escapeHtml(sub.plan?.name||'No plan')+'</span><small>'+escapeHtml(sub.status||'pending')+'</small></td><td>'+escapeHtml(new Date(s.created_at).toLocaleDateString())+'</td><td><div class="actions"><button class="primary" data-action="approve" data-id="'+s.id+'">Approve</button><button class="danger" data-action="suspend" data-id="'+s.id+'">Suspend</button></div></td></tr>'}).join('');document.getElementById('empty').classList.toggle('hidden',schools.length>0);msg('message','');}catch(e){msg('message',e.message,true)}}
+async function loadSchools(){
+msg('message','Loading schools…');document.getElementById('school-rows').innerHTML='';document.getElementById('empty').classList.add('hidden');
+try{
+const [overview,data]=await Promise.all([api('/super-admin/overview'),api('/super-admin/schools')]);
+const schools=data.data?.data||[];
+document.getElementById('pending-count').textContent=overview.schools?.pending??0;
+document.getElementById('active-count').textContent=overview.schools?.active??0;
+document.getElementById('suspended-count').textContent=overview.schools?.suspended??0;
+document.getElementById('school-rows').innerHTML=schools.map(s=>{
+const sub=s.subscription||{};
+const actions=s.status==='pending'?'<button class="primary" data-action="approve" data-id="'+s.id+'">Approve</button><button class="danger" data-action="suspend" data-id="'+s.id+'">Reject / suspend</button>':s.status==='active'?'<button class="danger" data-action="suspend" data-id="'+s.id+'">Suspend</button>':'<span class="muted">Suspended</span>';
+return '<tr><td><strong>'+escapeHtml(s.name)+'</strong><small>'+escapeHtml(s.slug)+' · '+escapeHtml(s.country_code||'')+'</small><small>'+escapeHtml(s.status||'pending')+'</small></td><td>'+escapeHtml(s.email)+'<small>'+escapeHtml(s.phone||'No phone provided')+'</small></td><td><span class="pill">'+escapeHtml(sub.plan?.name||'No plan')+'</span><small>'+escapeHtml(sub.status||'pending')+'</small></td><td>'+escapeHtml(new Date(s.created_at).toLocaleDateString())+'</td><td><div class="actions">'+actions+'</div></td></tr>'
+}).join('');
+document.getElementById('empty').classList.toggle('hidden',schools.length>0);msg('message','');
+}catch(e){msg('message',e.message,true)}
+}
 document.getElementById('login-form').addEventListener('submit',async e=>{e.preventDefault();msg('login-message','Signing in…');try{const d=await api('/login',{method:'POST',body:JSON.stringify({email:document.getElementById('email').value,password:document.getElementById('password').value})});if(d.user?.role!=='super_admin'){token='';throw new Error('This account is not a super-admin account.')}token=d.token;sessionStorage.setItem(tokenKey,token);showApp(true);await loadSchools()}catch(err){msg('login-message',err.message,true)}});
 document.getElementById('refresh').addEventListener('click',loadSchools);
 document.getElementById('logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST'})}catch{}token='';sessionStorage.removeItem(tokenKey);showApp(false);msg('login-message','You have been logged out.')});
