@@ -189,9 +189,22 @@ const viewPhrases={
 'Generated':'তৈরি করা হয়েছে',
 'Payment amount and currency must match the selected plan after any valid coupon discount.':'বৈধ কুপন ছাড়ের পর পেমেন্টের পরিমাণ ও মুদ্রা নির্বাচিত প্ল্যানের সঙ্গে মিলতে হবে।'
 };
+function translateString(raw){
+ const value=String(raw??'');
+ if(lang!=='bn')return raw;
+ const trimmed=value.trim();
+ if(viewPhrases[trimmed])return value.replace(trimmed,viewPhrases[trimmed]);
+ return value
+  .replace(/Balance due:/g,'বকেয়া:')
+  .replace(/Balance:/g,'ব্যালেন্স:')
+  .replace(/ · Class:/g,' · শ্রেণি:')
+  .replace(/ · Roll:/g,' · রোল:')
+  .replace(/Signing in…/g,'লগইন হচ্ছে…')
+  .replace(/Request failed \\((\\d+)\\)/g,'অনুরোধ ব্যর্থ হয়েছে ($1)');
+}
 function translateVisibleView(){
  const roots=[$('view')].filter(Boolean);
- const translateText=(raw)=>{const trimmed=String(raw??'').trim();return lang==='bn'&&viewPhrases[trimmed]?String(raw).replace(trimmed,viewPhrases[trimmed]):raw};
+ const translateText=translateString;
  for(const root of roots){
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
@@ -203,7 +216,7 @@ function translateVisibleView(){
   root.querySelectorAll('option').forEach(option=>{option.textContent=translateText(option.textContent)});
  }
 }
-function localizedMessage(raw){const value=String(raw||'');return lang==='bn'?(viewPhrases[value]||names.bn[value]||value):value}
+function localizedMessage(raw){const value=String(raw||'');if(lang!=='bn')return value;return names.bn[value]||translateString(value)}
 function msg(text,error=false,id='message'){$(id).textContent=localizedMessage(text);$(id).classList.toggle('error',!!error)}
 async function api(path,opts={}){const headers={'Accept':'application/json',...(token?{'Authorization':'Bearer '+token}:{})};if(!(opts.body instanceof FormData))headers['Content-Type']='application/json';const r=await fetch('/api'+path,{...opts,headers:{...headers,...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok){const validationMessages=Object.values(d.errors||{}).flat().filter(Boolean).map(localizedMessage);const message=validationMessages.length?validationMessages.join(' '):localizedMessage(d.message||'Request failed ('+r.status+')');throw new Error(message)}return d}
 function show(on){$('login').classList.toggle('hidden',on);$('app').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on)}
