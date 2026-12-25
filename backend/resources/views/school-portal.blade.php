@@ -210,7 +210,7 @@ $('toggle-record').onclick=()=>$('record-form').classList.toggle('hidden');
 if(module==='fees')$('record-form').elements.status.value='unpaid';
 if(module==='attendance')$('record-form').elements.status.value='present';
 if(module==='payments')$('record-form').elements.status.value='paid';
-if(module==='payments'){$('record-form').elements.payload_fee_record_id.onchange=e=>{const opt=e.target.selectedOptions[0];if(opt&&opt.dataset.amount)$('record-form').elements.amount.value=opt.dataset.amount;};}
+if(module==='payments'){const feeInput=$('record-form').elements.payload_fee_record_id;const studentInput=$('record-form').elements.payload_student_id;const syncPaymentStudent=()=>{const opt=feeInput.selectedOptions[0];if(opt&&opt.dataset.student&&studentInput)studentInput.value=opt.dataset.student;if(opt&&opt.dataset.amount)$('record-form').elements.amount.value=opt.dataset.amount;};feeInput.onchange=syncPaymentStudent;if(studentInput)studentInput.onchange=syncPaymentStudent;}
 $('record-form').onsubmit=async e=>{
 e.preventDefault();const fd=new FormData(e.target),data={title:fd.get('title'),status:fd.get('status')},payload={};
 if(fd.get('record_date'))data.record_date=fd.get('record_date');
