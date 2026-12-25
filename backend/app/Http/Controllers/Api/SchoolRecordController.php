@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\SchoolRecord;
+use App\Models\Student;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -213,6 +214,21 @@ class SchoolRecordController extends Controller
         $this->applyResultGrade($request, $module, $data);
         if ($module === 'fees') $request->validate(['amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99']]);
         $record = DB::transaction(function () use ($data, $module, $schoolId, $request): SchoolRecord {
+            if ($module === 'attendance') {
+                $studentId = (int) $data['payload']['student_id'];
+                // Lock the student row so concurrent requests cannot create
+                // duplicate attendance entries for the same student/date.
+                Student::where('school_id', $schoolId)->whereKey($studentId)->lockForUpdate()->firstOrFail();
+                $attendanceDate = $data['record_date'] ?? now()->toDateString();
+                $duplicate = SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'attendance')
+                    ->where('record_date', $attendanceDate)
+                    ->where('payload->student_id', $studentId)
+                    ->exists();
+                abort_if($duplicate, 409, 'An attendance record already exists for this student on this date.');
+                $data['record_date'] = $attendanceDate;
+            }
+
             if ($module === 'payments' && !empty($data['payload']['fee_record_id'])) {
                 $fee = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->lockForUpdate()->findOrFail($data['payload']['fee_record_id']);
                 abort_unless((float) ($fee->amount ?? 0) > 0, 422, 'The selected fee has no valid amount.');
