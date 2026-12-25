@@ -139,7 +139,7 @@ class SubscriptionPaymentController extends Controller
 
         PlatformAuditLog::create([
             'actor_user_id' => $request->user()->id,
-            'action' => 'subscription_payment.'.$data['decision'].'d',
+            'action' => 'subscription_payment.'.($data['decision'] === 'approve' ? 'approved' : 'rejected'),
             'target_type' => 'subscription_payment_request',
             'target_id' => (string) $payment->id,
             'metadata' => ['school_id' => $payment->school_id, 'amount' => $payment->amount, 'currency' => $payment->currency, 'coupon_code' => $payment->coupon_code, 'review_note' => $data['review_note'] ?? null],
