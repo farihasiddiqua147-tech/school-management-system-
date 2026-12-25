@@ -25,11 +25,31 @@
 'Enter a coupon code first.':'আগে কুপন কোড লিখুন।','Coupon applied.':'কুপন প্রয়োগ করা হয়েছে।',
 'Request failed':'অনুরোধ ব্যর্থ হয়েছে','Use the platform administrator’s verified payment instructions before submitting a transaction reference.':'পেমেন্ট রেফারেন্স জমা দেওয়ার আগে প্ল্যাটফর্ম অ্যাডমিনের যাচাইকৃত নির্দেশনা অনুসরণ করুন।',
 'Price includes':'দামের মধ্যে রয়েছে','VAT:':'ভ্যাট:','Support:':'সহায়তা:','Bank instructions:':'ব্যাংক নির্দেশনা:',
-'Coupon:':'কুপন:','Discount:':'ছাড়:','No invoices yet.':'এখনো কোনো ইনভয়েস নেই।'
+'Coupon:':'কুপন:','Discount:':'ছাড়:','No invoices yet.':'এখনো কোনো ইনভয়েস নেই।',
+'Only a school administrator can manage subscriptions.':'শুধু স্কুল অ্যাডমিন সাবস্ক্রিপশন পরিচালনা করতে পারবেন।',
+'Apply a coupon to recalculate the final amount.':'চূড়ান্ত পরিমাণ পুনরায় হিসাব করতে কুপন প্রয়োগ করুন।',
+'Signing in…':'লগইন হচ্ছে…',
+'School status:':'স্কুলের অবস্থা:',
+'Subscription:':'সাবস্ক্রিপশন:',
+'Coupon applied. Discount:':'কুপন প্রয়োগ করা হয়েছে। ছাড়:',
+'bKash payment number:':'বিকাশ পেমেন্ট নম্বর:',
+'No phone number provided':'ফোন নম্বর দেওয়া হয়নি',
+'Payment reference submitted for manual verification.':'পেমেন্ট রেফারেন্স হাতে যাচাইয়ের জন্য জমা হয়েছে।',
+'Payment method is currently disabled by the platform administrator.':'প্ল্যাটফর্ম অ্যাডমিন বর্তমানে এই পেমেন্ট পদ্ধতি বন্ধ রেখেছেন।',
+'This transaction reference has already been submitted for this payment method.':'এই পেমেন্ট পদ্ধতির জন্য এই লেনদেনের রেফারেন্স আগেই জমা হয়েছে।',
+'A subscription payment request is already awaiting review.':'একটি সাবস্ক্রিপশন পেমেন্ট অনুরোধ ইতিমধ্যে যাচাইয়ের অপেক্ষায় আছে।'
 };
 const reverseTranslations=Object.fromEntries(Object.entries(translations).map(([en,bn])=>[bn,en]));
 let lang='en';
-function translateValue(value){const raw=String(value??'');const trimmed=raw.trim();const mapped=lang==='bn'?translations[trimmed]:reverseTranslations[trimmed];return mapped?raw.replace(trimmed,mapped):raw}
+function translateValue(value){
+ const raw=String(value??''),trimmed=raw.trim();
+ const source=lang==='bn'?translations:reverseTranslations;
+ const mapped=source[trimmed];
+ if(mapped)return raw.replace(trimmed,mapped);
+ let translated=raw;
+ for(const [from,to] of Object.entries(source).filter(([phrase])=>phrase.length>=8&&phrase.includes(' ')).sort((a,b)=>b[0].length-a[0].length))translated=translated.replaceAll(from,to);
+ return translated
+}
 function applyLanguage(){document.documentElement.lang=lang;const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);const nodes=[];while(walker.nextNode()){const node=walker.currentNode;if(node.parentElement&&!['SCRIPT','STYLE'].includes(node.parentElement.tagName))nodes.push(node)}for(const node of nodes)node.nodeValue=translateValue(node.nodeValue);document.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el=>{for(const attr of ['placeholder','title','aria-label'])if(el.hasAttribute(attr))el.setAttribute(attr,translateValue(el.getAttribute(attr)))});document.querySelectorAll('option').forEach(option=>{option.textContent=translateValue(option.textContent)})}
 function msg(id,text,error=false){$(id).textContent=text;$(id).classList.remove('hidden');$(id).classList.toggle('error',!!error);if(typeof applyLanguage==='function')applyLanguage()}async function api(path,opts={}){const headers={'Accept':'application/json',...(token?{'Authorization':'Bearer '+token}:{})};if(!(opts.body instanceof FormData))headers['Content-Type']='application/json';const r=await fetch('/api'+path,{...opts,headers:{...headers,...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.message||Object.values(d.errors||{}).flat().join(' ')||'Request failed ('+r.status+')');return d}
 async function loadPlans(){const d=await api('/plans?country_code='+encodeURIComponent(countryCode));plans=d.data||[];$('plan').innerHTML=plans.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.total_amount??p.monthly_price)+' '+esc(p.currency)+(Number(p.vat_rate)>0?' (incl. VAT)':'')+'</option>').join('');syncPlan();applyLanguage()}

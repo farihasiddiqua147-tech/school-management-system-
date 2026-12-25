@@ -201,15 +201,46 @@ const adminTranslations={
 'Rejected':'প্রত্যাখ্যাত','Paid':'পরিশোধিত','Unpaid':'অপরিশোধিত','Expired':'মেয়াদ শেষ','Trial':'ট্রায়াল',
 'No schools found.':'কোনো স্কুল পাওয়া যায়নি।','Settings saved.':'সেটিংস সংরক্ষণ করা হয়েছে।',
 'School approved.':'স্কুল অনুমোদিত হয়েছে।','School suspended.':'স্কুল স্থগিত করা হয়েছে।','Payment approved.':'পেমেন্ট অনুমোদিত হয়েছে।',
-'Payment rejected.':'পেমেন্ট প্রত্যাখ্যান করা হয়েছে।','Coupon created.':'কুপন তৈরি হয়েছে।','Plan created.':'প্ল্যান তৈরি হয়েছে।'
+'Payment rejected.':'পেমেন্ট প্রত্যাখ্যান করা হয়েছে।','Coupon created.':'কুপন তৈরি হয়েছে।','Plan created.':'প্ল্যান তৈরি হয়েছে।',
+'Country price overrides must be valid JSON.':'দেশভিত্তিক মূল্য নির্ধারণের JSON সঠিক হতে হবে।',
+'Country VAT overrides must be valid JSON.':'দেশভিত্তিক ভ্যাটের JSON সঠিক হতে হবে।',
+'Expected a JSON object.':'একটি JSON অবজেক্ট দিতে হবে।',
+'Choose at least one image.':'কমপক্ষে একটি ছবি নির্বাচন করুন।',
+'This account is not a super-admin account.':'এই অ্যাকাউন্টটি সুপার অ্যাডমিনের নয়।',
+'You have been logged out.':'আপনি লগআউট করেছেন।',
+'Plan updated.':'প্ল্যান হালনাগাদ হয়েছে।',
+'Subscription updated.':'সাবস্ক্রিপশন হালনাগাদ হয়েছে।',
+'Updated successfully.':'সফলভাবে হালনাগাদ হয়েছে।',
+'Any time':'যেকোনো সময়',
+'No expiry':'মেয়াদ নেই',
+'Not provided':'দেওয়া হয়নি',
+'Delete this unused coupon?':'এই অব্যবহৃত কুপনটি মুছে ফেলবেন?',
+'Write a note before marking it internal.':'অভ্যন্তরীণ নোট করার আগে একটি নোট লিখুন।',
+'Ticket updated.':'টিকিট হালনাগাদ হয়েছে।',
+'Security alert updated.':'নিরাপত্তা সতর্কতা হালনাগাদ হয়েছে।',
+'Verification decision saved.':'যাচাইয়ের সিদ্ধান্ত সংরক্ষণ করা হয়েছে।',
+'Invoice updated.':'ইনভয়েস হালনাগাদ হয়েছে।',
+'Review note (optional):':'পর্যালোচনার নোট (ঐচ্ছিক):',
+'Signing in…':'লগইন হচ্ছে…',
+'Country price overrides':'দেশভিত্তিক মূল্য নির্ধারণ',
+'Country VAT overrides':'দেশভিত্তিক ভ্যাট নির্ধারণ'
 };
 const originalTextNodes=new WeakMap(),originalAttributes=new WeakMap();
+function translateAdminText(raw){
+ const value=String(raw??'');
+ if(adminLang!=='bn')return raw;
+ const trimmed=value.trim();
+ if(adminTranslations[trimmed]!==undefined)return String(raw).replace(trimmed,adminTranslations[trimmed]);
+ let translated=String(raw);
+ for(const [english,bangla] of Object.entries(adminTranslations).filter(([phrase])=>phrase.length>=8&&phrase.includes(' ')).sort((a,b)=>b[0].length-a[0].length))translated=translated.replaceAll(english,bangla);
+ return translated;
+}
 function applyAdminLanguage(root=document.body){
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
  while((node=walker.nextNode())){
   if(!originalTextNodes.has(node))originalTextNodes.set(node,node.nodeValue);
   const raw=originalTextNodes.get(node),trimmed=String(raw??'').trim();
-  const translated=adminLang==='bn'&&adminTranslations[trimmed]!==undefined?String(raw).replace(trimmed,adminTranslations[trimmed]):raw;
+  const translated=translateAdminText(raw);
   if(node.nodeValue!==translated)node.nodeValue=translated;
  }
  root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(el=>{

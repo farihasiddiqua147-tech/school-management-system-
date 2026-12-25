@@ -35,6 +35,18 @@ for (const viewport of [
     await page.locator('#public-language').selectOption('en');
     assert.equal(await page.locator('h1').first().innerText(), 'School administration, in one place.');
 
+    await page.goto(baseURL + '/subscription', { waitUntil: 'domcontentloaded' });
+    await page.locator('#language').selectOption('bn');
+    assert.equal(await page.locator('h1').innerText(), 'সাবস্ক্রিপশন ও নবায়ন');
+    await page.locator('#language').selectOption('en');
+    assert.equal(await page.locator('h1').innerText(), 'Subscription & renewal');
+
+    await page.goto(baseURL + '/super-admin-dashboard', { waitUntil: 'domcontentloaded' });
+    await page.locator('#admin-language').selectOption('bn');
+    assert.equal(await page.locator('header .muted').innerText(), 'প্ল্যাটফর্ম পরিচালনা');
+    await page.locator('#admin-language').selectOption('en');
+    assert.equal(await page.locator('header .muted').innerText(), 'Platform administration');
+
     await page.goto(baseURL + '/school-portal', { waitUntil: 'domcontentloaded' });
     await page.locator('#login-form').waitFor();
     await page.locator('#email').waitFor();

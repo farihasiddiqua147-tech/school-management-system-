@@ -70,4 +70,4 @@ The container entrypoint runs migrations and seeds plans/Super Admin on startup.
 - The Laravel browser portal is a separate frontend for the migration service; the old Node.js frontend/API has not been switched over or replaced.
 - Subscription payment submission is a manual reference-review workflow, not a live bKash/Nagad/bank gateway integration.
 - Country-specific prices and VAT must be configured by the platform administrator; no foreign-exchange or tax-law engine is included.
-- Browser smoke tests cover page rendering, basic language switching, and layout overflow; they do not replace the full staging acceptance checks above.
+- Browser CI covers registration, Super Admin approval, school login, page rendering, language switching across the public/subscription/admin/school portals, and desktop/mobile layout overflow. It does not replace the full staging acceptance checks above.
