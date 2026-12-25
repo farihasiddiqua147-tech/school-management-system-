@@ -53,7 +53,7 @@ class SubscriptionPaymentController extends Controller
         abort_unless(($paymentMethods[$data['method']] ?? false) === true, 422, 'This payment method is currently disabled by the platform administrator.');
         $plan = Plan::findOrFail($data['plan_id']);
         $pricing = $plan->priceFor($user->school->country_code);
-        $vatRate = (float) ($settings?->vat_rate ?? 0);
+        $vatRate = $settings?->vatRateFor($user->school->country_code) ?? 0;
         $coupon = null;
         $discount = 0.0;
         if (!empty($data['coupon_code'])) {
