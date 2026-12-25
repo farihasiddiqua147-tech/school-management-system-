@@ -56,16 +56,30 @@ class SchoolController extends Controller
             ];
             return response()->json(['school' => $school, 'counts' => $counts]);
         }
-        return response()->json([
-            'school' => $school,
-            'counts' => [
-                'students' => Student::where('school_id', $schoolId)->where('status', 'active')->count(),
-                'staff' => User::where('school_id', $schoolId)->whereIn('role', ['teacher', 'accountant', 'guardian'])->where('is_active', true)->count(),
-                'attendance_today' => SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today())->count(),
-                'unpaid_fees' => SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->sum('amount'),
-                'notices' => SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
-            ],
-        ]);
+        $counts = [
+            'students' => Student::where('school_id', $schoolId)->where('status', 'active')->count(),
+            'notices' => SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
+        ];
+
+        // Return only dashboard metrics relevant to the signed-in role. In
+        // particular, teachers do not need school-wide financial totals.
+        if ($user->role === 'school_admin') {
+            $counts['staff'] = User::where('school_id', $schoolId)
+                ->whereIn('role', ['teacher', 'accountant', 'guardian'])
+                ->where('is_active', true)->count();
+            $counts['attendance_today'] = SchoolRecord::where('school_id', $schoolId)
+                ->where('module', 'attendance')->whereDate('record_date', today())->count();
+            $counts['unpaid_fees'] = SchoolRecord::where('school_id', $schoolId)
+                ->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->sum('amount');
+        } elseif ($user->role === 'teacher') {
+            $counts['attendance_today'] = SchoolRecord::where('school_id', $schoolId)
+                ->where('module', 'attendance')->whereDate('record_date', today())->count();
+        } elseif ($user->role === 'accountant') {
+            $counts['unpaid_fees'] = SchoolRecord::where('school_id', $schoolId)
+                ->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->sum('amount');
+        }
+
+        return response()->json(['school' => $school, 'counts' => $counts]);
     }
 
     public function update(Request $request): JsonResponse
