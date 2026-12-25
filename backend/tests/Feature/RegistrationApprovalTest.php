@@ -49,6 +49,49 @@ class RegistrationApprovalTest extends TestCase
         ]);
     }
 
+    public function test_database_prevents_multiple_login_accounts_for_one_student(): void
+    {
+        $school = School::create([
+            'name' => 'Student Account School',
+            'slug' => 'student-account-school',
+            'email' => 'student-school@example.test',
+            'country_code' => 'BD',
+            'currency' => 'BDT',
+            'locale' => 'en',
+            'timezone' => 'Asia/Dhaka',
+            'status' => 'active',
+        ]);
+        $student = Student::create([
+            'school_id' => $school->id,
+            'admission_number' => 'STU-UNIQUE-1',
+            'name' => 'One Student',
+            'class_name' => 'Class 1',
+            'status' => 'active',
+        ]);
+
+        User::create([
+            'school_id' => $school->id,
+            'student_id' => $student->id,
+            'name' => 'First Student Login',
+            'email' => 'student-one@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'student',
+            'is_active' => true,
+        ]);
+
+        $this->expectException(QueryException::class);
+
+        User::create([
+            'school_id' => $school->id,
+            'student_id' => $student->id,
+            'name' => 'Second Student Login',
+            'email' => 'student-two@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'student',
+            'is_active' => true,
+        ]);
+    }
+
     public function test_registration_rejects_case_insensitive_duplicate_email(): void
     {
         User::create([
