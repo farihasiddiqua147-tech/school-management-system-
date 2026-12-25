@@ -171,7 +171,23 @@ const viewPhrases={
 'Fee status is calculated from its payment ledger. Delete payment records before changing it.':'ফি-এর অবস্থা পেমেন্টের হিসাব থেকে নির্ধারিত হয়। পরিবর্তনের আগে পেমেন্ট রেকর্ড মুছুন।',
 'Payment amount exceeds the outstanding fee balance.':'পেমেন্টের পরিমাণ বকেয়া ফি-এর চেয়ে বেশি।',
 'Payment amount must be greater than zero.':'পেমেন্টের পরিমাণ শূন্যের বেশি হতে হবে.'
-
+,
+'School Portal':'স্কুল পোর্টাল',
+'School SaaS':'স্কুল ম্যানেজমেন্ট SaaS',
+'Sign in':'লগইন',
+'Log out':'লগআউট',
+'Class routines':'ক্লাস রুটিন',
+'Support tickets':'সাপোর্ট টিকিট',
+'School verification':'স্কুল যাচাই',
+'Add new':'নতুন যোগ করুন',
+'Partially paid':'আংশিক পরিশোধিত',
+'Status / priority':'অবস্থা / অগ্রাধিকার',
+'Student marked inactive.':'শিক্ষার্থীকে নিষ্ক্রিয় করা হয়েছে।',
+'Fee payment receipt':'ফি পরিশোধের রসিদ',
+'Payment date':'পেমেন্টের তারিখ',
+'This payment:':'এই পেমেন্ট:',
+'Generated':'তৈরি করা হয়েছে',
+'Payment amount and currency must match the selected plan after any valid coupon discount.':'বৈধ কুপন ছাড়ের পর পেমেন্টের পরিমাণ ও মুদ্রা নির্বাচিত প্ল্যানের সঙ্গে মিলতে হবে।'
 };
 function translateVisibleView(){
  const roots=[$('view')].filter(Boolean);
