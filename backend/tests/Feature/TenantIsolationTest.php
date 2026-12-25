@@ -499,4 +499,67 @@ class TenantIsolationTest extends TestCase
         $this->assertFalse($studentUser->fresh()->is_active);
     }
 
+
+    public function test_partial_fee_payments_reconcile_the_outstanding_balance(): void
+    {
+        [$school, $admin] = $this->makeSchool('partial-fees');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $student = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'PF-1',
+            'name' => 'Partial Payment Student', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'fees',
+            'title' => 'Term fee', 'payload' => ['student_id' => $student->id], 'amount' => 250,
+            'status' => 'unpaid',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
+            'title' => 'First instalment', 'amount' => 100, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated()->assertJsonPath('data.amount', 100);
+        $this->assertSame('partial', $fee->fresh()->status);
+
+        $this->postJson('/api/records/payments', [
+            'title' => 'Final instalment', 'amount' => 150, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated()->assertJsonPath('data.amount', 150);
+        $this->assertSame('paid', $fee->fresh()->status);
+
+        $this->postJson('/api/records/payments', [
+            'title' => 'Excess payment', 'amount' => 1, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertStatus(409);
+        $this->assertDatabaseCount('school_records', 3);
+    }
+
+    public function test_payment_cannot_be_applied_to_another_students_fee(): void
+    {
+        [$school, $admin] = $this->makeSchool('fee-owner-check');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $studentA = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'FO-1',
+            'name' => 'Student A', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $studentB = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'FO-2',
+            'name' => 'Student B', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'fees',
+            'title' => 'Student A fee', 'payload' => ['student_id' => $studentA->id],
+            'amount' => 500, 'status' => 'unpaid',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
+            'title' => 'Wrong student payment', 'amount' => 100, 'status' => 'paid',
+            'payload' => ['student_id' => $studentB->id, 'fee_record_id' => $fee->id],
+        ])->assertUnprocessable();
+
+        $this->assertSame('unpaid', $fee->fresh()->status);
+        $this->assertDatabaseMissing('school_records', [
+            'school_id' => $school->id, 'module' => 'payments', 'title' => 'Wrong student payment',
+        ]);
+    }
+
 }
