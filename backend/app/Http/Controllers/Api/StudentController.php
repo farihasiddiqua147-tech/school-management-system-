@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class StudentController extends Controller
@@ -52,12 +53,20 @@ class StudentController extends Controller
     {
         $schoolId = $this->ensureSchoolAccess($request);
         abort_unless(in_array($request->user()->role, ['school_admin', 'teacher'], true), 403, 'Your role cannot create student records.');
-        $plan = $request->user()->school->subscription?->plan;
-        if ($plan?->student_limit !== null && Student::where('school_id', $schoolId)->where('status', 'active')->count() >= $plan->student_limit) {
-            return response()->json(['message' => 'Your current plan student limit has been reached. Upgrade the plan to add more students.'], 422);
-        }
         $data = $request->validate(array_merge($this->rules($schoolId), ['admission_number' => ['required', 'string', 'max:60', Rule::unique('students', 'admission_number')->where('school_id', $schoolId)], 'name' => ['required', 'string', 'max:160'], 'class_name' => ['required', 'string', 'max:80']]));
-        $student = Student::create($data + ['school_id' => $schoolId, 'status' => 'active']);
+
+        // Serialize student creation per school so concurrent requests cannot
+        // both pass the plan limit check and overfill the subscription.
+        $student = DB::transaction(function () use ($request, $schoolId, $data): Student {
+            $school = $request->user()->school()->lockForUpdate()->firstOrFail();
+            $plan = $school->subscription?->plan;
+            if ($plan?->student_limit !== null && Student::where('school_id', $schoolId)->where('status', 'active')->count() >= $plan->student_limit) {
+                abort(422, 'Your current plan student limit has been reached. Upgrade the plan to add more students.');
+            }
+
+            return Student::create($data + ['school_id' => $schoolId, 'status' => 'active']);
+        });
+
         return response()->json(['data' => $student], 201);
     }
 
