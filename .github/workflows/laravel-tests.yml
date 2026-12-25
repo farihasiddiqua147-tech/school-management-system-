@@ -46,4 +46,4 @@ jobs:
           php artisan key:generate
 
       - name: Run automated feature and unit tests
-        run: php artisan test
+        run: composer test
