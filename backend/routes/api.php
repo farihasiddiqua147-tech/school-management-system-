@@ -1,0 +1,56 @@
+<?php
+
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\PlanController;
+use App\Http\Controllers\Api\SchoolController;
+use App\Http\Controllers\Api\SchoolRecordController;
+use App\Http\Controllers\Api\StudentController;
+use App\Http\Controllers\Api\SubscriptionPaymentController;
+use App\Http\Controllers\Api\SuperAdminController;
+use App\Http\Controllers\Api\UserController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/health', fn () => response()->json(['ok' => true, 'service' => 'school-saas-api']));
+Route::get('/plans', [PlanController::class, 'index']);
+Route::post('/register-school', [AuthController::class, 'registerSchool'])->middleware('throttle:5,1');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+
+Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/me', [AuthController::class, 'me']);
+
+    Route::get('/dashboard', [SchoolController::class, 'dashboard']);
+    Route::get('/subscription-payments', [SubscriptionPaymentController::class, 'mine']);
+    Route::post('/subscription-payments', [SubscriptionPaymentController::class, 'submit']);
+    Route::get('/school', [SchoolController::class, 'show']);
+    Route::patch('/school', [SchoolController::class, 'update']);
+    Route::post('/school/branding', [SchoolController::class, 'uploadBranding']);
+
+    Route::get('/students', [StudentController::class, 'index']);
+    Route::post('/students', [StudentController::class, 'store']);
+    Route::get('/students/{student}', [StudentController::class, 'show']);
+    Route::patch('/students/{student}', [StudentController::class, 'update']);
+    Route::delete('/students/{student}', [StudentController::class, 'destroy']);
+
+    Route::get('/users', [UserController::class, 'index']);
+    Route::post('/users', [UserController::class, 'store']);
+    Route::patch('/users/{user}/status', [UserController::class, 'updateStatus']);
+
+    Route::get('/records/{module}', [SchoolRecordController::class, 'index']);
+    Route::post('/records/{module}', [SchoolRecordController::class, 'store']);
+    Route::patch('/records/{module}/{record}', [SchoolRecordController::class, 'update']);
+    Route::delete('/records/{module}/{record}', [SchoolRecordController::class, 'destroy']);
+
+    Route::prefix('/super-admin')->group(function (): void {
+        Route::get('/overview', [SuperAdminController::class, 'overview']);
+        Route::get('/plans', [SuperAdminController::class, 'plans']);
+        Route::get('/subscription-payments', [SubscriptionPaymentController::class, 'all']);
+        Route::post('/subscription-payments/{payment}/review', [SubscriptionPaymentController::class, 'review']);
+        Route::post('/plans', [SuperAdminController::class, 'storePlan']);
+        Route::patch('/plans/{plan}', [SuperAdminController::class, 'updatePlan']);
+        Route::get('/schools', [SuperAdminController::class, 'schools']);
+        Route::get('/schools/pending', [SuperAdminController::class, 'pendingSchools']);
+        Route::post('/schools/{school}/approve', [SuperAdminController::class, 'approveSchool']);
+        Route::post('/schools/{school}/suspend', [SuperAdminController::class, 'suspendSchool']);
+    });
+});
