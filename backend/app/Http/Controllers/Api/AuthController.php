@@ -80,10 +80,13 @@ class AuthController extends Controller
         if (!$user || !Hash::check($data['password'], $user->password)) {
             throw ValidationException::withMessages(['email' => 'The supplied credentials are incorrect.']);
         }
-        if ($user->role !== 'super_admin' && (!$user->school || $user->school->status !== 'active')) {
-            return response()->json(['message' => 'School access is pending approval or suspended.'], 403);
+        if ($user->role !== 'super_admin' && (!$user->school || $user->school->status === 'pending')) {
+            return response()->json(['message' => 'School registration is still awaiting approval.'], 403);
         }
-        if ($user->role !== 'super_admin' && (!$user->school->subscription || !$user->school->subscription->isAccessible())) {
+        if ($user->role !== 'super_admin' && $user->school->status === 'suspended' && $user->role !== 'school_admin') {
+            return response()->json(['message' => 'School access is suspended. Contact your school administrator.'], 403);
+        }
+        if ($user->role !== 'super_admin' && $user->school->status === 'active' && (!$user->school->subscription || !$user->school->subscription->isAccessible())) {
             return response()->json(['message' => 'The school subscription is inactive or expired.'], 403);
         }
 
