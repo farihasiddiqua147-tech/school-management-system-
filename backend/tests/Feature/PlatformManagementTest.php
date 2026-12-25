@@ -131,6 +131,60 @@ class PlatformManagementTest extends TestCase
             ->assertJsonPath('data.currency', 'USD');
     }
 
+    public function test_country_vat_override_is_used_in_quotes_and_payment_validation(): void
+    {
+        $plan = $this->plan([
+            'country_prices' => ['US' => ['monthly_price' => 9.99, 'currency' => 'USD']],
+        ]);
+        $school = $this->school('country-vat-school', 'US', 'USD');
+        $owner = $this->user($school->id, 'country-vat-owner@example.test', 'school_admin');
+
+        $settings = PlatformSetting::firstOrCreate(['id' => 1], [
+            'product_name' => 'School SaaS',
+            'company_name' => 'SF-Core',
+            'default_locale' => 'en',
+            'default_currency' => 'BDT',
+            'vat_rate' => 10,
+        ]);
+        $settings->update(['vat_rate' => 10, 'country_vat_rates' => ['US' => 5]]);
+
+        $this->getJson('/api/plans?country_code=US')
+            ->assertOk()
+            ->assertJsonPath('data.0.vat_rate', 5)
+            ->assertJsonPath('data.0.vat_amount', '0.50')
+            ->assertJsonPath('data.0.total_amount', '10.49');
+
+        $this->getJson('/api/platform-info?country_code=US')
+            ->assertOk()
+            ->assertJsonPath('vat_rate', 5);
+
+        PlatformCoupon::create([
+            'code' => 'USVAT10',
+            'discount_type' => 'percent',
+            'discount_value' => 10,
+            'currency' => 'USD',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($owner, 'sanctum')->postJson('/api/coupons/validate', [
+            'plan_id' => $plan->id,
+            'coupon_code' => 'USVAT10',
+        ])->assertOk()
+            ->assertJsonPath('data.discount_amount', 1)
+            ->assertJsonPath('data.vat_rate', 5)
+            ->assertJsonPath('data.vat_amount', 0.45)
+            ->assertJsonPath('data.amount', 9.44);
+
+        $this->actingAs($owner, 'sanctum')->postJson('/api/subscription-payments', [
+            'plan_id' => $plan->id,
+            'method' => 'bkash',
+            'transaction_reference' => 'US-VAT-REFERENCE-001',
+            'amount' => 9.44,
+            'currency' => 'USD',
+            'coupon_code' => 'USVAT10',
+        ])->assertCreated()->assertJsonPath('data.vat_amount', '0.45');
+    }
+
     public function test_school_support_tickets_are_tenant_scoped_and_admin_can_reply(): void
     {
         $this->plan();
