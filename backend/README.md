@@ -46,7 +46,7 @@ Never commit .env, secrets, tokens, real student records, or production database
 
 ## Automated checks
 
-GitHub Actions runs the Node.js test suite and the Laravel feature/unit suite. These checks must pass on the migration branch before staging verification or deployment; a queued run is not a passing result.
+GitHub Actions runs the Node.js test suite, Laravel feature/unit tests, PostgreSQL integration tests, PHP validation and desktop/mobile browser smoke tests for the Laravel portals. These checks must pass on the migration branch before staging verification or deployment; a queued run is not a passing result.
 
 ## Important endpoints
 
@@ -102,7 +102,7 @@ The Docker entrypoint runs migrations and seeds the plans/Super Admin on contain
 
 Before deploying the Laravel service, run `php artisan app:production-preflight` after setting production environment variables. It checks critical settings and exits non-zero when the environment is unsafe; it does not test network reachability, database migrations, email delivery, storage persistence, or browser workflows.
 
-An optional generic HTTPS SMS gateway adapter is available through `App\\Services\\SmsGateway`. It is disabled by default. Configure `SCHOOL_SMS_ENABLED=true`, `SCHOOL_SMS_ENDPOINT`, and `SCHOOL_SMS_TOKEN` only after confirming the provider's JSON contract (`to`, `message`, optional `from`). This adapter is not yet wired to school or payment events, so it does not currently send automatic school notifications. Never use a provider endpoint over plain HTTP or commit real credentials.
+An optional generic HTTPS SMS gateway adapter is available through `App\\Services\\SmsGateway` and `App\\Services\\SchoolSmsNotifications`. It is disabled by default. When enabled and a school phone number exists, school approval/suspension and subscription-payment review events attempt to send SMS using the provider's JSON contract (`to`, `message`, optional `from`). Configure `SCHOOL_SMS_ENABLED=true`, `SCHOOL_SMS_ENDPOINT`, and `SCHOOL_SMS_TOKEN` only after confirming the provider API contract. Delivery failures are logged and never undo an approval/payment decision. No SMS vendor is hardcoded; provider-specific payloads may need an adapter. Never use a provider endpoint over plain HTTP or commit real credentials.
 
 ### Backup and rollback checklist
 
