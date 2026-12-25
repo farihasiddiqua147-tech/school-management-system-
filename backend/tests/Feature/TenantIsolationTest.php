@@ -146,4 +146,27 @@ class TenantIsolationTest extends TestCase
         $this->assertSame('unpaid', $fee->fresh()->status);
     }
 
+
+
+    public function test_results_calculate_percentage_grade_and_gpa_from_marks(): void
+    {
+        [$school, $admin] = $this->makeSchool('lambda');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $student = Student::create(['school_id' => $school->id, 'admission_number' => 'LA-1', 'name' => 'Marks Student', 'class_name' => 'Class 1', 'status' => 'active']);
+
+        $this->actingAs($admin, 'sanctum')->postJson('/api/records/results', [
+            'title' => 'Mathematics result',
+            'status' => 'active',
+            'payload' => [
+                'student_id' => $student->id,
+                'subject' => 'Mathematics',
+                'marks_obtained' => 45,
+                'total_marks' => 50,
+            ],
+        ])->assertCreated()
+          ->assertJsonPath('data.payload.percentage', 90)
+          ->assertJsonPath('data.payload.grade', 'A+')
+          ->assertJsonPath('data.payload.gpa', 5);
+    }
+
 }
