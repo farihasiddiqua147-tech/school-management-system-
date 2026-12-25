@@ -627,4 +627,33 @@ class TenantIsolationTest extends TestCase
             ->assertJsonMissingPath('counts.attendance_today');
     }
 
+    public function test_deleting_one_partial_payment_reconciles_the_remaining_balance(): void
+    {
+        [$school, $admin] = $this->makeSchool('partial-delete');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $student = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'PD-1',
+            'name' => 'Payment Reconciliation Student', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'fees',
+            'title' => 'Annual fee', 'payload' => ['student_id' => $student->id], 'amount' => 300,
+            'status' => 'unpaid',
+        ]);
+
+        $firstPayment = $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
+            'title' => 'First instalment', 'amount' => 100, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated()->json('data.id');
+
+        $this->postJson('/api/records/payments', [
+            'title' => 'Second instalment', 'amount' => 50, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated();
+
+        $this->deleteJson('/api/records/payments/'.$firstPayment)->assertOk();
+        $this->assertSame('partial', $fee->fresh()->status);
+        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('counts.unpaid_fees', 250);
+    }
+
 }
