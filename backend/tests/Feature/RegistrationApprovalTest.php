@@ -6,6 +6,7 @@ use App\Models\Plan;
 use App\Models\School;
 use App\Models\Subscription;
 use App\Models\SubscriptionPaymentRequest;
+use App\Models\Student;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
