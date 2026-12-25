@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Plan;
 use App\Models\School;
 use App\Models\Subscription;
+use App\Models\SubscriptionPaymentRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -71,4 +72,39 @@ class RegistrationApprovalTest extends TestCase
         $this->assertSame('trial', $subscription->status);
         $this->assertTrue($subscription->trial_ends_at->between(now()->addDays(29), now()->addDays(31)));
     }
+
+
+    public function test_super_admin_payment_approval_renews_suspended_school_for_thirty_days(): void
+    {
+        $plan = Plan::firstOrFail();
+        $school = School::create([
+            'name' => 'Renewal School', 'slug' => 'renewal-school', 'email' => 'renewal@example.test',
+            'country_code' => 'BD', 'currency' => 'BDT', 'locale' => 'en', 'timezone' => 'Asia/Dhaka', 'status' => 'suspended',
+        ]);
+        Subscription::create([
+            'school_id' => $school->id, 'plan_id' => $plan->id, 'status' => 'expired',
+            'starts_at' => now()->subDays(31), 'ends_at' => now()->subDay(),
+        ]);
+        User::create([
+            'school_id' => $school->id, 'name' => 'Renewal Owner', 'email' => 'renewal-owner@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'school_admin', 'is_active' => true,
+        ]);
+        $superAdmin = User::create([
+            'school_id' => null, 'name' => 'Platform Admin', 'email' => 'platform-renewal@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'super_admin', 'is_active' => true,
+        ]);
+        $payment = SubscriptionPaymentRequest::create([
+            'school_id' => $school->id, 'plan_id' => $plan->id, 'method' => 'bkash',
+            'transaction_reference' => 'TXN-RENEWAL-001', 'amount' => 499, 'currency' => 'BDT', 'status' => 'pending',
+        ]);
+
+        $this->actingAs($superAdmin, 'sanctum')->postJson('/api/super-admin/subscription-payments/'.$payment->id.'/review', [
+            'decision' => 'approve', 'review_note' => 'Transaction verified',
+        ])->assertOk()->assertJsonPath('data.status', 'approved');
+
+        $this->assertSame('active', $school->fresh()->status);
+        $this->assertSame('active', $school->fresh()->subscription->status);
+        $this->assertTrue($school->fresh()->subscription->ends_at->isFuture());
+    }
+
 }
