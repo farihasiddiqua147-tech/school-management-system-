@@ -15,6 +15,7 @@
 <h1>Super Admin</h1><p class="muted">Sign in to review school registrations and subscriptions.</p>
 <form id="login-form"><div class="field"><label for="email">Admin email</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="primary" type="submit" style="width:100%">Sign in</button></form>
 <div id="login-message" class="notice" role="status"></div>
+<p style="font-size:13px"><a href="/password/forgot">Forgot password?</a></p>
 <p class="muted" style="font-size:12px;margin:16px 0 0">Admin credentials must be configured securely on the server. Do not use a public or shared password.</p>
 </section>
 <main id="dashboard" class="hidden">
