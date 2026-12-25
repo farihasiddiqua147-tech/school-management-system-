@@ -363,6 +363,7 @@ class PlatformManagementController extends Controller
             'subscriptions' => ['trial' => Subscription::where('status','trial')->count(), 'active' => Subscription::where('status','active')->count(), 'expired' => Subscription::where('status','expired')->count(), 'expiring_7_days' => Subscription::whereIn('status',['active','trial'])->where(function ($q) { $q->whereBetween('ends_at',[now(),now()->addDays(7)])->orWhereBetween('trial_ends_at',[now(),now()->addDays(7)]); })->count()],
             'payments' => ['count' => (clone $payments)->count(), 'by_currency' => $totalsByCurrency, 'monthly' => $monthly],
             'recent_registrations' => School::select('id','name','email','country_code','status','created_at')->latest()->limit(10)->get(),
+            'expiring_schools' => Subscription::with(['school:id,name,email,country_code,status','plan:id,name'])->whereIn('status', ['trial','active'])->where(function ($q): void { $q->whereBetween('ends_at', [now(), now()->addDays(7)])->orWhereBetween('trial_ends_at', [now(), now()->addDays(7)]); })->orderByRaw('COALESCE(ends_at, trial_ends_at) ASC')->limit(20)->get(),
             'pending_payments' => SubscriptionPaymentRequest::with(['school:id,name,email','plan:id,name'])->where('status','pending')->latest()->limit(10)->get(),
         ]);
     }
