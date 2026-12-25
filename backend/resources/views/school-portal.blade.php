@@ -120,7 +120,7 @@ const viewPhrases={
 'Use a different email address.':'অন্য একটি ইমেইল ঠিকানা ব্যবহার করুন।',
 'Your current plan student limit has been reached. Upgrade the plan to add more students.':'বর্তমান প্ল্যানের শিক্ষার্থী সীমা পূর্ণ হয়েছে। আরও শিক্ষার্থী যোগ করতে প্ল্যান আপগ্রেড করুন।',
 'Marks obtained must not exceed total marks.':'প্রাপ্ত নম্বর মোট নম্বরের বেশি হতে পারবে না।',
-'Payment amount must match the full fee amount. Partial payments and overpayments are not supported yet.':'পেমেন্টের পরিমাণ সম্পূর্ণ ফি-এর সমান হতে হবে। আংশিক বা অতিরিক্ত পেমেন্ট এখনো সমর্থিত নয়।',
+'Payment amount exceeds the outstanding fee balance.':'পেমেন্টের পরিমাণ বকেয়া ফি-এর চেয়ে বেশি হতে পারবে না।',
 'This fee has already been paid.':'এই ফি ইতিমধ্যে পরিশোধ করা হয়েছে।',
 'A fee with a payment record cannot be deleted.':'পেমেন্ট রেকর্ড থাকা ফি মুছে ফেলা যাবে না।',
 'Only school administrators and accountants can print fee receipts.':'শুধু স্কুল অ্যাডমিন ও হিসাবরক্ষক ফি রসিদ প্রিন্ট করতে পারবেন।',
