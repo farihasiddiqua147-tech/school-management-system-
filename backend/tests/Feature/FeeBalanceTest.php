@@ -65,7 +65,7 @@ class FeeBalanceTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.fee.paid_amount', 100)
             ->assertJsonPath('data.fee.balance_due', 150)
-            ->assertJsonPath('data.payment.amount', 100);
+            ->assertJsonPath('data.payment.amount', '100.00');
     }
 
     public function test_fully_paid_fee_is_not_returned_with_a_positive_balance(): void
