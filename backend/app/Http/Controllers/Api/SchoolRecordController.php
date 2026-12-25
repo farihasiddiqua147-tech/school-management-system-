@@ -162,7 +162,7 @@ class SchoolRecordController extends Controller
             $term = '%'.mb_strtolower((string) $request->query('search')).'%';
             $query->where(fn ($q) => $q->whereRaw('LOWER(title) LIKE ?', [$term]));
         }
-        if (in_array($request->user()->role, ['student', 'guardian'], true) && in_array($module, ['attendance', 'homework', 'results'], true)) {
+        if (in_array($request->user()->role, ['student', 'guardian'], true) && in_array($module, ['attendance', 'homework', 'results', 'fees', 'payments'], true)) {
             if ($request->user()->role === 'student') {
                 abort_unless($request->user()->student_id, 403, 'This account is not linked to a student record.');
                 $studentIds = [(int) $request->user()->student_id];
