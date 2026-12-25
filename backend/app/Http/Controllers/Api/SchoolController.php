@@ -77,7 +77,16 @@ class SchoolController extends Controller
                 'students' => count($studentIds),
                 'attendance_today' => $attendance->count(),
                 'unpaid_fees' => $this->outstandingFeeTotal($schoolId, $studentIds),
-                'notices' => SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
+                'notices' => SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'notices')
+                    ->where('status', 'active')
+                    ->where(function ($query) use ($user): void {
+                        $audiences = $user->role === 'student'
+                            ? ['all', 'students', 'student']
+                            : ['all', 'guardians', 'guardian', 'parents'];
+                        $query->whereNull('payload->audience')->orWhereIn('payload->audience', $audiences);
+                    })
+                    ->count(),
             ];
             return response()->json(['school' => $school, 'counts' => $counts]);
         }
