@@ -75,7 +75,7 @@ class SchoolRecordController extends Controller
                 'payload.fee_record_id' => ['required', 'integer', Rule::exists('school_records', 'id')->where('school_id', $schoolId)->where('module', 'fees')],
                 'status' => ['required', Rule::in(['paid'])],
             ],
-            'notices' => ['payload.body' => ['required', 'string', 'max:5000']],
+            'notices' => ['payload.body' => ['required', 'string', 'max:5000'], 'payload.audience' => ['sometimes', Rule::in(['all', 'students', 'guardians', 'teachers', 'accountants', 'staff', 'parents'])]],
             'classes' => ['payload.class_name' => ['required', 'string', 'max:100']],
             'routines' => [
                 'payload.class_name' => ['required', 'string', 'max:100'],
@@ -121,7 +121,7 @@ class SchoolRecordController extends Controller
                 'status' => ['sometimes', 'required', Rule::in(['unpaid', 'active', 'paid'])],
             ],
             'payments' => [],
-            'notices' => ['payload.body' => ['sometimes', 'required', 'string', 'max:5000']],
+            'notices' => ['payload.body' => ['sometimes', 'required', 'string', 'max:5000'], 'payload.audience' => ['sometimes', Rule::in(['all', 'students', 'guardians', 'teachers', 'accountants', 'staff', 'parents'])]],
             'classes' => ['payload.class_name' => ['sometimes', 'required', 'string', 'max:100']],
             'routines' => [
                 'payload.class_name' => ['sometimes', 'required', 'string', 'max:100'],
