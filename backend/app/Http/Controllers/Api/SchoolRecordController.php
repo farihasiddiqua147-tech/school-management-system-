@@ -298,13 +298,27 @@ class SchoolRecordController extends Controller
         $schoolId = $this->authorizeModule($request, $module);
         abort_unless($record->school_id === $schoolId && $record->module === $module, 404);
         abort_unless($request->user()->role === 'school_admin', 403, 'Only a school administrator can delete records.');
-        if ($module === 'fees' && $record->status === 'paid') {
-            abort_if(SchoolRecord::where('school_id', $schoolId)->where('module', 'payments')->where('payload->fee_record_id', $record->id)->exists(), 409, 'A fee with a payment record cannot be deleted.');
-        }
         DB::transaction(function () use ($module, $record, $schoolId): void {
-            if ($module === 'payments' && !empty($record->payload['fee_record_id'])) {
-                SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereKey($record->payload['fee_record_id'])->update(['status' => 'unpaid', 'updated_at' => now()]);
+            if ($module === 'fees') {
+                // Check the ledger regardless of the fee's current status; this
+                // also protects older/inconsistent data from orphaning receipts.
+                $hasPayment = SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'payments')
+                    ->where('payload->fee_record_id', $record->id)
+                    ->exists();
+                abort_if($hasPayment, 409, 'A fee with a payment record cannot be deleted.');
             }
+
+            if ($module === 'payments' && !empty($record->payload['fee_record_id'])) {
+                $fee = SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'fees')
+                    ->lockForUpdate()
+                    ->find($record->payload['fee_record_id']);
+                if ($fee) {
+                    $fee->update(['status' => 'unpaid']);
+                }
+            }
+
             $record->delete();
         });
         return response()->json(['message' => 'Record deleted.']);
