@@ -106,7 +106,29 @@ const viewPhrases={
 'Save changes':'পরিবর্তন সংরক্ষণ করুন','Back':'ফিরে যান','Close':'বন্ধ করুন','Confirm':'নিশ্চিত করুন',
 'Print':'প্রিন্ট','Download':'ডাউনলোড','Refresh':'রিফ্রেশ','Try again':'আবার চেষ্টা করুন',
 'You do not have permission to perform this action.':'এই কাজটি করার অনুমতি আপনার নেই।',
-'Something went wrong. Please try again.':'সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+'Something went wrong. Please try again.':'সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
+'Only school administrators can manage accounts.':'শুধু স্কুল অ্যাডমিন অ্যাকাউন্ট পরিচালনা করতে পারবেন।',
+'Your role cannot access this module.':'আপনার ভূমিকা থেকে এই মডিউল ব্যবহার করা যাবে না।',
+'This module is not included in the current subscription plan.':'বর্তমান সাবস্ক্রিপশন প্ল্যানে এই মডিউল অন্তর্ভুক্ত নেই।',
+'School access is inactive.':'স্কুলের অ্যাক্সেস নিষ্ক্রিয়।',
+'School is not active.':'স্কুলটি সক্রিয় নয়।',
+'School access is pending or suspended.':'স্কুলের অ্যাক্সেস অনুমোদনের অপেক্ষায় বা স্থগিত আছে।',
+'School registration is still awaiting approval.':'স্কুলের নিবন্ধন এখনো অনুমোদনের অপেক্ষায় আছে।',
+'The school subscription is inactive or expired.':'স্কুলের সাবস্ক্রিপশন নিষ্ক্রিয় বা মেয়াদোত্তীর্ণ।',
+'This account is disabled. Contact your school administrator.':'এই অ্যাকাউন্ট নিষ্ক্রিয়। স্কুল অ্যাডমিনের সঙ্গে যোগাযোগ করুন।',
+'An account with this email address already exists.':'এই ইমেইল ঠিকানায় একটি অ্যাকাউন্ট আগে থেকেই আছে।',
+'Use a different email address.':'অন্য একটি ইমেইল ঠিকানা ব্যবহার করুন।',
+'Your current plan student limit has been reached. Upgrade the plan to add more students.':'বর্তমান প্ল্যানের শিক্ষার্থী সীমা পূর্ণ হয়েছে। আরও শিক্ষার্থী যোগ করতে প্ল্যান আপগ্রেড করুন।',
+'Marks obtained must not exceed total marks.':'প্রাপ্ত নম্বর মোট নম্বরের বেশি হতে পারবে না।',
+'Payment amount must match the full fee amount. Partial payments and overpayments are not supported yet.':'পেমেন্টের পরিমাণ সম্পূর্ণ ফি-এর সমান হতে হবে। আংশিক বা অতিরিক্ত পেমেন্ট এখনো সমর্থিত নয়।',
+'This fee has already been paid.':'এই ফি ইতিমধ্যে পরিশোধ করা হয়েছে।',
+'A fee with a payment record cannot be deleted.':'পেমেন্ট রেকর্ড থাকা ফি মুছে ফেলা যাবে না।',
+'Only school administrators and accountants can print fee receipts.':'শুধু স্কুল অ্যাডমিন ও হিসাবরক্ষক ফি রসিদ প্রিন্ট করতে পারবেন।',
+'Paid payment record not found.':'পরিশোধিত পেমেন্ট রেকর্ড পাওয়া যায়নি।',
+'Please complete all required fields.':'অনুগ্রহ করে সব আবশ্যক ঘর পূরণ করুন।',
+'Invalid grading scheme JSON.':'গ্রেডিং স্কিমের JSON সঠিক নয়।',
+'Logo file is too large.':'লোগো ফাইলের আকার বেশি।',
+'Cover image file is too large.':'কভার ছবির ফাইলের আকার বেশি।'
 };
 function translateVisibleView(){
  const root=$('view');if(!root)return;
