@@ -18,6 +18,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 
+    Route::get('/dashboard', [SchoolController::class, 'dashboard']);
     Route::get('/school', [SchoolController::class, 'show']);
     Route::patch('/school', [SchoolController::class, 'update']);
     Route::post('/school/branding', [SchoolController::class, 'uploadBranding']);
