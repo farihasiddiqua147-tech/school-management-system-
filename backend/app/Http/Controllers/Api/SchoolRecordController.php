@@ -246,6 +246,7 @@ class SchoolRecordController extends Controller
                 abort_unless((int) data_get($fee->payload, 'student_id') === (int) $data['payload']['student_id'], 422, 'The selected student does not match the student on this fee record.');
                 $alreadyPaid = (float) SchoolRecord::where('school_id', $schoolId)
                     ->where('module', 'payments')
+                    ->where('status', 'paid')
                     ->where('payload->fee_record_id', $fee->id)
                     ->sum('amount');
                 $outstanding = round((float) $fee->amount - $alreadyPaid, 2);
@@ -385,6 +386,7 @@ class SchoolRecordController extends Controller
                 if ($fee) {
                     $paid = (float) SchoolRecord::where('school_id', $schoolId)
                         ->where('module', 'payments')
+                        ->where('status', 'paid')
                         ->where('payload->fee_record_id', $fee->id)
                         ->where('id', '!=', $record->id)
                         ->sum('amount');
