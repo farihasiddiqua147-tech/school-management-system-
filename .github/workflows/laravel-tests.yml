@@ -45,5 +45,8 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
+      - name: Check PHP syntax
+        run: find app routes database tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
       - name: Run automated feature and unit tests
         run: composer test
