@@ -36,16 +36,19 @@ class SubscriptionPaymentController extends Controller
 
         $data = $request->validate([
             'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('is_active', true)],
-            'method' => ['required', Rule::in(['bkash', 'bank_transfer'])],
+            'method' => ['required', Rule::in(['bkash', 'bank_transfer', 'nagad'])],
             'transaction_reference' => ['required', 'string', 'max:120'],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999'],
             'currency' => ['required', 'string', 'size:3'],
             'note' => ['nullable', 'string', 'max:1000'],
             'coupon_code' => ['nullable', 'string', 'max:40'],
         ]);
+        $settings = PlatformSetting::first();
+        $paymentMethods = $settings?->payment_methods ?? ['bkash' => true, 'bank_transfer' => true, 'nagad' => false];
+        abort_unless(($paymentMethods[$data['method']] ?? false) === true, 422, 'This payment method is currently disabled by the platform administrator.');
         $plan = Plan::findOrFail($data['plan_id']);
         $pricing = $plan->priceFor($user->school->country_code);
-        $vatRate = (float) (PlatformSetting::first()?->vat_rate ?? 0);
+        $vatRate = (float) ($settings?->vat_rate ?? 0);
         $coupon = null;
         $discount = 0.0;
         if (!empty($data['coupon_code'])) {
