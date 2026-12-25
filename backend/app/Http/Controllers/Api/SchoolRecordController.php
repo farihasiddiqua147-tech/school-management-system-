@@ -17,7 +17,7 @@ class SchoolRecordController extends Controller
         'teacher' => ['classes', 'routines', 'attendance', 'homework', 'exams', 'results', 'notices'],
         'accountant' => ['fees', 'payments', 'notices'],
         'student' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices'],
-        'guardian' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices'],
+        'guardian' => ['classes', 'routines', 'notices'],
     ];
 
     private function authorizeModule(Request $request, string $module): int
@@ -39,6 +39,10 @@ class SchoolRecordController extends Controller
             $term = '%'.mb_strtolower((string) $request->query('search')).'%';
             $query->where(fn ($q) => $q->whereRaw('LOWER(title) LIKE ?', [$term]));
         }
+        if ($request->user()->role === 'student' && in_array($module, ['attendance', 'homework', 'results'], true)) {
+            abort_unless($request->user()->student_id, 403, 'This account is not linked to a student record.');
+            $query->where('payload->student_id', $request->user()->student_id);
+        }
         if ($request->filled('status')) $query->where('status', $request->query('status'));
         return response()->json($query->paginate(min(max((int) $request->query('per_page', 25), 1), 100)));
     }
@@ -46,6 +50,7 @@ class SchoolRecordController extends Controller
     public function store(Request $request, string $module): JsonResponse
     {
         $schoolId = $this->authorizeModule($request, $module);
+        abort_unless(in_array($request->user()->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'This role is read-only for school records.');
         $data = $request->validate([
             'title' => ['required', 'string', 'max:180'],
             'payload' => ['nullable', 'array'],
@@ -66,6 +71,7 @@ class SchoolRecordController extends Controller
     {
         $schoolId = $this->authorizeModule($request, $module);
         abort_unless($record->school_id === $schoolId && $record->module === $module, 404);
+        abort_unless(in_array($request->user()->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'This role is read-only for school records.');
         abort_unless($request->user()->role === 'school_admin' || $record->created_by === $request->user()->id, 403, 'You may only edit your own records.');
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:180'],
