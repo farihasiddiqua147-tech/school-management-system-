@@ -33,8 +33,10 @@ class SchoolController extends Controller
         $feesQuery = SchoolRecord::where('school_id', $schoolId)
             ->where('module', 'fees')
             ->whereIn('status', ['unpaid', 'active', 'partial']);
-        if ($studentIds !== null) $feesQuery->whereIn('payload->student_id', $studentIds);
-        $fees = $feesQuery->get(['id', 'amount']);
+        $fees = $feesQuery->get(['id', 'amount', 'payload']);
+        if ($studentIds !== null) {
+            $fees = $fees->filter(fn (SchoolRecord $fee) => in_array((int) data_get($fee->payload, 'student_id'), $studentIds, true));
+        }
         if ($fees->isEmpty()) return 0.0;
 
         // Aggregate payment rows once instead of issuing one query per fee.
