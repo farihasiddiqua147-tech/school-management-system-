@@ -797,4 +797,34 @@ class TenantIsolationTest extends TestCase
             ->assertJsonMissing(['title' => 'Teacher-only notice']);
     }
 
+    public function test_fee_receipt_rejects_payment_for_a_different_student(): void
+    {
+        [$school, $admin] = $this->makeSchool('receipt-owner');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $studentA = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'RO-1',
+            'name' => 'Receipt Student A', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $studentB = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'RO-2',
+            'name' => 'Receipt Student B', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'fees',
+            'title' => 'Student B fee', 'payload' => ['student_id' => $studentB->id],
+            'amount' => 100, 'status' => 'paid',
+        ]);
+        $payment = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'payments',
+            'title' => 'Legacy mismatched payment',
+            'payload' => ['student_id' => $studentA->id, 'fee_record_id' => $fee->id],
+            'amount' => 100, 'status' => 'paid',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/reports/fee-receipts/'.$payment->id)
+            ->assertUnprocessable()
+            ->assertJsonFragment(['message' => 'Payment student does not match the fee record.']);
+    }
+
 }
