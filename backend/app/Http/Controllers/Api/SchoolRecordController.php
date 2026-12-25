@@ -179,14 +179,24 @@ class SchoolRecordController extends Controller
         }
         if ($request->filled('status')) $query->where('status', $request->query('status'));
         $page = $query->paginate(min(max((int) $request->query('per_page', 25), 1), 100));
-        if ($module === 'fees') {
-            $page->getCollection()->transform(function (SchoolRecord $fee) use ($schoolId): SchoolRecord {
-                $paid = (float) SchoolRecord::where('school_id', $schoolId)
-                    ->where('module', 'payments')
-                    ->where('payload->fee_record_id', $fee->id)
-                    ->sum('amount');
-                $fee->setAttribute('paid_amount', number_format(min($paid, (float) $fee->amount), 2, '.', ''));
-                $fee->setAttribute('balance_due', number_format(max(0, (float) $fee->amount - $paid), 2, '.', ''));
+        if ($module === 'fees' && $page->isNotEmpty()) {
+            // Aggregate the current page's ledger in one query instead of one
+            // query per fee, and never present a paid/cancelled legacy fee as due.
+            $feeIds = $page->getCollection()->pluck('id')->all();
+            $paymentsByFee = SchoolRecord::where('school_id', $schoolId)
+                ->where('module', 'payments')
+                ->whereIn('payload->fee_record_id', $feeIds)
+                ->get(['amount', 'payload'])
+                ->groupBy(fn ($payment) => (int) data_get($payment->payload, 'fee_record_id', 0))
+                ->map(fn ($payments) => $payments->sum(fn ($payment) => (float) $payment->amount));
+
+            $page->getCollection()->transform(function (SchoolRecord $fee) use ($paymentsByFee): SchoolRecord {
+                $paid = round(min((float) ($paymentsByFee[(int) $fee->id] ?? 0), (float) ($fee->amount ?? 0)), 2);
+                $balance = in_array($fee->status, ['unpaid', 'partial', 'active'], true)
+                    ? max(0, round((float) ($fee->amount ?? 0) - $paid, 2))
+                    : 0.0;
+                $fee->setAttribute('paid_amount', number_format($paid, 2, '.', ''));
+                $fee->setAttribute('balance_due', number_format($balance, 2, '.', ''));
                 return $fee;
             });
         }
