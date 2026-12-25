@@ -349,7 +349,7 @@ class SchoolRecordController extends Controller
                 $attendanceDate = $data['record_date'] ?? now($request->user()->school->timezone ?: config('app.timezone'))->toDateString();
                 $duplicate = SchoolRecord::where('school_id', $schoolId)
                     ->where('module', 'attendance')
-                    ->where('record_date', $attendanceDate)
+                    ->whereDate('record_date', $attendanceDate)
                     ->where('payload->student_id', $studentId)
                     ->exists();
                 abort_if($duplicate, 409, 'An attendance record already exists for this student on this date.');
