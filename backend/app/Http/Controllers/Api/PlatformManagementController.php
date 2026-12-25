@@ -107,6 +107,27 @@ class PlatformManagementController extends Controller
         return response()->json(['message' => 'Branding images saved.', 'data' => $settings->fresh()]);
     }
 
+    public function validateCoupon(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user?->role === 'school_admin' && $user->school_id, 403, 'Only a school administrator can use subscription coupons.');
+        $data = $request->validate([
+            'plan_id' => ['required','integer',Rule::exists('plans','id')->where('is_active', true)],
+            'coupon_code' => ['required','string','max:40'],
+        ]);
+        $plan = \App\Models\Plan::findOrFail($data['plan_id']);
+        $coupon = PlatformCoupon::where('code', strtoupper(trim($data['coupon_code'])))->first();
+        abort_unless($coupon && $coupon->isRedeemable($plan->currency), 422, 'This coupon is invalid, inactive, expired, or unavailable for this currency.');
+        $discount = $coupon->discountFor((float) $plan->monthly_price);
+        return response()->json(['data' => [
+            'coupon_code' => $coupon->code,
+            'original_amount' => (float) $plan->monthly_price,
+            'discount_amount' => $discount,
+            'amount' => round((float) $plan->monthly_price - $discount, 2),
+            'currency' => $plan->currency,
+        ]]);
+    }
+
     public function coupons(Request $request): JsonResponse
     {
         $this->admin($request);
