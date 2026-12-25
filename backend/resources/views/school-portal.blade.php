@@ -275,7 +275,14 @@ $('view').querySelectorAll('button[data-edit-record]').forEach(button=>button.on
  const submit=form.querySelector('button[type="submit"]');if(submit)submit.textContent=lang==='bn'?'হালনাগাদ':'Update';form.scrollIntoView({behavior:'smooth',block:'start'});
 });
 if(canWrite){
-$('toggle-record').onclick=()=>$('record-form').classList.toggle('hidden');
+$('toggle-record').onclick=()=>{
+ const form=$('record-form');form.reset();form.elements.record_id.value='';
+ const submit=form.querySelector('button[type="submit"]');if(submit)submit.textContent=t('save');
+ if(module==='fees')form.elements.status.value='unpaid';
+ if(module==='attendance')form.elements.status.value='present';
+ if(module==='payments')form.elements.status.value='paid';
+ form.classList.toggle('hidden');
+};
 if(module==='fees')$('record-form').elements.status.value='unpaid';
 if(module==='attendance')$('record-form').elements.status.value='present';
 if(module==='payments')$('record-form').elements.status.value='paid';
