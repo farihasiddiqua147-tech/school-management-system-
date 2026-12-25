@@ -49,7 +49,7 @@ Public:
 - POST `/api/register-school`, POST `/api/login`
 
 Authenticated school account:
-- GET `/api/me`, POST `/api/logout`, GET `/api/dashboard`
+- GET `/api/me`, POST `/api/logout`, GET `/api/dashboard`, GET `/api/reports/fee-receipts/{payment}`
 - GET/POST/PATCH `/api/support-tickets`, PATCH `/api/support-tickets/{id}`
 - GET/POST `/api/identity-verification`, POST `/api/coupons/validate`
 - GET/POST `/api/subscription-payments`
