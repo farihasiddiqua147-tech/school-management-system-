@@ -82,7 +82,7 @@ test('school registration, Super Admin approval, and school login work end to en
   const schoolRow = page.locator('#school-rows tr').filter({ hasText: 'Browser E2E Model School' });
   await schoolRow.waitFor();
   await schoolRow.locator('button[data-action="approve"]').click();
-  await page.locator('#message').filter({ hasText: 'School approved' }).waitFor();
+  await schoolRow.locator('button[data-action="manage-subscription"]').waitFor();
 
   await page.goto(baseURL + '/school-portal', { waitUntil: 'domcontentloaded' });
   await page.locator('#email').fill(ownerEmail);
