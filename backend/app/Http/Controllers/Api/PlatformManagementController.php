@@ -40,9 +40,13 @@ class PlatformManagementController extends Controller
         ]);
     }
 
-    public function publicInfo(): JsonResponse
+    public function publicInfo(Request $request): JsonResponse
     {
         $settings = PlatformSetting::first();
+        $countryCode = strtoupper(trim((string) $request->query('country_code', '')));
+        $vatRate = $settings && preg_match('/^[A-Z]{2}$/', $countryCode) === 1
+            ? $settings->vatRateFor($countryCode)
+            : (float) ($settings?->vat_rate ?? 0);
         return response()->json([
             'product_name' => $settings?->product_name ?? 'School SaaS',
             'company_name' => $settings?->company_name ?? 'SF-Core',
@@ -51,7 +55,7 @@ class PlatformManagementController extends Controller
             'default_locale' => $settings?->default_locale ?? 'en',
             'default_currency' => $settings?->default_currency ?? 'BDT',
             'payment_methods' => $settings?->payment_methods ?? ['bkash' => true, 'bank_transfer' => true, 'nagad' => false],
-            'vat_rate' => (float) ($settings?->vat_rate ?? 0),
+            'vat_rate' => $vatRate,
             'bkash_merchant_number' => $settings?->bkash_merchant_number,
             'bank_payment_instructions' => $settings?->bank_payment_instructions,
             'logo_path' => $settings?->logo_path,
@@ -100,9 +104,21 @@ class PlatformManagementController extends Controller
             'tagline' => ['sometimes','nullable','string','max:160'],
             'footer_text' => ['sometimes','nullable','string','max:300'],
             'vat_rate' => ['sometimes','numeric','min:0','max:100'],
+            'country_vat_rates' => ['sometimes','array','max:100'],
+            'country_vat_rates.*' => ['numeric','min:0','max:100'],
             'bkash_merchant_number' => ['sometimes','nullable','string','max:32'],
             'bank_payment_instructions' => ['sometimes','nullable','string','max:2000'],
         ]);
+        if (isset($data['country_vat_rates'])) {
+            $normalizedRates = [];
+            foreach ($data['country_vat_rates'] as $country => $rate) {
+                $code = strtoupper(trim((string) $country));
+                abort_unless(preg_match('/^[A-Z]{2}$/', $code) === 1, 422, 'Country VAT keys must be two-letter ISO country codes.');
+                $normalizedRates[$code] = (float) $rate;
+            }
+            $data['country_vat_rates'] = $normalizedRates;
+        }
+
         if (isset($data['payment_methods']) && !in_array(true, $data['payment_methods'], true)) {
             return response()->json(['message' => 'At least one subscription payment method must remain enabled.'], 422);
         }
@@ -147,7 +163,8 @@ class PlatformManagementController extends Controller
         $coupon = PlatformCoupon::where('code', strtoupper(trim($data['coupon_code'])))->first();
         abort_unless($coupon && $coupon->isRedeemable($pricing['currency']), 422, 'This coupon is invalid, inactive, expired, or unavailable for this currency.');
         $discount = $coupon->discountFor((float) $pricing['monthly_price']);
-        $vatRate = (float) (PlatformSetting::first()?->vat_rate ?? 0);
+        $settings = PlatformSetting::first();
+        $vatRate = $settings?->vatRateFor($user->school->country_code) ?? 0;
         $vatAmount = round(((float) $pricing['monthly_price'] - $discount) * $vatRate / 100, 2);
         return response()->json(['data' => [
             'coupon_code' => $coupon->code,
