@@ -14,14 +14,14 @@ This folder contains the new Laravel 12 + Sanctum backend and the first browser 
 2. Configure a PostgreSQL database and strong SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD values.
 3. Run:
 
-   \`\`\`bash
+   ```bash
    cd backend
    composer install
    php artisan key:generate
    php artisan migrate --seed
    php artisan storage:link
    php artisan serve
-   \`\`\`
+   ```
 
 4. Open / for the public landing page, /register-school to register, /school-portal for school accounts, /subscription for renewal/payment-reference submissions, and /super-admin-dashboard for platform administration.
 
@@ -69,12 +69,12 @@ Use Authorization: Bearer <token> for protected APIs. Set Content-Type: applicat
 
 The Laravel scheduler runs the trial expiry command daily at 00:15 in the server timezone. Configure the host to run this every minute:
 
-\`\`\`bash
+```bash
 php artisan schedule:run
-\`\`\`
+```
 
 For Render, configure a Cron Job service that runs cd backend && php artisan schedule:run every minute, with the same environment variables and database as the web service. Do not rely on the scheduler until its cron job is deployed and verified.
 
 ## Production limitations — do not deploy blindly
 
-This is a growing migration branch, not yet a verified production replacement. Automated tests and CI must pass before deployment. Payment verification is manual; there is no live bKash/payment gateway integration. Plan prices are currently seeded in BDT, so country-specific currency selection does not yet convert plan prices or enable international settlement. The modules use a generic tenant-scoped record schema for several school workflows; dedicated relational workflows, GPA/grading calculations, receipt printing, guardian-to-multiple-student linking, email/SMS providers, audit trail, backups, and comprehensive end-to-end/browser tests still need further work. The legacy Node.js frontend has not been removed or merged into this Laravel app. Keep the existing live service unchanged until a migration and rollback plan is tested.
+This is a growing migration branch, not yet a verified production replacement. Automated tests and CI must pass before deployment. Payment verification is manual; there is no live bKash/payment gateway integration. Plan prices are currently seeded in BDT, so country-specific currency selection does not yet convert plan prices or enable international settlement. The modules use a generic tenant-scoped record schema for several school workflows; dedicated relational workflows, GPA/grading calculations, receipt printing, guardian-to-multiple-student linking, email/SMS providers, audit trail, backups, and comprehensive end-to-end/browser tests still need further work. The legacy Node.js frontend has not been removed or merged into this Laravel app. The Laravel portal pages are the first replacement UI, and must be browser-tested on desktop and mobile before production. Keep the existing live service unchanged until a migration and rollback plan is tested.
