@@ -172,6 +172,7 @@ class TenantIsolationTest extends TestCase
             'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
         ])->assertCreated()->assertJsonPath('data.payload.balance_after_payment', 150);
         $this->assertSame('partial', $fee->fresh()->status);
+        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('counts.unpaid_fees', 150);
 
         $this->postJson('/api/records/payments', [
             'title' => 'Overpayment attempt', 'amount' => 151, 'status' => 'paid',
@@ -538,6 +539,7 @@ class TenantIsolationTest extends TestCase
             'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
         ])->assertCreated()->assertJsonPath('data.amount', 150);
         $this->assertSame('paid', $fee->fresh()->status);
+        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('counts.unpaid_fees', 0);
 
         $this->postJson('/api/records/payments', [
             'title' => 'Excess payment', 'amount' => 1, 'status' => 'paid',
