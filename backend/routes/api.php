@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\HealthController;
+use App\Http\Controllers\Api\InventoryController;
+use App\Http\Controllers\Api\LibraryController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\PlatformManagementController;
 use App\Http\Controllers\Api\ReportController;
@@ -24,6 +26,17 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
 
     Route::get('/dashboard', [SchoolController::class, 'dashboard']);
+
+    Route::get('/library/books', [LibraryController::class, 'books']);
+    Route::post('/library/books', [LibraryController::class, 'storeBook']);
+    Route::get('/library/loans', [LibraryController::class, 'loans']);
+    Route::post('/library/loans', [LibraryController::class, 'storeLoan']);
+    Route::patch('/library/loans/{loan}/return', [LibraryController::class, 'returnLoan']);
+
+    Route::get('/inventory', [InventoryController::class, 'index']);
+    Route::post('/inventory', [InventoryController::class, 'store']);
+    Route::patch('/inventory/{item}', [InventoryController::class, 'update']);
+    Route::delete('/inventory/{item}', [InventoryController::class, 'destroy']);
     Route::get('/reports/students/{student}', [ReportController::class, 'student']);
     Route::get('/reports/fee-receipts/{payment}', [ReportController::class, 'feeReceipt']);
     Route::get('/subscription-payments', [SubscriptionPaymentController::class, 'mine']);
