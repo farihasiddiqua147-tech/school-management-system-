@@ -7,6 +7,7 @@ use App\Models\Plan;
 use App\Models\PlatformCoupon;
 use App\Models\PlatformAuditLog;
 use App\Models\PlatformSecurityAlert;
+use App\Models\PlatformSetting;
 use App\Models\Subscription;
 use App\Models\SubscriptionPaymentRequest;
 use Illuminate\Http\JsonResponse;
@@ -44,6 +45,7 @@ class SubscriptionPaymentController extends Controller
         ]);
         $plan = Plan::findOrFail($data['plan_id']);
         $pricing = $plan->priceFor($user->school->country_code);
+        $vatRate = (float) (PlatformSetting::first()?->vat_rate ?? 0);
         $coupon = null;
         $discount = 0.0;
         if (!empty($data['coupon_code'])) {
@@ -51,7 +53,9 @@ class SubscriptionPaymentController extends Controller
             abort_unless($coupon && $coupon->isRedeemable($pricing['currency']), 422, 'This coupon is invalid, inactive, expired, or unavailable for this currency.');
             $discount = $coupon->discountFor((float) $pricing['monthly_price']);
         }
-        $expectedAmount = round((float) $pricing['monthly_price'] - $discount, 2);
+        $taxableAmount = round((float) $pricing['monthly_price'] - $discount, 2);
+        $vatAmount = round($taxableAmount * $vatRate / 100, 2);
+        $expectedAmount = round($taxableAmount + $vatAmount, 2);
         abort_unless(
             strtoupper($data['currency']) === strtoupper($pricing['currency'])
             && round((float) $data['amount'], 2) === $expectedAmount,
@@ -70,6 +74,7 @@ class SubscriptionPaymentController extends Controller
             'coupon_id' => $coupon?->id,
             'coupon_code' => $coupon?->code,
             'discount_amount' => $discount,
+            'vat_amount' => $vatAmount,
             'method' => $data['method'],
             'transaction_reference' => trim($data['transaction_reference']),
             'amount' => $data['amount'],
