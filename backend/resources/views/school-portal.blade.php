@@ -148,8 +148,7 @@ const viewPhrases={
 'The password field confirmation does not match.':'পাসওয়ার্ড নিশ্চিতকরণ মেলেনি।',
 'The selected student id is invalid.':'নির্বাচিত শিক্ষার্থী আইডি সঠিক নয়।',
 'The amount field is required.':'পরিমাণের ঘরটি পূরণ করতে হবে।',
-'The title field is required.':'শিরোনামের ঘরটি পূরণ করতে হবে।'
-
+'The title field is required.':'শিরোনামের ঘরটি পূরণ করতে হবে।',
 'Book catalogue, loans and returns.':'বইয়ের তালিকা, ধার দেওয়া ও ফেরত নেওয়া।',
 'Add book':'নতুন বই যোগ করুন','Title':'শিরোনাম','Author':'লেখক','ISBN':'ISBN','Category':'বিভাগ',
 'Total copies':'মোট কপি','Issue book':'বই ধার দিন','Book':'বই','Student':'শিক্ষার্থী',
