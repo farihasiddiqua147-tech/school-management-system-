@@ -97,7 +97,7 @@ class SchoolController extends Controller
             $counts['unpaid_fees'] = $this->outstandingFeeTotal($schoolId);
         } elseif ($user->role === 'teacher') {
             $counts['attendance_today'] = SchoolRecord::where('school_id', $schoolId)
-                ->where('module', 'attendance')->whereDate('record_date', today())->count();
+                ->where('module', 'attendance')->whereDate('record_date', $schoolToday)->count();
         } elseif ($user->role === 'accountant') {
             $counts['unpaid_fees'] = $this->outstandingFeeTotal($schoolId);
         }
