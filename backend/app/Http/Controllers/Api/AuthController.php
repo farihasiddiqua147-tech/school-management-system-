@@ -1,5 +1,7 @@
 <?php
+
 namespace App\Http\Controllers\Api;
+
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
 use App\Models\School;
@@ -12,29 +14,93 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-class AuthController extends Controller {
- public function registerSchool(Request $request): JsonResponse {
-  $data=$request->validate(['school_name'=>['required','string','max:160'],'owner_name'=>['required','string','max:120'],'email'=>['required','email','max:190','unique:users,email'],'password'=>['required','string','min:12','confirmed'],'country_code'=>['sometimes','string','size:2'],'currency'=>['sometimes','string','size:3'],'locale'=>['sometimes',Rule::in(['en','bn'])],'plan_code'=>['sometimes','string','exists:plans,code']]);
-  $result=DB::transaction(function() use($data): array {
-   $base=Str::slug($data['school_name']) ?: 'school'; $slug=$base; $i=2; while(School::where('slug',$slug)->exists()) $slug=$base.'-'.$i++;
-   $country=strtoupper($data['country_code']??'BD');
-   $school=School::create(['name'=>$data['school_name'],'slug'=>$slug,'email'=>$data['email'],'country_code'=>$country,'currency'=>strtoupper($data['currency']??($country==='BD'?'BDT':'USD')),'locale'=>$data['locale']??'en','timezone'=>$country==='BD'?'Asia/Dhaka':'UTC','status'=>'pending']);
-   $user=User::create(['school_id'=>$school->id,'name'=>$data['owner_name'],'email'=>$data['email'],'password'=>Hash::make($data['password']),'role'=>'school_admin','is_active'=>true]);
-   $plan=Plan::where('code',$data['plan_code']??'basic')->where('is_active',true)->first();
-   if(!$plan) throw ValidationException::withMessages(['plan_code'=>'The selected plan is unavailable.']);
-   Subscription::create(['school_id'=>$school->id,'plan_id'=>$plan->id,'status'=>'pending_approval','trial_ends_at'=>now()->addDays(30)]);
-   return compact('school','user');
-  });
-  return response()->json(['message'=>'Registration received. School access starts after super-admin approval.','school'=>$result['school'],'user'=>$result['user'],'token'=>$result['user']->createToken('school-owner')->plainTextToken],201);
- }
- public function login(Request $request): JsonResponse {
-  $data=$request->validate(['email'=>['required','email'],'password'=>['required','string']]);
-  $user=User::where('email',$data['email'])->where('is_active',true)->first();
-  if(!$user||!Hash::check($data['password'],$user->password)) throw ValidationException::withMessages(['email'=>'The supplied credentials are incorrect.']);
-  if($user->role!=='super_admin'&&(!$user->school||$user->school->status!=='active')) return response()->json(['message'=>'School access is pending approval or suspended.'],403);
-  if($user->role!=='super_admin'&&(!$user->school->subscription||!$user->school->subscription->isAccessible())) return response()->json(['message'=>'The school subscription is inactive or expired.'],403);
-  return response()->json(['token'=>$user->createToken('school-login')->plainTextToken,'user'=>$user->load('school')]);
- }
- public function me(Request $request): JsonResponse { return response()->json(['user'=>$request->user()->load('school')]); }
- public function logout(Request $request): JsonResponse { $request->user()->currentAccessToken()?->delete(); return response()->json(['message'=>'Logged out successfully.']); }
+
+class AuthController extends Controller
+{
+    public function registerSchool(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'school_name' => ['required', 'string', 'max:160'],
+            'owner_name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'max:190', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'country_code' => ['sometimes', 'string', 'size:2'],
+            'currency' => ['sometimes', 'string', 'size:3'],
+            'locale' => ['sometimes', Rule::in(['en', 'bn'])],
+            'plan_code' => ['sometimes', 'string', 'exists:plans,code'],
+        ]);
+
+        $school = DB::transaction(function () use ($data): School {
+            $base = Str::slug($data['school_name']) ?: 'school';
+            $slug = $base;
+            $i = 2;
+            while (School::where('slug', $slug)->exists()) $slug = $base.'-'.$i++;
+
+            $country = strtoupper($data['country_code'] ?? 'BD');
+            $school = School::create([
+                'name' => trim($data['school_name']),
+                'slug' => $slug,
+                'email' => strtolower($data['email']),
+                'country_code' => $country,
+                'currency' => strtoupper($data['currency'] ?? ($country === 'BD' ? 'BDT' : 'USD')),
+                'locale' => $data['locale'] ?? 'en',
+                'timezone' => $country === 'BD' ? 'Asia/Dhaka' : 'UTC',
+                'status' => 'pending',
+            ]);
+            User::create([
+                'school_id' => $school->id,
+                'name' => trim($data['owner_name']),
+                'email' => strtolower($data['email']),
+                'password' => Hash::make($data['password']),
+                'role' => 'school_admin',
+                'is_active' => true,
+            ]);
+            $plan = Plan::where('code', $data['plan_code'] ?? 'basic')->where('is_active', true)->first();
+            if (!$plan) throw ValidationException::withMessages(['plan_code' => 'The selected plan is unavailable.']);
+            Subscription::create([
+                'school_id' => $school->id,
+                'plan_id' => $plan->id,
+                'status' => 'pending_approval',
+                'trial_ends_at' => null,
+            ]);
+            return $school;
+        });
+
+        return response()->json([
+            'message' => 'Registration received. School access starts after super-admin approval. A 30-day trial begins on approval.',
+            'school' => $school,
+        ], 201);
+    }
+
+    public function login(Request $request): JsonResponse
+    {
+        $data = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
+        $user = User::where('email', strtolower($data['email']))->where('is_active', true)->first();
+
+        if (!$user || !Hash::check($data['password'], $user->password)) {
+            throw ValidationException::withMessages(['email' => 'The supplied credentials are incorrect.']);
+        }
+        if ($user->role !== 'super_admin' && (!$user->school || $user->school->status !== 'active')) {
+            return response()->json(['message' => 'School access is pending approval or suspended.'], 403);
+        }
+        if ($user->role !== 'super_admin' && (!$user->school->subscription || !$user->school->subscription->isAccessible())) {
+            return response()->json(['message' => 'The school subscription is inactive or expired.'], 403);
+        }
+
+        return response()->json([
+            'token' => $user->createToken('school-login')->plainTextToken,
+            'user' => $user->load(['school.subscription.plan', 'student']),
+        ]);
+    }
+
+    public function me(Request $request): JsonResponse
+    {
+        return response()->json(['user' => $request->user()->load(['school.subscription.plan', 'student'])]);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $request->user()->currentAccessToken()?->delete();
+        return response()->json(['message' => 'Logged out successfully.']);
+    }
 }
