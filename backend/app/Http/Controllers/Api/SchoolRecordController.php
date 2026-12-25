@@ -21,6 +21,30 @@ class SchoolRecordController extends Controller
         'guardian' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices'],
     ];
 
+
+    private function applyResultGrade(Request $request, string $module, array &$data): void
+    {
+        if ($module !== 'results' || !isset($data['payload']['marks_obtained'], $data['payload']['total_marks'])) return;
+        $marks = (float) $data['payload']['marks_obtained'];
+        $total = (float) $data['payload']['total_marks'];
+        abort_unless($total > 0 && $marks <= $total, 422, 'Marks obtained must not exceed total marks.');
+        $percentage = round(($marks / $total) * 100, 2);
+        $defaultScheme = [
+            ['min' => 80, 'max' => 100, 'grade' => 'A+', 'gpa' => 5.0],
+            ['min' => 70, 'max' => 79.99, 'grade' => 'A', 'gpa' => 4.0],
+            ['min' => 60, 'max' => 69.99, 'grade' => 'A-', 'gpa' => 3.5],
+            ['min' => 50, 'max' => 59.99, 'grade' => 'B', 'gpa' => 3.0],
+            ['min' => 40, 'max' => 49.99, 'grade' => 'C', 'gpa' => 2.0],
+            ['min' => 33, 'max' => 39.99, 'grade' => 'D', 'gpa' => 1.0],
+            ['min' => 0, 'max' => 32.99, 'grade' => 'F', 'gpa' => 0.0],
+        ];
+        $scheme = $request->user()->school->grading_scheme ?: $defaultScheme;
+        $band = collect($scheme)->first(fn ($item) => $percentage >= (float) $item['min'] && $percentage <= (float) $item['max']);
+        $data['payload']['percentage'] = $percentage;
+        if (!array_key_exists('grade', $data['payload']) && $band) $data['payload']['grade'] = $band['grade'];
+        if (!array_key_exists('gpa', $data['payload']) && $band) $data['payload']['gpa'] = (float) $band['gpa'];
+    }
+
     private function authorizeModule(Request $request, string $module): int
     {
         abort_unless(in_array($module, self::MODULES, true), 404, 'Unknown school module.');
@@ -75,10 +99,15 @@ class SchoolRecordController extends Controller
             'payload' => ['nullable', 'array'],
             'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
             'payload.fee_record_id' => ['sometimes', 'integer', Rule::exists('school_records', 'id')->where('school_id', $schoolId)->where('module', 'fees')],
+            'payload.marks_obtained' => ['sometimes', 'numeric', 'min:0'],
+            'payload.total_marks' => ['sometimes', 'numeric', 'min:0.01'],
+            'payload.grade' => ['sometimes', 'string', 'max:8'],
+            'payload.gpa' => ['sometimes', 'numeric', 'min:0', 'max:5'],
             'record_date' => ['nullable', 'date'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
         ]);
+        $this->applyResultGrade($request, $module, $data);
         if ($module === 'fees') $request->validate(['amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99']]);
         $record = DB::transaction(function () use ($data, $module, $schoolId, $request): SchoolRecord {
             if ($module === 'payments' && !empty($data['payload']['fee_record_id'])) {
@@ -114,6 +143,7 @@ class SchoolRecordController extends Controller
             'amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
         ]);
+        $this->applyResultGrade($request, $module, $data);
         $record->update($data);
         return response()->json(['data' => $record->fresh()]);
     }
