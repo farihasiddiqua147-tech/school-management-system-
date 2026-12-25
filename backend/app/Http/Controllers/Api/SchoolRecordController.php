@@ -177,6 +177,34 @@ class SchoolRecordController extends Controller
                 foreach ($studentIds as $studentId) $q->orWhere('payload->student_id', $studentId);
             });
         }
+        // Students and guardians may read shared class materials only for
+        // classes attached to their own active student records.
+        if (in_array($request->user()->role, ['student', 'guardian'], true)
+            && in_array($module, ['classes', 'routines'], true)) {
+            if ($request->user()->role === 'student') {
+                $classNames = $request->user()->student()
+                    ->where('status', 'active')
+                    ->pluck('class_name')
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
+            } else {
+                $classNames = $request->user()->linkedStudents()
+                    ->where('students.status', 'active')
+                    ->pluck('students.class_name')
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
+            }
+
+            if (!$classNames) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereIn('payload->class_name', $classNames);
+            }
+        }
         if ($request->filled('status')) $query->where('status', $request->query('status'));
         $page = $query->paginate(min(max((int) $request->query('per_page', 25), 1), 100));
         if ($module === 'fees' && $page->isNotEmpty()) {
