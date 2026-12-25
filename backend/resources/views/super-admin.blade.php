@@ -43,6 +43,11 @@
 <div class="table-wrap"><table><thead><tr><th>Plan</th><th>Base price</th><th>Student limit</th><th>Features / country prices</th><th>Availability</th><th>Actions</th></tr></thead><tbody id="plan-rows"></tbody></table></div></section>
 <section class="card" style="margin-top:16px"><div class="section-head"><div><h2 style="margin-bottom:3px">Subscription payment requests</h2><div class="muted">Verify the transaction reference outside this dashboard before approving.</div></div></div><div class="table-wrap"><table><thead><tr><th>School</th><th>Plan</th><th>Payment</th><th>Reference</th><th>Submitted</th><th>Review</th></tr></thead><tbody id="payment-rows"></tbody></table></div><div id="payment-empty" class="empty hidden">No pending payment requests.</div></section>
 
+<section class="card" style="margin-top:16px" id="invoices-card">
+<div class="section-head"><div><h2>Subscription renewal invoices</h2><div class="muted">Invoices are generated with school renewal payment requests and marked paid only after admin approval.</div></div><button id="reload-invoices" class="secondary">Refresh invoices</button></div>
+<div id="invoice-message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>Invoice</th><th>School / plan</th><th>Amount</th><th>Status</th><th>Due date</th><th>Actions</th></tr></thead><tbody id="invoice-rows"></tbody></table></div>
+</section>
+
 <section class="card" style="margin-top:16px" id="platform-settings-card">
 <div class="section-head"><div><h2>Platform settings & branding</h2><div class="muted">Manage product identity, support contact, localization defaults and payment options.</div></div><button id="load-settings" class="secondary">Reload settings</button></div>
 <form id="settings-form">
