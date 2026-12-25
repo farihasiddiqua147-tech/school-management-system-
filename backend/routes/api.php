@@ -1,7 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\PlanController;\nuse App\Http\Controllers\Api\PlatformManagementController;
+use App\Http\Controllers\Api\PlanController;
+use App\Http\Controllers\Api\PlatformManagementController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SchoolController;
 use App\Http\Controllers\Api\SchoolRecordController;
