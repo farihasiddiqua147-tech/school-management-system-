@@ -10,32 +10,47 @@ use Illuminate\Support\Facades\DB;
 class ExpireSchoolTrials extends Command
 {
     protected $signature = 'schools:expire-trials';
-    protected $description = 'Suspend schools whose approved free trial has expired, retaining all school records.';
+    protected $description = 'Suspend schools whose free trials or paid subscriptions have expired, retaining all school records.';
 
     public function handle(): int
     {
-        $expired = Subscription::query()
+        $expiredTrialIds = Subscription::query()
             ->where('status', 'trial')
             ->whereNotNull('trial_ends_at')
             ->where('trial_ends_at', '<=', now())
             ->pluck('school_id');
 
-        if ($expired->isEmpty()) {
-            $this->info('No expired school trials found.');
+        $expiredPaidIds = Subscription::query()
+            ->where('status', 'active')
+            ->whereNotNull('ends_at')
+            ->where('ends_at', '<=', now())
+            ->pluck('school_id');
+
+        $expiredSchoolIds = $expiredTrialIds->merge($expiredPaidIds)->unique()->values();
+        if ($expiredSchoolIds->isEmpty()) {
+            $this->info('No expired trials or paid subscriptions found.');
             return self::SUCCESS;
         }
 
-        DB::transaction(function () use ($expired): void {
-            Subscription::whereIn('school_id', $expired)
+        DB::transaction(function () use ($expiredSchoolIds): void {
+            Subscription::whereIn('school_id', $expiredSchoolIds)
                 ->where('status', 'trial')
+                ->whereNotNull('trial_ends_at')
+                ->where('trial_ends_at', '<=', now())
                 ->update(['status' => 'expired', 'updated_at' => now()]);
 
-            School::whereIn('id', $expired)
+            Subscription::whereIn('school_id', $expiredSchoolIds)
+                ->where('status', 'active')
+                ->whereNotNull('ends_at')
+                ->where('ends_at', '<=', now())
+                ->update(['status' => 'expired', 'updated_at' => now()]);
+
+            School::whereIn('id', $expiredSchoolIds)
                 ->where('status', 'active')
                 ->update(['status' => 'suspended', 'updated_at' => now()]);
         });
 
-        $this->info('Expired and suspended '.$expired->count().' school trial(s). Records were retained.');
+        $this->info('Expired and suspended '.$expiredSchoolIds->count().' school subscription(s). Records were retained.');
         return self::SUCCESS;
     }
 }
