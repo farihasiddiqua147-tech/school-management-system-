@@ -106,6 +106,23 @@ class PlatformManagementTest extends TestCase
         $this->assertDatabaseHas('platform_coupons', ['code' => 'WELCOME10', 'discount_value' => 10]);
     }
 
+    public function test_super_admin_can_configure_country_vat_overrides(): void
+    {
+        $admin = $this->user(null, 'vat-settings-admin@example.test', 'super_admin');
+
+        $this->actingAs($admin, 'sanctum')->patchJson('/api/super-admin/settings', [
+            'country_vat_rates' => ['us' => 5, 'GB' => 20],
+        ])->assertOk()
+            ->assertJsonPath('data.country_vat_rates.US', 5)
+            ->assertJsonPath('data.country_vat_rates.GB', 20);
+
+        $this->actingAs($admin, 'sanctum')->patchJson('/api/super-admin/settings', [
+            'country_vat_rates' => ['USA' => 5],
+        ])->assertUnprocessable();
+
+        $this->assertSame(['US' => 5, 'GB' => 20], PlatformSetting::firstOrFail()->country_vat_rates);
+    }
+
     public function test_coupon_validation_uses_the_schools_country_specific_plan_price(): void
     {
         $this->plan(['country_prices' => ['US' => ['monthly_price' => 9.99, 'currency' => 'USD']]]);
