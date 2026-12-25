@@ -51,3 +51,4 @@ jobs:
       - run: php -l app/Models/User.php
       - run: php -l app/Models/Student.php
       - run: php -l database/migrations/2026_12_25_000009_create_guardian_student_table.php
+      - run: php -l app/Http/Controllers/Api/ReportController.php
