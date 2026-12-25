@@ -26,6 +26,23 @@ class SchoolController extends Controller
         return response()->json(['school' => $this->school($request)->load('subscription.plan')]);
     }
 
+    private function outstandingFeeTotal(int $schoolId): float
+    {
+        return (float) SchoolRecord::where('school_id', $schoolId)
+            ->where('module', 'fees')
+            ->whereIn('status', ['unpaid', 'active', 'partial'])
+            ->get()
+            ->sum(function (SchoolRecord $fee) use ($schoolId): float {
+                $paid = (float) SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'payments')
+                    ->where('status', 'paid')
+                    ->where('payload->fee_record_id', $fee->id)
+                    ->sum('amount');
+
+                return max(0, round((float) $fee->amount - $paid, 2));
+            });
+    }
+
     public function dashboard(Request $request): JsonResponse
     {
         $school = $this->school($request)->load('subscription.plan');
@@ -69,14 +86,12 @@ class SchoolController extends Controller
                 ->where('is_active', true)->count();
             $counts['attendance_today'] = SchoolRecord::where('school_id', $schoolId)
                 ->where('module', 'attendance')->whereDate('record_date', today())->count();
-            $counts['unpaid_fees'] = SchoolRecord::where('school_id', $schoolId)
-                ->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->sum('amount');
+            $counts['unpaid_fees'] = $this->outstandingFeeTotal($schoolId);
         } elseif ($user->role === 'teacher') {
             $counts['attendance_today'] = SchoolRecord::where('school_id', $schoolId)
                 ->where('module', 'attendance')->whereDate('record_date', today())->count();
         } elseif ($user->role === 'accountant') {
-            $counts['unpaid_fees'] = SchoolRecord::where('school_id', $schoolId)
-                ->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->sum('amount');
+            $counts['unpaid_fees'] = $this->outstandingFeeTotal($schoolId);
         }
 
         return response()->json(['school' => $school, 'counts' => $counts]);
