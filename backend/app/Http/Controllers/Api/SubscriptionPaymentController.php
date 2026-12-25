@@ -72,6 +72,19 @@ class SubscriptionPaymentController extends Controller
             // transaction, preventing two simultaneous submissions from creating
             // multiple pending references/invoices for one renewal.
             School::whereKey($user->school_id)->lockForUpdate()->firstOrFail();
+
+            // A single provider transaction must not be claimed by multiple
+            // schools. The matching expression mirrors the unique database
+            // index, including case-insensitive comparison and surrounding spaces.
+            $reference = strtolower(trim($data['transaction_reference']));
+            abort_if(
+                SubscriptionPaymentRequest::where('method', $data['method'])
+                    ->whereRaw('LOWER(TRIM(transaction_reference)) = ?', [$reference])
+                    ->exists(),
+                409,
+                'This transaction reference has already been submitted for this payment method.'
+            );
+
             abort_if(
                 SubscriptionPaymentRequest::where('school_id', $user->school_id)->where('status', 'pending')->exists(),
                 409,
