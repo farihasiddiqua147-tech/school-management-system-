@@ -351,6 +351,9 @@ class PlatformManagementController extends Controller
         $to = $request->query('to', now()->toDateString());
         $request->validate(['from' => ['sometimes','date'], 'to' => ['sometimes','date','after_or_equal:from']]);
         $payments = SubscriptionPaymentRequest::where('status', 'approved')->whereBetween('reviewed_at', [$from.' 00:00:00', $to.' 23:59:59']);
+        $totalsByCurrency = SubscriptionPaymentRequest::selectRaw('currency, SUM(amount) as total, COUNT(*) as payments')
+            ->where('status', 'approved')->whereBetween('reviewed_at', [$from.' 00:00:00', $to.' 23:59:59'])
+            ->groupBy('currency')->orderBy('currency')->get();
         $monthly = SubscriptionPaymentRequest::selectRaw("TO_CHAR(reviewed_at, 'YYYY-MM') as period, currency, SUM(amount) as gross_amount, COUNT(*) as payments")
             ->where('status', 'approved')->whereBetween('reviewed_at', [$from.' 00:00:00', $to.' 23:59:59'])
             ->groupBy('period','currency')->orderBy('period')->get();
@@ -358,7 +361,7 @@ class PlatformManagementController extends Controller
             'range' => ['from' => $from, 'to' => $to],
             'schools' => ['total' => School::count(), 'pending' => School::where('status','pending')->count(), 'active' => School::where('status','active')->count(), 'suspended' => School::where('status','suspended')->count()],
             'subscriptions' => ['trial' => Subscription::where('status','trial')->count(), 'active' => Subscription::where('status','active')->count(), 'expired' => Subscription::where('status','expired')->count(), 'expiring_7_days' => Subscription::whereIn('status',['active','trial'])->where(function ($q) { $q->whereBetween('ends_at',[now(),now()->addDays(7)])->orWhereBetween('trial_ends_at',[now(),now()->addDays(7)]); })->count()],
-            'payments' => ['count' => (clone $payments)->count(), 'total' => (clone $payments)->sum('amount'), 'by_currency' => $monthly],
+            'payments' => ['count' => (clone $payments)->count(), 'by_currency' => $totalsByCurrency, 'monthly' => $monthly],
             'recent_registrations' => School::select('id','name','email','country_code','status','created_at')->latest()->limit(10)->get(),
             'pending_payments' => SubscriptionPaymentRequest::with(['school:id,name,email','plan:id,name'])->where('status','pending')->latest()->limit(10)->get(),
         ]);
