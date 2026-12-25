@@ -31,7 +31,7 @@ Never commit .env, secrets, tokens, real student records, or production database
 
 - Public school registration, selectable Basic/Standard/Premium plan, country/currency preferences and English/Bangla UI preference.
 - Super Admin overview, searchable school directory, school approval and suspension.
-- A 30-day trial begins when a school is approved. Daily schools:expire-trials command suspends expired trials while retaining school records.
+- A 30-day trial begins when a school is approved. Daily schools:expire-subscriptions command suspends expired trials and paid subscriptions while retaining school records.
 - Plan price, student limit and active/inactive management from Super Admin.
 - School portal with student create/edit/soft-deactivate, module-specific forms for classes, routines, attendance, homework, exams, results, fees, payments, notices and guardian records, role-based user accounts, and school settings/branding.
 - School-scoped student and generic module records. All tenant-owned reads and writes are scoped to the authenticated user's school_id.
