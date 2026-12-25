@@ -259,6 +259,7 @@ class TenantIsolationTest extends TestCase
             'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
         ])->assertCreated()->json('data.id');
         $this->assertSame('partial', $fee->fresh()->status);
+        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('counts.unpaid_fees', 150);
         $this->getJson('/api/records/fees')->assertOk()
             ->assertJsonFragment(['paid_amount' => '100.00'])
             ->assertJsonFragment(['balance_due' => '150.00']);
@@ -268,15 +269,18 @@ class TenantIsolationTest extends TestCase
             'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
         ])->assertCreated()->json('data.id');
         $this->assertSame('paid', $fee->fresh()->status);
+        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('counts.unpaid_fees', 0);
 
         $this->deleteJson('/api/records/payments/'.$first)->assertOk();
         $this->assertSame('partial', $fee->fresh()->status);
+        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('counts.unpaid_fees', 100);
         $this->getJson('/api/records/fees')->assertOk()
             ->assertJsonFragment(['paid_amount' => '150.00'])
             ->assertJsonFragment(['balance_due' => '100.00']);
 
         $this->deleteJson('/api/records/payments/'.$second)->assertOk();
         $this->assertSame('unpaid', $fee->fresh()->status);
+        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('counts.unpaid_fees', 250);
     }
 
 
