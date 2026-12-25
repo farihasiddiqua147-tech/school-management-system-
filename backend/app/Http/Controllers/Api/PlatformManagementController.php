@@ -116,15 +116,16 @@ class PlatformManagementController extends Controller
             'coupon_code' => ['required','string','max:40'],
         ]);
         $plan = \App\Models\Plan::findOrFail($data['plan_id']);
+        $pricing = $plan->priceFor($user->school->country_code);
         $coupon = PlatformCoupon::where('code', strtoupper(trim($data['coupon_code'])))->first();
-        abort_unless($coupon && $coupon->isRedeemable($plan->currency), 422, 'This coupon is invalid, inactive, expired, or unavailable for this currency.');
-        $discount = $coupon->discountFor((float) $plan->monthly_price);
+        abort_unless($coupon && $coupon->isRedeemable($pricing['currency']), 422, 'This coupon is invalid, inactive, expired, or unavailable for this currency.');
+        $discount = $coupon->discountFor((float) $pricing['monthly_price']);
         return response()->json(['data' => [
             'coupon_code' => $coupon->code,
-            'original_amount' => (float) $plan->monthly_price,
+            'original_amount' => (float) $pricing['monthly_price'],
             'discount_amount' => $discount,
-            'amount' => round((float) $plan->monthly_price - $discount, 2),
-            'currency' => $plan->currency,
+            'amount' => round((float) $pricing['monthly_price'] - $discount, 2),
+            'currency' => $pricing['currency'],
         ]]);
     }
 
