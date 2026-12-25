@@ -11,6 +11,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -37,7 +38,8 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'An account with this email already exists.']);
         }
 
-        $school = DB::transaction(function () use ($data): School {
+        try {
+            $school = DB::transaction(function () use ($data): School {
             $base = Str::slug($data['school_name']) ?: 'school';
             $slug = $base;
             $i = 2;
@@ -70,8 +72,18 @@ class AuthController extends Controller
                 'status' => 'pending_approval',
                 'trial_ends_at' => null,
             ]);
-            return $school;
-        });
+                return $school;
+            });
+        } catch (QueryException $exception) {
+            // The case-insensitive database index is the final protection against
+            // concurrent registrations racing past the pre-validation lookup.
+            if (str_contains($exception->getMessage(), 'users_email_lower_unique')
+                || str_contains($exception->getMessage(), 'users_email_unique')) {
+                throw ValidationException::withMessages(['email' => 'An account with this email already exists.']);
+            }
+
+            throw $exception;
+        }
 
         return response()->json([
             'message' => 'Registration received. School access starts after super-admin approval. A 30-day trial begins on approval.',
