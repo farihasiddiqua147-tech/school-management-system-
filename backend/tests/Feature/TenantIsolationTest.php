@@ -377,7 +377,15 @@ class TenantIsolationTest extends TestCase
             'payload' => ['author' => 'Example Author', 'copies_total' => 4, 'copies_available' => 5],
         ])->assertUnprocessable();
 
-        $this->postJson('/api/records/inventory', [
+        $bookId = $book->json('data.id');
+        $this->patchJson('/api/records/library/'.$bookId, [
+            'payload' => ['copies_available' => 2],
+        ])->assertOk()->assertJsonPath('data.payload.copies_available', 2);
+        $this->patchJson('/api/records/library/'.$bookId, [
+            'payload' => ['copies_total' => 1],
+        ])->assertUnprocessable();
+
+        $inventory = $this->postJson('/api/records/inventory', [
             'title' => 'Exercise books',
             'amount' => 25,
             'status' => 'active',
@@ -385,6 +393,9 @@ class TenantIsolationTest extends TestCase
         ])->assertCreated()
           ->assertJsonPath('data.payload.category', 'Stationery')
           ->assertJsonPath('data.payload.quantity', 120);
+        $this->patchJson('/api/records/inventory/'.$inventory->json('data.id'), [
+            'payload' => ['quantity' => 100],
+        ])->assertOk()->assertJsonPath('data.payload.quantity', 100);
     }
 
 
