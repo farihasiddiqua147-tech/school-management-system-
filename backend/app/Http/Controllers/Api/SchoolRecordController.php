@@ -17,7 +17,7 @@ class SchoolRecordController extends Controller
         'teacher' => ['classes', 'routines', 'attendance', 'homework', 'exams', 'results', 'notices'],
         'accountant' => ['fees', 'payments', 'notices'],
         'student' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices'],
-        'guardian' => ['classes', 'routines', 'notices'],
+        'guardian' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices'],
     ];
 
     private function authorizeModule(Request $request, string $module): int
@@ -46,9 +46,20 @@ class SchoolRecordController extends Controller
             $term = '%'.mb_strtolower((string) $request->query('search')).'%';
             $query->where(fn ($q) => $q->whereRaw('LOWER(title) LIKE ?', [$term]));
         }
-        if ($request->user()->role === 'student' && in_array($module, ['attendance', 'homework', 'results'], true)) {
-            abort_unless($request->user()->student_id, 403, 'This account is not linked to a student record.');
-            $query->where('payload->student_id', $request->user()->student_id);
+        if (in_array($request->user()->role, ['student', 'guardian'], true) && in_array($module, ['attendance', 'homework', 'results'], true)) {
+            if ($request->user()->role === 'student') {
+                abort_unless($request->user()->student_id, 403, 'This account is not linked to a student record.');
+                $studentIds = [(int) $request->user()->student_id];
+            } else {
+                $studentIds = $request->user()->linkedStudents()->pluck('students.id')->map(fn ($id) => (int) $id)->all();
+            }
+            $query->where(function ($q) use ($studentIds): void {
+                if (!$studentIds) {
+                    $q->whereRaw('1 = 0');
+                    return;
+                }
+                foreach ($studentIds as $studentId) $q->orWhere('payload->student_id', $studentId);
+            });
         }
         if ($request->filled('status')) $query->where('status', $request->query('status'));
         return response()->json($query->paginate(min(max((int) $request->query('per_page', 25), 1), 100)));
