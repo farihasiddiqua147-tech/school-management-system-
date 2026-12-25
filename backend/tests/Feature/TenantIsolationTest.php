@@ -324,7 +324,20 @@ class TenantIsolationTest extends TestCase
 
         $this->getJson('/api/reports/students/'.$student->id)
             ->assertOk()
-            ->assertJsonPath('summary.unpaid_fees', 150);
+            ->assertJsonPath('summary.unpaid_fees', 150)
+            ->assertJsonPath('summary.paid_amount', 100);
+
+        $studentUser = User::create([
+            'school_id' => $school->id, 'student_id' => $student->id,
+            'name' => 'Student Login', 'email' => 'partial-report-student@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'student', 'is_active' => true,
+        ]);
+
+        $this->actingAs($studentUser, 'sanctum')
+            ->getJson('/api/reports/students/'.$student->id)
+            ->assertOk()
+            ->assertJsonPath('summary.unpaid_fees', 150)
+            ->assertJsonPath('summary.paid_amount', 100);
     }
 
     public function test_teacher_and_accountant_write_permissions_match_their_modules(): void
