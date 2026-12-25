@@ -47,12 +47,13 @@ class SchoolController extends Controller
     {
         $school = $this->school($request)->load('subscription.plan');
         $schoolId = $school->id;
+        $schoolToday = now($school->timezone ?: config('app.timezone'))->toDateString();
         $user = $request->user();
         if (in_array($user->role, ['student', 'guardian'], true)) {
             $studentIds = $user->role === 'student'
                 ? ($user->student_id ? [(int) $user->student_id] : [])
                 : $user->linkedStudents()->where('students.status', 'active')->pluck('students.id')->map(fn ($id) => (int) $id)->all();
-            $attendance = SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today());
+            $attendance = SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', $schoolToday);
             $fees = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active', 'partial']);
             if ($studentIds) {
                 $attendance->where(function ($q) use ($studentIds): void {
