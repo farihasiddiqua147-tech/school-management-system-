@@ -10,7 +10,8 @@ class ApiHealthTest extends TestCase
     {
         $this->getJson('/api/health')
             ->assertOk()
-            ->assertJson(['ok' => true, 'service' => 'school-saas-api']);
+            ->assertJson(['ok' => true, 'service' => 'school-saas-api'])
+            ->assertJsonPath('checks.database', 'ok');
     }
 
     public function test_super_admin_dashboard_includes_language_selector(): void
