@@ -18,7 +18,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class PlatformManagementController extends Controller
@@ -360,38 +359,6 @@ class PlatformManagementController extends Controller
         if ($request->filled('status')) $query->where('status', $request->query('status'));
         if ($request->filled('school_id')) $query->where('school_id', $request->integer('school_id'));
         return response()->json(['data' => $query->paginate(50)]);
-    }
-
-    public function createRenewalInvoice(Request $request): JsonResponse
-    {
-        $this->admin($request);
-        $data = $request->validate([
-            'school_id' => ['required','integer',Rule::exists('schools','id')],
-            'plan_id' => ['required','integer',Rule::exists('plans','id')->where('is_active', true)],
-            'due_at' => ['sometimes','nullable','date','after_or_equal:today'],
-            'note' => ['nullable','string','max:500'],
-        ]);
-        $school = School::with('subscription')->findOrFail($data['school_id']);
-        $plan = \App\Models\Plan::findOrFail($data['plan_id']);
-        $pricing = $plan->priceFor($school->country_code);
-        $vatRate = (float) (PlatformSetting::first()?->vat_rate ?? 0);
-        $vatAmount = round($pricing['monthly_price'] * $vatRate / 100, 2);
-        $invoice = SchoolSubscriptionInvoice::create([
-            'invoice_number' => 'SCH-'.$school->id.'-INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4)),
-            'school_id' => $school->id,
-            'subscription_id' => $school->subscription?->id,
-            'plan_id' => $plan->id,
-            'amount' => round($pricing['monthly_price'] + $vatAmount, 2),
-            'currency' => $pricing['currency'],
-            'discount_amount' => 0,
-            'vat_amount' => $vatAmount,
-            'status' => 'issued',
-            'due_at' => $data['due_at'] ?? now()->addDays(7),
-            'created_by' => $request->user()->id,
-            'metadata' => ['note' => $data['note'] ?? null, 'source' => 'platform_admin'],
-        ]);
-        $this->audit($request, 'subscription_invoice.created', 'school_subscription_invoice', (string) $invoice->id, ['invoice_number' => $invoice->invoice_number, 'school_id' => $school->id]);
-        return response()->json(['message' => 'Renewal invoice issued.', 'data' => $invoice->load(['school','plan'])], 201);
     }
 
     public function updateRenewalInvoice(Request $request, SchoolSubscriptionInvoice $invoice): JsonResponse
