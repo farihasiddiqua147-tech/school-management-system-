@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
 use App\Models\PlatformCoupon;
+use App\Models\PlatformAuditLog;
+use App\Models\PlatformSecurityAlert;
 use App\Models\Subscription;
 use App\Models\SubscriptionPaymentRequest;
 use Illuminate\Http\JsonResponse;
@@ -86,6 +88,7 @@ class SubscriptionPaymentController extends Controller
         $query = SubscriptionPaymentRequest::with([
             'school:id,name,email,status',
             'plan:id,name,code,monthly_price,currency',
+            'coupon:id,code,discount_type,discount_value',
         ])->latest();
         if ($request->filled('status')) $query->where('status', $request->query('status'));
         return response()->json($query->paginate(25));
@@ -134,12 +137,32 @@ class SubscriptionPaymentController extends Controller
             ]);
         });
 
+        PlatformAuditLog::create([
+            'actor_user_id' => $request->user()->id,
+            'action' => 'subscription_payment.'.$data['decision'].'d',
+            'target_type' => 'subscription_payment_request',
+            'target_id' => (string) $payment->id,
+            'metadata' => ['school_id' => $payment->school_id, 'amount' => $payment->amount, 'currency' => $payment->currency, 'coupon_code' => $payment->coupon_code, 'review_note' => $data['review_note'] ?? null],
+            'ip_address' => $request->ip(),
+            'created_at' => now(),
+        ]);
+        if ($data['decision'] === 'reject') {
+            PlatformSecurityAlert::create([
+                'school_id' => $payment->school_id,
+                'alert_type' => 'subscription_payment_rejected',
+                'severity' => 'medium',
+                'summary' => 'A subscription payment reference was rejected during manual review.',
+                'details' => ['payment_id' => $payment->id, 'method' => $payment->method],
+                'status' => 'open',
+            ]);
+        }
+
         $message = $data['decision'] === 'approve'
             ? 'Payment request approved and subscription activated.'
             : 'Payment request rejected.';
         return response()->json([
             'message' => $message,
-            'data' => $payment->fresh()->load(['school', 'plan', 'reviewer']),
+            'data' => $payment->fresh()->load(['school', 'plan', 'reviewer', 'coupon']),
         ]);
     }
 }
