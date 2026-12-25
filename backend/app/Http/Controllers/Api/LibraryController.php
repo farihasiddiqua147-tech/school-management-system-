@@ -70,7 +70,7 @@ class LibraryController extends Controller
             ->join('library_books as b', 'b.id', '=', 'l.book_id')
             ->join('students as s', 's.id', '=', 'l.student_id')
             ->where('l.school_id', $schoolId)
-            ->select('l.id', 'l.book_id', 'l.student_id', 'l.issued_on', 'l.due_on', 'l.returned_on', 'b.title as book_title', 's.name as student_name', 's.class_name', 's.roll_number');
+            ->select('l.id', 'l.book_id', 'l.student_id', 'l.issued_on', 'l.due_on', 'l.returned_on', 'b.title as book_title', 's.name as student_name', 's.class_name', 's.roll_number as roll');
         if ($request->user()->role === 'student') {
             abort_unless($request->user()->student_id, 403, 'This account is not linked to a student record.');
             $query->where('l.student_id', $request->user()->student_id);
@@ -113,7 +113,7 @@ class LibraryController extends Controller
             DB::table('library_books')->where('id', $book->id)->decrement('copies_available');
             return DB::table('library_loans as l')->join('library_books as b', 'b.id', '=', 'l.book_id')
                 ->join('students as s', 's.id', '=', 'l.student_id')->where('l.id', $id)
-                ->select('l.*', 'b.title as book_title', 's.name as student_name')->first();
+                ->select('l.*', 'b.title as book_title', 's.name as student_name', 's.class_name', 's.roll_number as roll')->first();
         });
         return response()->json(['loan' => $loan], 201);
     }
