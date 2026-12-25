@@ -174,4 +174,73 @@ class TenantIsolationTest extends TestCase
           ->assertJsonPath('data.payload.gpa', 5);
     }
 
+
+    public function test_student_and_guardian_roles_cannot_create_school_records(): void
+    {
+        [$school, $admin] = $this->makeSchool('role-guard');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $studentRecord = Student::create([
+            'school_id' => $school->id,
+            'admission_number' => 'RG-1',
+            'name' => 'Read Only Student',
+            'class_name' => 'Class 1',
+            'status' => 'active',
+        ]);
+        $student = User::create([
+            'school_id' => $school->id,
+            'student_id' => $studentRecord->id,
+            'name' => 'Student Login',
+            'email' => 'role-guard-student@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'student',
+            'is_active' => true,
+        ]);
+        $guardian = User::create([
+            'school_id' => $school->id,
+            'name' => 'Guardian Login',
+            'email' => 'role-guard-guardian@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'guardian',
+            'is_active' => true,
+        ]);
+        $guardian->linkedStudents()->attach($studentRecord->id);
+
+        $payload = ['title' => 'Unauthorized notice', 'payload' => ['body' => 'Should not be created.']];
+        $this->actingAs($student, 'sanctum')->postJson('/api/records/notices', $payload)->assertForbidden();
+        $this->actingAs($guardian, 'sanctum')->postJson('/api/records/notices', $payload)->assertForbidden();
+        $this->assertDatabaseMissing('school_records', ['school_id' => $school->id, 'title' => 'Unauthorized notice']);
+    }
+
+    public function test_accountant_cannot_create_or_modify_student_admission_records(): void
+    {
+        [$school] = $this->makeSchool('accountant-guard');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $accountant = User::create([
+            'school_id' => $school->id,
+            'name' => 'School Accountant',
+            'email' => 'accountant-guard@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'accountant',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($accountant, 'sanctum')->postJson('/api/students', [
+            'admission_number' => 'AC-1',
+            'name' => 'Unauthorized Student',
+            'class_name' => 'Class 1',
+        ])->assertForbidden();
+
+        $student = Student::create([
+            'school_id' => $school->id,
+            'admission_number' => 'AC-2',
+            'name' => 'Existing Student',
+            'class_name' => 'Class 1',
+            'status' => 'active',
+        ]);
+        $this->actingAs($accountant, 'sanctum')->patchJson('/api/students/'.$student->id, [
+            'name' => 'Changed by Accountant',
+        ])->assertForbidden();
+        $this->assertSame('Existing Student', $student->fresh()->name);
+    }
+
 }
