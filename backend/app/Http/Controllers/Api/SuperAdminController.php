@@ -8,6 +8,9 @@ use App\Models\PlatformAuditLog;
 use App\Models\PlatformSecurityAlert;
 use App\Models\School;
 use App\Models\Subscription;
+use App\Models\User;
+use App\Notifications\SchoolStatusChanged;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -87,8 +90,14 @@ class SuperAdminController extends Controller
             $school->update(['status' => 'active']);
             $school->subscription()->update(['status' => 'trial', 'starts_at' => now(), 'trial_ends_at' => now()->addDays(30), 'approved_at' => now()]);
         });
+        $approvedSchool = $school->fresh()->load('subscription.plan');
+        $trialEnd = $approvedSchool->subscription?->trial_ends_at?->toFormattedDateString();
+        $this->notifySchoolAdmins(
+            $approvedSchool,
+            new SchoolStatusChanged('approved', $approvedSchool->name, $trialEnd ? 'Your trial ends on '.$trialEnd.'.' : null),
+        );
         $this->audit($request, 'school.approved', 'school', (string) $school->id, ['trial_days' => 30]);
-        return response()->json(['message' => 'School approved. Its 30-day trial starts now.', 'school' => $school->fresh()->load('subscription.plan')]);
+        return response()->json(['message' => 'School approved. Its 30-day trial starts now.', 'school' => $approvedSchool]);
     }
 
     public function suspendSchool(Request $request, School $school): JsonResponse
@@ -99,10 +108,31 @@ class SuperAdminController extends Controller
             $school->subscription()->update(['status' => 'suspended']);
         });
         PlatformSecurityAlert::create(['school_id' => $school->id, 'alert_type' => 'school_suspended', 'severity' => 'high', 'summary' => 'School access was suspended by a platform administrator.', 'details' => ['school_name' => $school->name], 'status' => 'open']);
+        $this->notifySchoolAdmins($school, new SchoolStatusChanged('suspended', $school->name));
         $this->audit($request, 'school.suspended', 'school', (string) $school->id, ['school_name' => $school->name]);
         return response()->json(['message' => 'School suspended. Its records have been retained.']);
     }
 
+
+    private function notifySchoolAdmins(School $school, SchoolStatusChanged $notification): void
+    {
+        User::where('school_id', $school->id)
+            ->where('role', 'school_admin')
+            ->where('is_active', true)
+            ->get()
+            ->each(function (User $user) use ($notification, $school): void {
+                try {
+                    $user->notify($notification);
+                } catch (\\Throwable $exception) {
+                    // Email configuration must not roll back an administrative status change.
+                    Log::warning('School status email could not be sent.', [
+                        'school_id' => $school->id,
+                        'user_id' => $user->id,
+                        'exception' => $exception::class,
+                    ]);
+                }
+            });
+    }
 
     public function updateSchoolSubscription(Request $request, School $school): JsonResponse
     {
