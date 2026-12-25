@@ -327,6 +327,38 @@ class TenantIsolationTest extends TestCase
     }
 
 
+    public function test_payment_cannot_reference_another_schools_fee(): void
+    {
+        [$schoolA, $adminA] = $this->makeSchool('payment-tenant-a');
+        [$schoolB, $adminB] = $this->makeSchool('payment-tenant-b');
+        $schoolA->subscription->plan->update(['features' => ['all_modules']]);
+        $schoolB->subscription->plan->update(['features' => ['all_modules']]);
+        $studentA = Student::create([
+            'school_id' => $schoolA->id, 'admission_number' => 'PTA-1',
+            'name' => 'Tenant A Student', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $studentB = Student::create([
+            'school_id' => $schoolB->id, 'admission_number' => 'PTB-1',
+            'name' => 'Tenant B Student', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $foreignFee = SchoolRecord::create([
+            'school_id' => $schoolB->id, 'created_by' => $adminB->id, 'module' => 'fees',
+            'title' => 'Private tenant fee', 'payload' => ['student_id' => $studentB->id],
+            'amount' => 300, 'status' => 'unpaid',
+        ]);
+
+        $this->actingAs($adminA, 'sanctum')->postJson('/api/records/payments', [
+            'title' => 'Attempted cross-tenant payment', 'amount' => 100, 'status' => 'paid',
+            'payload' => ['student_id' => $studentA->id, 'fee_record_id' => $foreignFee->id],
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseMissing('school_records', [
+            'school_id' => $schoolA->id, 'module' => 'payments', 'title' => 'Attempted cross-tenant payment',
+        ]);
+        $this->assertSame('unpaid', $foreignFee->fresh()->status);
+    }
+
+
     public function test_results_calculate_percentage_grade_and_gpa_from_marks(): void
     {
         [$school, $admin] = $this->makeSchool('lambda');
