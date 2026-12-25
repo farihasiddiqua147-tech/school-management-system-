@@ -23,12 +23,12 @@ class SchoolController extends Controller
 
     public function show(Request $request): JsonResponse
     {
-        return response()->json(['school' => $this->school($request)]);
+        return response()->json(['school' => $this->school($request)->load('subscription.plan')]);
     }
 
     public function dashboard(Request $request): JsonResponse
     {
-        $school = $this->school($request);
+        $school = $this->school($request)->load('subscription.plan');
         $schoolId = $school->id;
         return response()->json([
             'school' => $school,
