@@ -15,7 +15,7 @@ Route::get('/plans', [PlanController::class, 'index']);
 Route::post('/register-school', [AuthController::class, 'registerSchool'])->middleware('throttle:5,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
-Route::middleware('auth:sanctum')->group(function (): void {
+Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 
