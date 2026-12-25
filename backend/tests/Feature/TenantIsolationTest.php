@@ -142,6 +142,11 @@ class TenantIsolationTest extends TestCase
 
         $paymentId = $response->json('data.id');
         $this->assertSame('paid', $fee->fresh()->status);
+
+        // A fee with a ledger entry must remain available for the receipt.
+        $this->deleteJson('/api/records/fees/'.$fee->id)->assertStatus(409);
+        $this->assertDatabaseHas('school_records', ['id' => $fee->id, 'module' => 'fees']);
+
         $this->deleteJson('/api/records/payments/'.$paymentId)->assertOk();
         $this->assertSame('unpaid', $fee->fresh()->status);
     }
