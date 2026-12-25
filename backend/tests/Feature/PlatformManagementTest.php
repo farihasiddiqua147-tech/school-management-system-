@@ -66,6 +66,14 @@ class PlatformManagementTest extends TestCase
         ]);
     }
 
+    public function test_all_laravel_portal_pages_render(): void
+    {
+        $this->get('/')->assertOk()->assertSee('School SaaS');
+        $this->get('/school-portal')->assertOk();
+        $this->get('/subscription')->assertOk();
+        $this->get('/super-admin-dashboard')->assertOk();
+    }
+
     public function test_super_admin_can_save_platform_settings_and_create_a_coupon(): void
     {
         $this->plan();
