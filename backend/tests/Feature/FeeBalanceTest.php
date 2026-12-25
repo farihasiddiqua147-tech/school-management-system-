@@ -49,7 +49,7 @@ class FeeBalanceTest extends TestCase
             'amount' => 250, 'status' => 'unpaid',
         ]);
 
-        $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
+        $payment = $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
             'title' => 'Term fee instalment', 'amount' => 100, 'status' => 'paid',
             'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
         ])->assertCreated();
@@ -60,6 +60,12 @@ class FeeBalanceTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.paid_amount', '100.00')
             ->assertJsonPath('data.0.balance_due', '150.00');
+
+        $this->getJson('/api/reports/fee-receipts/'.$payment->json('data.id'))
+            ->assertOk()
+            ->assertJsonPath('data.fee.paid_amount', 100)
+            ->assertJsonPath('data.fee.balance_due', 150)
+            ->assertJsonPath('data.payment.amount', 100);
     }
 
     public function test_fully_paid_fee_is_not_returned_with_a_positive_balance(): void
