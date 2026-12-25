@@ -8,6 +8,7 @@ use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 
@@ -25,7 +26,16 @@ class PasswordResetController extends Controller
             ->first();
 
         if ($user) {
-            Password::sendResetLink(['email' => $user->email]);
+            try {
+                Password::sendResetLink(['email' => $user->email]);
+            } catch (\Throwable $exception) {
+                // Preserve the generic response even when mail delivery fails,
+                // avoiding an account-existence side channel through SMTP errors.
+                Log::warning('Password reset email could not be sent.', [
+                    'user_id' => $user->id,
+                    'exception' => $exception::class,
+                ]);
+            }
         }
 
         // Do not reveal whether the submitted email belongs to an account.
