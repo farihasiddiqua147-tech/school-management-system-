@@ -141,6 +141,18 @@ class SuperAdminController extends Controller
         return response()->json(['data' => Plan::orderBy('monthly_price')->get()]);
     }
 
+    private function normalizeCountryPrices(?array $prices): ?array
+    {
+        if ($prices === null) return null;
+        $normalized = [];
+        foreach ($prices as $country => $price) {
+            $code = strtoupper(trim((string) $country));
+            abort_unless(preg_match('/^[A-Z]{2}$/', $code) === 1, 422, 'Country price keys must be two-letter ISO country codes.');
+            $normalized[$code] = ['monthly_price' => round((float) $price['monthly_price'], 2), 'currency' => strtoupper((string) $price['currency'])];
+        }
+        return $normalized;
+    }
+
     public function storePlan(Request $request): JsonResponse
     {
         $this->requireSuperAdmin($request);
@@ -157,6 +169,7 @@ class SuperAdminController extends Controller
             'country_prices.*.currency' => ['required_with:country_prices', 'string', 'size:3'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
+        if (array_key_exists('country_prices', $data)) $data['country_prices'] = $this->normalizeCountryPrices($data['country_prices']);
         $plan = Plan::create($data + ['is_active' => $data['is_active'] ?? true]);
         $this->audit($request, 'plan.created', 'plan', (string) $plan->id, ['code' => $plan->code]);
         return response()->json(['data' => $plan], 201);
@@ -177,6 +190,7 @@ class SuperAdminController extends Controller
             'country_prices.*.currency' => ['required_with:country_prices', 'string', 'size:3'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
+        if (array_key_exists('country_prices', $data)) $data['country_prices'] = $this->normalizeCountryPrices($data['country_prices']);
         $plan->update($data);
         $this->audit($request, 'plan.updated', 'plan', (string) $plan->id, ['fields' => array_keys($data)]);
         return response()->json(['data' => $plan->fresh()]);
