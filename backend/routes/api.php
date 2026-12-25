@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\SchoolController;
 use App\Http\Controllers\Api\SchoolRecordController;
 use App\Http\Controllers\Api\StudentController;
+use App\Http\Controllers\Api\SubscriptionPaymentController;
 use App\Http\Controllers\Api\SuperAdminController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
@@ -19,6 +20,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
 
     Route::get('/dashboard', [SchoolController::class, 'dashboard']);
+    Route::get('/subscription-payments', [SubscriptionPaymentController::class, 'mine']);
+    Route::post('/subscription-payments', [SubscriptionPaymentController::class, 'submit']);
     Route::get('/school', [SchoolController::class, 'show']);
     Route::patch('/school', [SchoolController::class, 'update']);
     Route::post('/school/branding', [SchoolController::class, 'uploadBranding']);
@@ -41,6 +44,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::prefix('/super-admin')->group(function (): void {
         Route::get('/overview', [SuperAdminController::class, 'overview']);
         Route::get('/plans', [SuperAdminController::class, 'plans']);
+        Route::get('/subscription-payments', [SubscriptionPaymentController::class, 'all']);
+        Route::post('/subscription-payments/{payment}/review', [SubscriptionPaymentController::class, 'review']);
         Route::post('/plans', [SuperAdminController::class, 'storePlan']);
         Route::patch('/plans/{plan}', [SuperAdminController::class, 'updatePlan']);
         Route::get('/schools', [SuperAdminController::class, 'schools']);
