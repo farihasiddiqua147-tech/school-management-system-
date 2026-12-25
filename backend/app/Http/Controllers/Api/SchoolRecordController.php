@@ -377,6 +377,13 @@ class SchoolRecordController extends Controller
             }
         }
 
+        if ($module === 'library') {
+            $payload = array_merge((array) $record->payload, (array) ($data['payload'] ?? []));
+            $total = (int) data_get($payload, 'copies_total', 0);
+            $available = (int) data_get($payload, 'copies_available', $total);
+            abort_unless($total > 0 && $available <= $total, 422, 'Available copies cannot exceed total copies.');
+        }
+
         $this->applyResultGrade($request, $module, $data);
 
         if ($module === 'results') {
