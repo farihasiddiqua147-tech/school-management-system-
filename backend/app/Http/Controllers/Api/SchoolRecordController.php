@@ -67,7 +67,7 @@ class SchoolRecordController extends Controller
             'fees' => [
                 'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
                 'payload.fee_type' => ['required', 'string', 'max:120'],
-                'status' => ['required', Rule::in(['unpaid', 'active'])],
+                'status' => ['required', Rule::in(['unpaid', 'partial', 'active'])],
             ],
             'payments' => [
                 'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
@@ -117,7 +117,7 @@ class SchoolRecordController extends Controller
                 'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
                 'payload.fee_type' => ['sometimes', 'required', 'string', 'max:120'],
                 'amount' => ['sometimes', 'required', 'numeric', 'min:0.01', 'max:9999999999.99'],
-                'status' => ['sometimes', 'required', Rule::in(['unpaid', 'active', 'paid'])],
+                'status' => ['sometimes', 'required', Rule::in(['unpaid', 'partial', 'active', 'paid'])],
             ],
             'payments' => [],
             'notices' => ['payload.body' => ['sometimes', 'required', 'string', 'max:5000']],
@@ -195,7 +195,7 @@ class SchoolRecordController extends Controller
             'payload.gpa' => ['sometimes', 'numeric', 'min:0', 'max:5'],
             'record_date' => ['nullable', 'date'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
-            'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
+            'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'partial', 'present', 'absent', 'late', 'cancelled'])],
         ]);
         $request->validate($this->moduleStoreRules($module, $schoolId));
         $this->applyResultGrade($request, $module, $data);
@@ -203,12 +203,20 @@ class SchoolRecordController extends Controller
         $record = DB::transaction(function () use ($data, $module, $schoolId, $request): SchoolRecord {
             if ($module === 'payments' && !empty($data['payload']['fee_record_id'])) {
                 $fee = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->lockForUpdate()->findOrFail($data['payload']['fee_record_id']);
+                abort_unless((float) ($fee->amount ?? 0) > 0, 422, 'The selected fee has no valid amount.');
                 abort_unless($fee->status !== 'paid', 409, 'This fee has already been paid.');
                 abort_unless((int) data_get($fee->payload, 'student_id') === (int) $data['payload']['student_id'], 422, 'The selected student does not match the student on this fee record.');
-                $paymentAmount = (float) ($data['amount'] ?? $fee->amount ?? 0);
-                abort_unless(round($paymentAmount, 2) === round((float) ($fee->amount ?? 0), 2), 422, 'Payment amount must match the full fee amount. Partial payments and overpayments are not supported yet.');
+                $alreadyPaid = (float) SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'payments')
+                    ->where('payload->fee_record_id', $fee->id)
+                    ->sum('amount');
+                $outstanding = round((float) $fee->amount - $alreadyPaid, 2);
+                $paymentAmount = round((float) ($data['amount'] ?? $outstanding), 2);
+                abort_unless($paymentAmount > 0, 422, 'Payment amount must be greater than zero.');
+                abort_unless($paymentAmount <= $outstanding, 422, 'Payment amount exceeds the outstanding fee balance.');
                 $data['amount'] = $paymentAmount;
-                $fee->update(['status' => 'paid']);
+                $data['payload']['balance_after_payment'] = round($outstanding - $paymentAmount, 2);
+                $fee->update(['status' => $paymentAmount === $outstanding ? 'paid' : 'partial']);
             }
             return SchoolRecord::create($data + [
                 'school_id' => $schoolId,
@@ -233,7 +241,7 @@ class SchoolRecordController extends Controller
             'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
             'record_date' => ['sometimes', 'nullable', 'date'],
             'amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
-            'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
+            'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'partial', 'present', 'absent', 'late', 'cancelled'])],
         ]);
         $request->validate($this->moduleUpdateRules($module, $schoolId));
 
@@ -323,7 +331,14 @@ class SchoolRecordController extends Controller
                     ->lockForUpdate()
                     ->find($record->payload['fee_record_id']);
                 if ($fee) {
-                    $fee->update(['status' => 'unpaid']);
+                    $paid = (float) SchoolRecord::where('school_id', $schoolId)
+                        ->where('module', 'payments')
+                        ->where('payload->fee_record_id', $fee->id)
+                        ->where('id', '!=', $record->id)
+                        ->sum('amount');
+                    $amount = (float) ($fee->amount ?? 0);
+                    $status = $paid >= $amount && $amount > 0 ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid');
+                    $fee->update(['status' => $status]);
                 }
             }
 
