@@ -73,6 +73,21 @@ class ReportController extends Controller
         $gpas = $results->map(fn ($record) => data_get($record->payload, 'gpa'))->filter(fn ($gpa) => is_numeric($gpa))->map(fn ($gpa) => (float) $gpa);
         $attendance = $records['attendance'];
 
+        // Calculate outstanding balances from the payment ledger rather than
+        // relying on the fee status alone. Partial payments must reduce the
+        // balance shown to students, guardians and school staff alike.
+        $paymentsForBalance = SchoolRecord::where('school_id', $user->school_id)
+            ->where('module', 'payments')
+            ->where('payload->student_id', $student->id)
+            ->get(['amount', 'payload']);
+        $paidByFee = $paymentsForBalance
+            ->groupBy(fn ($payment) => (int) data_get($payment->payload, 'fee_record_id', 0))
+            ->map(fn ($payments) => $payments->sum(fn ($payment) => (float) $payment->amount));
+        $unpaidFees = $records['fees']->sum(function ($fee) use ($paidByFee): float {
+            $paid = (float) ($paidByFee[(int) $fee->id] ?? 0);
+            return max(0, round((float) ($fee->amount ?? 0) - $paid, 2));
+        });
+
         return response()->json([
             'student' => $student,
             'school' => $user->school->only(['id', 'name', 'slug', 'email', 'phone', 'country_code', 'currency', 'locale', 'logo_path', 'cover_path']),
@@ -86,7 +101,7 @@ class ReportController extends Controller
                 'total_possible_marks' => round($totalPossible, 2),
                 'percentage' => $totalPossible > 0 ? round(($marksObtained / $totalPossible) * 100, 2) : null,
                 'average_gpa' => $gpas->isNotEmpty() ? round($gpas->avg(), 2) : null,
-                'unpaid_fees' => $records['fees']->whereIn('status', ['unpaid', 'active'])->sum('amount'),
+                'unpaid_fees' => round($unpaidFees, 2),
                 'paid_amount' => $records['payments']->where('status', 'paid')->sum('amount'),
             ],
             'records' => $records,
