@@ -12,6 +12,9 @@ use App\Models\SchoolSubscriptionInvoice;
 use Illuminate\Support\Str;
 use App\Models\Subscription;
 use App\Models\SubscriptionPaymentRequest;
+use App\Models\User;
+use App\Notifications\SubscriptionPaymentReviewed;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -228,6 +231,34 @@ class SubscriptionPaymentController extends Controller
                 'status' => 'open',
             ]);
         }
+
+        // Notify school administrators after the review transaction commits. Email
+        // delivery failures must never undo or misreport the recorded payment decision.
+        $reviewedPayment = $payment->fresh()->load(['school', 'plan']);
+        $notification = new SubscriptionPaymentReviewed(
+            $data['decision'],
+            $reviewedPayment->school->name,
+            $reviewedPayment->plan->name,
+            number_format((float) $reviewedPayment->amount, 2, '.', ''),
+            $reviewedPayment->currency,
+            $data['review_note'] ?? null,
+        );
+        User::where('school_id', $reviewedPayment->school_id)
+            ->where('role', 'school_admin')
+            ->where('is_active', true)
+            ->get()
+            ->each(function (User $schoolAdmin) use ($notification, $reviewedPayment): void {
+                try {
+                    $schoolAdmin->notify($notification);
+                } catch (\\Throwable $exception) {
+                    Log::warning('Subscription review email could not be sent.', [
+                        'school_id' => $reviewedPayment->school_id,
+                        'payment_id' => $reviewedPayment->id,
+                        'user_id' => $schoolAdmin->id,
+                        'exception' => $exception::class,
+                    ]);
+                }
+            });
 
         $message = $data['decision'] === 'approve'
             ? 'Payment request approved and subscription activated.'
