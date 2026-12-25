@@ -90,7 +90,8 @@
     while (walker.nextNode()) nodes.push(walker.currentNode);
     for (const node of nodes) {
       if (node.parentElement?.closest('script,style')) continue;
-      node.nodeValue = localize(node.nodeValue);
+      const translatedText = localize(node.nodeValue);
+      if (translatedText !== node.nodeValue) node.nodeValue = translatedText;
     }
     document.querySelectorAll('[aria-label],[placeholder],[title]').forEach(element => {
       for (const attribute of ['aria-label', 'placeholder', 'title']) {
@@ -115,6 +116,6 @@
   });
 
   const observer = new MutationObserver(() => translatePage());
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  observer.observe(document.body, { subtree: true, childList: true });
   translatePage();
 })();
