@@ -54,7 +54,7 @@ class AttendanceUniquenessTest extends TestCase
 
         $this->actingAs($admin, 'sanctum')->postJson('/api/records/attendance', $payload)
             ->assertCreated()
-            ->assertJsonPath('data.record_date', '2026-12-25');
+            ->assertJsonPath('data.record_date', '2026-12-25T00:00:00.000000Z');
 
         $this->postJson('/api/records/attendance', $payload)
             ->assertStatus(409)
