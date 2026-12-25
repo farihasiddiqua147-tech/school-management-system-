@@ -10,7 +10,7 @@ class PlatformSetting extends Model
     protected $fillable = [
         'product_name', 'company_name', 'support_email', 'whatsapp_support_phone',
         'default_locale', 'default_currency', 'logo_path', 'favicon_path',
-        'maintenance_mode', 'payment_methods', 'country_pricing',
+        'maintenance_mode', 'payment_methods', 'country_pricing', 'banner_path', 'primary_color', 'tagline', 'footer_text',
     ];
 
     protected function casts(): array
