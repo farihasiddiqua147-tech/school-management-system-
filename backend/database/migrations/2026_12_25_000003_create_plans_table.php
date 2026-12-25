@@ -1,0 +1,3 @@
+<?php
+use Illuminate\Database\Migrations\Migration; use Illuminate\Database\Schema\Blueprint; use Illuminate\Support\Facades\Schema;
+return new class extends Migration { public function up(): void { Schema::create('plans',function(Blueprint $t): void { $t->id(); $t->string('name',80); $t->string('code',40)->unique(); $t->decimal('monthly_price',12,2)->default(0); $t->char('currency',3)->default('BDT'); $t->unsignedInteger('student_limit')->nullable(); $t->json('features')->nullable(); $t->boolean('is_active')->default(true); $t->timestamps(); }); } public function down(): void { Schema::dropIfExists('plans'); } };
