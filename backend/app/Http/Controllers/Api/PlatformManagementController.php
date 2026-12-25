@@ -227,7 +227,7 @@ class PlatformManagementController extends Controller
         $user = $request->user();
         $isAdmin = $user?->role === 'super_admin';
         abort_unless($isAdmin || ($user?->role === 'school_admin' && $user->school_id), 403, 'Support ticket access required.');
-        $query = SchoolSupportTicket::with(['school:id,name,email','creator:id,name,email','messages' => fn ($q) => $q->where('is_internal_note', false)->with('author:id,name,role')])->latest('updated_at');
+        $query = SchoolSupportTicket::with(['school:id,name,email','creator:id,name,email','messages' => function ($q) use ($isAdmin): void { if (!$isAdmin) $q->where('is_internal_note', false); $q->with('author:id,name,role'); }])->latest('updated_at');
         if (!$isAdmin) $query->where('school_id', $user->school_id);
         if ($request->filled('status')) $query->where('status', $request->query('status'));
         return response()->json(['data' => $query->paginate(30)]);
@@ -282,7 +282,7 @@ class PlatformManagementController extends Controller
             }
         });
         $this->audit($request, 'support.ticket.updated', 'school_support_ticket', (string) $ticket->id, ['fields' => array_keys($data)]);
-        return response()->json(['message' => 'Ticket updated.', 'data' => $ticket->fresh()->load(['school','messages' => fn ($q) => $q->where('is_internal_note', false)])]);
+        return response()->json(['message' => 'Ticket updated.', 'data' => $ticket->fresh()->load(['school','messages' => function ($q) use ($isAdmin): void { if (!$isAdmin) $q->where('is_internal_note', false); }])]);
     }
 
     public function securityAlerts(Request $request): JsonResponse
