@@ -107,4 +107,23 @@ class RegistrationApprovalTest extends TestCase
         $this->assertTrue($school->fresh()->subscription->ends_at->isFuture());
     }
 
+
+
+    public function test_expired_paid_subscription_suspends_school_without_deleting_records(): void
+    {
+        $plan = Plan::firstOrFail();
+        $school = School::create([
+            'name' => 'Expired Paid School', 'slug' => 'expired-paid-school', 'email' => 'expired-paid@example.test',
+            'country_code' => 'BD', 'currency' => 'BDT', 'locale' => 'en', 'timezone' => 'Asia/Dhaka', 'status' => 'active',
+        ]);
+        Subscription::create([
+            'school_id' => $school->id, 'plan_id' => $plan->id, 'status' => 'active',
+            'starts_at' => now()->subDays(31), 'ends_at' => now()->subMinute(),
+        ]);
+
+        $this->artisan('schools:expire-subscriptions')->assertExitCode(0);
+        $this->assertSame('suspended', $school->fresh()->status);
+        $this->assertSame('expired', $school->fresh()->subscription->status);
+    }
+
 }
