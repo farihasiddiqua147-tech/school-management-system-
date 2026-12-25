@@ -35,9 +35,9 @@ Never commit .env, secrets, tokens, real student records, or production database
 - Plan price, student limit and active/inactive management from Super Admin.
 - School portal with student create/list, classes, routines, attendance, homework, exams, results, fees, payments, notices, guardian records, user accounts and school settings/branding.
 - School-scoped student and generic module records. All tenant-owned reads and writes are scoped to the authenticated user's school_id.
-- Roles: super_admin, school_admin, teacher, student, guardian, accountant. Student accounts must be linked to a student record; student access to attendance/homework/results is filtered to that student.
+- Roles: super_admin, school_admin, teacher, student, guardian, accountant. Disabled accounts are rejected by protected API middleware, and Sanctum tokens expire after seven days by default. Student accounts must be linked to a student record; student access to attendance/homework/results is filtered to that student.
 - School logo and cover upload (images only; logo up to 2 MB, cover up to 5 MB).
-- Manual subscription payment-reference flow for bKash/bank transfer. This does not move money or verify transactions automatically. A Super Admin must independently verify the reference before approving it. Do not enter a PIN, password, or OTP into the reference field.
+- Manual subscription payment-reference flow for bKash/bank transfer, including school renewal and Super Admin approval/rejection. This does not move money or verify transactions automatically. A Super Admin must independently verify the reference before approving it. Do not enter a PIN, password, or OTP into the reference field.
 - Plan-based module access and student-count limit checks.
 
 ## Important endpoints
