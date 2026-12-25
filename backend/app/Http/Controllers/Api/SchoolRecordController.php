@@ -136,6 +136,7 @@ class SchoolRecordController extends Controller
             'fees' => [
                 'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
                 'payload.fee_type' => ['sometimes', 'required', 'string', 'max:120'],
+                'payload.due_date' => ['sometimes', 'nullable', 'date'],
                 'amount' => ['sometimes', 'required', 'numeric', 'min:0.01', 'max:9999999999.99'],
                 'status' => ['sometimes', 'required', Rule::in(['unpaid', 'active', 'paid'])],
             ],
