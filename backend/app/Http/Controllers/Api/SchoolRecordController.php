@@ -51,7 +51,7 @@ class SchoolRecordController extends Controller
                 abort_unless($request->user()->student_id, 403, 'This account is not linked to a student record.');
                 $studentIds = [(int) $request->user()->student_id];
             } else {
-                $studentIds = $request->user()->linkedStudents()->pluck('students.id')->map(fn ($id) => (int) $id)->all();
+                $studentIds = $request->user()->linkedStudents()->where('students.status', 'active')->pluck('students.id')->map(fn ($id) => (int) $id)->all();
             }
             $query->where(function ($q) use ($studentIds): void {
                 if (!$studentIds) {
