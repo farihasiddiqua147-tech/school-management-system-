@@ -73,16 +73,27 @@ class SchoolRecordController extends Controller
             'title' => ['required', 'string', 'max:180'],
             'payload' => ['nullable', 'array'],
             'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+            'payload.fee_record_id' => ['sometimes', 'integer', Rule::exists('school_records', 'id')->where('school_id', $schoolId)->where('module', 'fees')],
             'record_date' => ['nullable', 'date'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
         ]);
-        $record = SchoolRecord::create($data + [
-            'school_id' => $schoolId,
-            'created_by' => $request->user()->id,
-            'module' => $module,
-            'status' => $data['status'] ?? 'active',
-        ]);
+        $record = DB::transaction(function () use ($data, $module, $schoolId, $request): SchoolRecord {
+            if ($module === 'payments' && !empty($data['payload']['fee_record_id'])) {
+                $fee = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->lockForUpdate()->findOrFail($data['payload']['fee_record_id']);
+                abort_unless($fee->status !== 'paid', 409, 'This fee has already been paid.');
+                $paymentAmount = (float) ($data['amount'] ?? $fee->amount ?? 0);
+                abort_unless($paymentAmount >= (float) ($fee->amount ?? 0), 422, 'Payment amount cannot be less than the fee amount. Partial payments are not supported yet.');
+                $data['amount'] = $paymentAmount;
+                $fee->update(['status' => 'paid']);
+            }
+            return SchoolRecord::create($data + [
+                'school_id' => $schoolId,
+                'created_by' => $request->user()->id,
+                'module' => $module,
+                'status' => $data['status'] ?? 'active',
+            ]);
+        });
         return response()->json(['data' => $record], 201);
     }
 
