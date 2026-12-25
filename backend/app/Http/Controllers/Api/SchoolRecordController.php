@@ -402,7 +402,10 @@ class SchoolRecordController extends Controller
             'amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'partial', 'present', 'absent', 'late', 'cancelled'])],
         ]);
-        $request->validate($this->moduleUpdateRules($module, $schoolId));
+        $moduleData = $request->validate($this->moduleUpdateRules($module, $schoolId));
+        if (isset($moduleData['payload']) && is_array($moduleData['payload'])) {
+            $data['payload'] = array_merge((array) ($data['payload'] ?? []), $moduleData['payload']);
+        }
 
         // PATCH requests may update only one payload field. Merge with the
         // stored payload so unrelated student IDs, dates and module data survive.
@@ -472,7 +475,7 @@ class SchoolRecordController extends Controller
                 $attendanceDate = $data['record_date'] ?? $record->record_date?->toDateString() ?? now()->toDateString();
                 $duplicate = SchoolRecord::where('school_id', $schoolId)
                     ->where('module', 'attendance')
-                    ->where('record_date', $attendanceDate)
+                    ->whereDate('record_date', $attendanceDate)
                     ->where('payload->student_id', $studentId)
                     ->where('id', '!=', $record->id)
                     ->exists();
