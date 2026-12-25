@@ -32,14 +32,26 @@ class SchoolController extends Controller
         $schoolId = $school->id;
         $user = $request->user();
         if (in_array($user->role, ['student', 'guardian'], true)) {
+            $studentIds = $user->role === 'student'
+                ? ($user->student_id ? [(int) $user->student_id] : [])
+                : $user->linkedStudents()->pluck('students.id')->map(fn ($id) => (int) $id)->all();
+            $attendance = SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today());
+            $fees = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active']);
+            if ($studentIds) {
+                $attendance->where(function ($q) use ($studentIds): void {
+                    foreach ($studentIds as $studentId) $q->orWhere('payload->student_id', $studentId);
+                });
+                $fees->where(function ($q) use ($studentIds): void {
+                    foreach ($studentIds as $studentId) $q->orWhere('payload->student_id', $studentId);
+                });
+            } else {
+                $attendance->whereRaw('1 = 0');
+                $fees->whereRaw('1 = 0');
+            }
             $counts = [
-                'students' => $user->role === 'student' && $user->student_id ? 1 : 0,
-                'attendance_today' => $user->role === 'student' && $user->student_id
-                    ? SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today())->where('payload->student_id', $user->student_id)->count()
-                    : 0,
-                'unpaid_fees' => $user->role === 'student' && $user->student_id
-                    ? SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->where('payload->student_id', $user->student_id)->sum('amount')
-                    : 0,
+                'students' => count($studentIds),
+                'attendance_today' => $attendance->count(),
+                'unpaid_fees' => $fees->sum('amount'),
                 'notices' => SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
             ];
             return response()->json(['school' => $school, 'counts' => $counts]);
