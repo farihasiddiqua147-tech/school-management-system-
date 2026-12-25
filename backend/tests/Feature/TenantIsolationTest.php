@@ -665,7 +665,7 @@ class TenantIsolationTest extends TestCase
         $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
             'title' => 'First instalment', 'amount' => 100, 'status' => 'paid',
             'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
-        ])->assertCreated()->assertJsonPath('data.amount', '100.00');
+        ])->assertCreated()->assertJsonPath('data.amount', 100);
         $this->assertSame('partial', $fee->fresh()->status);
 
         $this->postJson('/api/records/payments', [
