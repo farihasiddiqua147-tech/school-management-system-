@@ -7,6 +7,8 @@ use App\Models\PlatformCoupon;
 use App\Models\PlatformSetting;
 use App\Models\PlatformSecurityAlert;
 use App\Models\School;
+use App\Models\SubscriptionPaymentRequest;
+use Illuminate\Database\QueryException;
 use App\Models\SchoolIdentityVerificationRequest;
 use App\Models\SchoolRecord;
 use App\Models\Student;
@@ -238,6 +240,35 @@ class PlatformManagementTest extends TestCase
             ->assertJsonPath('message', 'This transaction reference has already been submitted for this payment method.');
 
         $this->assertDatabaseCount('subscription_payment_requests', 1);
+    }
+
+    public function test_database_unique_index_rejects_case_insensitive_payment_reference_duplicates(): void
+    {
+        $plan = $this->plan();
+        $firstSchool = $this->school('db-reference-first');
+        $secondSchool = $this->school('db-reference-second');
+
+        SubscriptionPaymentRequest::create([
+            'school_id' => $firstSchool->id,
+            'plan_id' => $plan->id,
+            'method' => 'bkash',
+            'transaction_reference' => 'DB-REFERENCE-001',
+            'amount' => 499,
+            'currency' => 'BDT',
+            'status' => 'pending',
+        ]);
+
+        $this->expectException(QueryException::class);
+
+        SubscriptionPaymentRequest::create([
+            'school_id' => $secondSchool->id,
+            'plan_id' => $plan->id,
+            'method' => 'bkash',
+            'transaction_reference' => '  db-reference-001  ',
+            'amount' => 499,
+            'currency' => 'BDT',
+            'status' => 'pending',
+        ]);
     }
 
     public function test_accountant_can_get_a_tenant_scoped_printable_fee_receipt(): void
