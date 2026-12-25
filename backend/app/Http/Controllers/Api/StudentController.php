@@ -1,26 +1,82 @@
 <?php
+
 namespace App\Http\Controllers\Api;
+
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-class StudentController extends Controller {
- private function ensureSchoolAccess(Request $request): void {
-  $user=$request->user();
-  abort_unless($user->school_id&&in_array($user->role,['school_admin','teacher'],true),403,'A school account with the required role is required.');
-  $school=$user->school;
-  abort_unless($school&&$school->status==='active',403,'School is not active.');
-  $subscription=$school->subscription;
-  abort_unless($subscription&&$subscription->isAccessible(),403,'School subscription is inactive or expired.');
- }
- public function index(Request $request): JsonResponse {
-  $this->ensureSchoolAccess($request);
-  return response()->json(Student::where('school_id',$request->user()->school_id)->orderBy('name')->paginate(25));
- }
- public function store(Request $request): JsonResponse {
-  $this->ensureSchoolAccess($request); $user=$request->user();
-  $data=$request->validate(['admission_number'=>['required','string','max:60',Rule::unique('students','admission_number')->where('school_id',$user->school_id)],'name'=>['required','string','max:160'],'class_name'=>['required','string','max:80'],'section'=>['nullable','string','max:60'],'roll_number'=>['nullable','string','max:40'],'date_of_birth'=>['nullable','date','before:today'],'guardian_name'=>['nullable','string','max:160'],'guardian_phone'=>['nullable','string','max:40']]);
-  return response()->json(['data'=>Student::create([...$data,'school_id'=>$user->school_id,'status'=>'active'])],201);
- }
+
+class StudentController extends Controller
+{
+    private function ensureSchoolAccess(Request $request): int
+    {
+        $user = $request->user();
+        abort_unless($user->school_id && in_array($user->role, ['school_admin', 'teacher'], true), 403, 'A school account with the required role is required.');
+        $school = $user->school;
+        abort_unless($school && $school->status === 'active', 403, 'School is not active.');
+        abort_unless($school->subscription && $school->subscription->isAccessible(), 403, 'School subscription is inactive or expired.');
+        return (int) $user->school_id;
+    }
+
+    private function rules(int $schoolId, ?int $ignoreId = null): array
+    {
+        return [
+            'admission_number' => ['sometimes', 'required', 'string', 'max:60', Rule::unique('students', 'admission_number')->where('school_id', $schoolId)->ignore($ignoreId)],
+            'name' => ['sometimes', 'required', 'string', 'max:160'],
+            'class_name' => ['sometimes', 'required', 'string', 'max:80'],
+            'section' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'roll_number' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'date_of_birth' => ['sometimes', 'nullable', 'date', 'before:today'],
+            'guardian_name' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'guardian_phone' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'status' => ['sometimes', Rule::in(['active', 'inactive', 'graduated', 'transferred'])],
+        ];
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $schoolId = $this->ensureSchoolAccess($request);
+        $query = Student::where('school_id', $schoolId)->orderBy('name');
+        if ($request->filled('class_name')) $query->where('class_name', $request->query('class_name'));
+        if ($request->filled('search')) {
+            $term = '%'.mb_strtolower((string) $request->query('search')).'%';
+            $query->where(fn ($q) => $q->whereRaw('LOWER(name) LIKE ?', [$term])->orWhereRaw('LOWER(admission_number) LIKE ?', [$term]));
+        }
+        return response()->json($query->paginate(min(max((int) $request->query('per_page', 25), 1), 100)));
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $schoolId = $this->ensureSchoolAccess($request);
+        $data = $request->validate($this->rules($schoolId) + ['admission_number' => ['required', 'string', 'max:60', Rule::unique('students', 'admission_number')->where('school_id', $schoolId)], 'name' => ['required', 'string', 'max:160'], 'class_name' => ['required', 'string', 'max:80']]);
+        $student = Student::create($data + ['school_id' => $schoolId, 'status' => 'active']);
+        return response()->json(['data' => $student], 201);
+    }
+
+    public function show(Request $request, Student $student): JsonResponse
+    {
+        $schoolId = $this->ensureSchoolAccess($request);
+        abort_unless($student->school_id === $schoolId, 404);
+        return response()->json(['data' => $student]);
+    }
+
+    public function update(Request $request, Student $student): JsonResponse
+    {
+        $schoolId = $this->ensureSchoolAccess($request);
+        abort_unless($student->school_id === $schoolId, 404);
+        $data = $request->validate($this->rules($schoolId, $student->id));
+        $student->update($data);
+        return response()->json(['data' => $student->fresh()]);
+    }
+
+    public function destroy(Request $request, Student $student): JsonResponse
+    {
+        $schoolId = $this->ensureSchoolAccess($request);
+        abort_unless($request->user()->role === 'school_admin', 403, 'Only a school administrator can delete students.');
+        abort_unless($student->school_id === $schoolId, 404);
+        $student->update(['status' => 'inactive']);
+        return response()->json(['message' => 'Student marked inactive; the record was retained.']);
+    }
 }
