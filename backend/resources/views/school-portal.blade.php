@@ -49,7 +49,8 @@ const viewPhrases={
 'Marks obtained':'প্রাপ্ত নম্বর','Grade (optional)':'গ্রেড (ঐচ্ছিক)','GPA (optional)':'GPA (ঐচ্ছিক)',
 'Fee type':'ফি-এর ধরন','Academic year':'শিক্ষাবর্ষ','Fee to pay':'পরিশোধের ফি','Payment method':'পেমেন্ট পদ্ধতি',
 'Transaction reference':'লেনদেনের রেফারেন্স','Notice details':'নোটিশের বিবরণ','Audience':'কার জন্য',
-'Class name':'শ্রেণির নাম','Class teacher':'শ্রেণিশিক্ষক','Start time':'শুরুর সময়','End time':'শেষের সময়',
+'Class name':'শ্রেণির নাম',
+'Class (optional)':'শ্রেণি (ঐচ্ছিক)','Class teacher':'শ্রেণিশিক্ষক','Start time':'শুরুর সময়','End time':'শেষের সময়',
 'Room':'কক্ষ','Relation':'সম্পর্ক','School-scoped records':'স্কুলভিত্তিক রেকর্ড',
 'School settings saved.':'স্কুল সেটিংস সংরক্ষণ করা হয়েছে।','Student saved.':'শিক্ষার্থী সংরক্ষণ করা হয়েছে।',
 'Student updated.':'শিক্ষার্থীর তথ্য হালনাগাদ হয়েছে.','Mark this student inactive? The record will be retained.':'এই শিক্ষার্থীকে নিষ্ক্রিয় করবেন? রেকর্ড সংরক্ষিত থাকবে।',
@@ -247,7 +248,7 @@ $('view').querySelectorAll('button[data-deactivate-student]').forEach(b=>b.oncli
 async function recordsView(module){
 const moduleFields={
  attendance:[['student_id','Student','student','',true]],
- homework:[['student_id','Student','student','',false],['description','Description','textarea','',true],['due_date','Due date','date','',false]],
+ homework:[['student_id','Student','student','',false],['class_name','Class (optional)','text','',false],['description','Description','textarea','',true],['due_date','Due date','date','',false]],
  exams:[['subject','Subject','text','',true],['total_marks','Total marks','number','',true],['exam_date','Exam date','date','',false]],
  results:[['student_id','Student','student','',true],['subject','Subject','text','',true],['marks_obtained','Marks obtained','number','',true],['total_marks','Total marks','number','',true],['grade','Grade (optional)','text','',false],['gpa','GPA (optional)','number','',false]],
  fees:[['student_id','Student','student','',true],['fee_type','Fee type','text','',true],['due_date','Due date','date','',false],['academic_year','Academic year','text','',false]],
