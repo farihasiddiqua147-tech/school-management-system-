@@ -42,7 +42,32 @@ const viewPhrases={
 'Cover image (max 5 MB)':'কভার ছবি (সর্বোচ্চ ৫ MB)','School settings':'স্কুল সেটিংস',
 'School account':'স্কুল অ্যাকাউন্ট','Sign in with your school account.':'আপনার স্কুল অ্যাকাউন্ট দিয়ে লগইন করুন।',
 'New school?':'নতুন স্কুল?','Register your school':'আপনার স্কুল নিবন্ধন করুন',
-'Request failed':'অনুরোধ ব্যর্থ হয়েছে','Plan:':'প্ল্যান:','Locale:':'ভাষা:','Currency:':'মুদ্রা:'
+'Request failed':'অনুরোধ ব্যর্থ হয়েছে','Plan:':'প্ল্যান:','Locale:':'ভাষা:','Currency:':'মুদ্রা:',
+'School-scoped records':'শুধু এই স্কুলের রেকর্ড','Student records for this school':'এই স্কুলের শিক্ষার্থী রেকর্ড',
+'Student':'শিক্ষার্থী','Select student…':'শিক্ষার্থী নির্বাচন করুন…','Select unpaid fee…':'বকেয়া ফি নির্বাচন করুন…',
+'Description':'বিবরণ','Due date':'জমা দেওয়ার তারিখ','Exam date':'পরীক্ষার তারিখ','Total marks':'মোট নম্বর',
+'Marks obtained':'প্রাপ্ত নম্বর','Grade (optional)':'গ্রেড (ঐচ্ছিক)','GPA (optional)':'GPA (ঐচ্ছিক)',
+'Fee type':'ফি-এর ধরন','Academic year':'শিক্ষাবর্ষ','Fee to pay':'পরিশোধের ফি','Payment method':'পেমেন্ট পদ্ধতি',
+'Transaction reference':'লেনদেনের রেফারেন্স','Notice details':'নোটিশের বিবরণ','Audience':'কার জন্য',
+'Class name':'শ্রেণির নাম','Class teacher':'শ্রেণিশিক্ষক','Start time':'শুরুর সময়','End time':'শেষের সময়',
+'Room':'কক্ষ','Relation':'সম্পর্ক','School-scoped records':'স্কুলভিত্তিক রেকর্ড',
+'School settings saved.':'স্কুল সেটিংস সংরক্ষণ করা হয়েছে।','Student saved.':'শিক্ষার্থী সংরক্ষণ করা হয়েছে।',
+'Student updated.':'শিক্ষার্থীর তথ্য হালনাগাদ হয়েছে.','Mark this student inactive? The record will be retained.':'এই শিক্ষার্থীকে নিষ্ক্রিয় করবেন? রেকর্ড সংরক্ষিত থাকবে।',
+'Cancel':'বাতিল','Update':'হালনাগাদ','Actions':'কাজ','Role':'ভূমিকা','Linked student':'সংযুক্ত শিক্ষার্থী',
+'Date of birth':'জন্মতারিখ','School logo':'স্কুলের লোগো','School cover':'স্কুলের কভার ছবি',
+'Contact the platform team about billing, technical issues or feature requests.':'বিলিং, প্রযুক্তিগত সমস্যা বা নতুন ফিচারের জন্য প্ল্যাটফর্ম টিমের সঙ্গে যোগাযোগ করুন।',
+'Subject':'বিষয়','Category':'বিভাগ','Priority':'অগ্রাধিকার','Normal':'সাধারণ','Low':'কম','High':'উচ্চ','Urgent':'জরুরি',
+'Open support ticket':'সাপোর্ট টিকিট খুলুন','Ticket history':'টিকিটের ইতিহাস','Ticket':'টিকিট','Conversation':'কথোপকথন',
+'Reply':'উত্তর','Write a reply':'উত্তর লিখুন','Send reply':'উত্তর পাঠান','No support tickets yet.':'এখনো কোনো সাপোর্ট টিকিট নেই।',
+'Write a reply first.':'আগে একটি উত্তর লিখুন।','Verification type':'যাচাইয়ের ধরন',
+'School registration reference':'স্কুল নিবন্ধনের রেফারেন্স','School address reference':'স্কুল ঠিকানার রেফারেন্স',
+'Owner contact verification':'মালিকের যোগাযোগ যাচাই','Reference code (optional)':'রেফারেন্স কোড (ঐচ্ছিক)',
+'Registration or reference code':'নিবন্ধন বা রেফারেন্স কোড','Submit for review':'পর্যালোচনার জন্য জমা দিন',
+'Verification history':'যাচাইয়ের ইতিহাস','Type':'ধরন','Reference':'রেফারেন্স','Review note':'পর্যালোচনার নোট',
+'Submitted':'জমা দেওয়া হয়েছে','No verification requests yet.':'এখনো কোনো যাচাইয়ের অনুরোধ নেই.',
+'Submit a school reference for manual platform review. Do not upload private identity documents here.':'প্ল্যাটফর্মে ম্যানুয়াল যাচাইয়ের জন্য স্কুলের রেফারেন্স দিন। এখানে ব্যক্তিগত পরিচয়পত্র আপলোড করবেন না।',
+'School account':'স্কুল অ্যাকাউন্ট','Sign in with your school account.':'আপনার স্কুল অ্যাকাউন্ট দিয়ে লগইন করুন।',
+'Use the Super Admin dashboard for this account.':'এই অ্যাকাউন্টের জন্য Super Admin ড্যাশবোর্ড ব্যবহার করুন।'
 };
 function translateVisibleView(){
  if(lang!=='bn')return;
