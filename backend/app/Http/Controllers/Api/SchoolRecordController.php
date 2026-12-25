@@ -322,7 +322,24 @@ class SchoolRecordController extends Controller
             }
         }
 
-        $record->update($data);
+        if ($module === 'attendance') {
+            DB::transaction(function () use (&$data, $record, $schoolId): void {
+                $studentId = (int) data_get($data, 'payload.student_id', data_get($record->payload, 'student_id'));
+                Student::where('school_id', $schoolId)->whereKey($studentId)->lockForUpdate()->firstOrFail();
+                $attendanceDate = $data['record_date'] ?? $record->record_date?->toDateString() ?? now()->toDateString();
+                $duplicate = SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'attendance')
+                    ->where('record_date', $attendanceDate)
+                    ->where('payload->student_id', $studentId)
+                    ->where('id', '!=', $record->id)
+                    ->exists();
+                abort_if($duplicate, 409, 'Attendance dates must be unique per student.');
+                $data['record_date'] = $attendanceDate;
+                $record->update($data);
+            });
+        } else {
+            $record->update($data);
+        }
         return response()->json(['data' => $record->fresh()]);
     }
 
