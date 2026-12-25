@@ -68,6 +68,27 @@ const viewPhrases={
 'Submit a school reference for manual platform review. Do not upload private identity documents here.':'প্ল্যাটফর্মে ম্যানুয়াল যাচাইয়ের জন্য স্কুলের রেফারেন্স দিন। এখানে ব্যক্তিগত পরিচয়পত্র আপলোড করবেন না।',
 'School account':'স্কুল অ্যাকাউন্ট','Sign in with your school account.':'আপনার স্কুল অ্যাকাউন্ট দিয়ে লগইন করুন।',
 'Use the Super Admin dashboard for this account.':'এই অ্যাকাউন্টের জন্য Super Admin ড্যাশবোর্ড ব্যবহার করুন।',
+'Sign in…':'লগইন হচ্ছে…',
+'You have been logged out.':'আপনি লগআউট করেছেন।',
+'School access is pending or suspended.':'স্কুলের অ্যাক্সেস অনুমোদনের অপেক্ষায় আছে অথবা স্থগিত করা হয়েছে।',
+'Only school administrators can update settings.':'শুধু স্কুল অ্যাডমিন সেটিংস পরিবর্তন করতে পারবেন।',
+'Only school administrators can manage accounts.':'শুধু স্কুল অ্যাডমিন অ্যাকাউন্ট পরিচালনা করতে পারবেন।',
+'Registration received. School access starts after super-admin approval. A 30-day trial begins on approval.':'নিবন্ধন গ্রহণ করা হয়েছে। সুপার অ্যাডমিন অনুমোদনের পর স্কুলের অ্যাক্সেস চালু হবে এবং ৩০ দিনের ট্রায়াল শুরু হবে।',
+'The supplied credentials are incorrect.':'প্রদত্ত ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।',
+'An account with this email already exists.':'এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে।',
+'The selected plan is unavailable.':'নির্বাচিত প্ল্যানটি বর্তমানে পাওয়া যাচ্ছে না।',
+'Grading scheme must be valid JSON.':'গ্রেডিং স্কিমের JSON সঠিক হতে হবে।',
+'Account created.':'অ্যাকাউন্ট তৈরি হয়েছে।',
+'School settings saved.':'স্কুলের সেটিংস সংরক্ষণ করা হয়েছে।',
+'Student saved.':'শিক্ষার্থীর তথ্য সংরক্ষণ করা হয়েছে।',
+'Student updated.':'শিক্ষার্থীর তথ্য হালনাগাদ হয়েছে।',
+'Payment recorded.':'পেমেন্ট রেকর্ড করা হয়েছে।',
+'No records found.':'কোনো রেকর্ড পাওয়া যায়নি।',
+'Select linked student…':'সংযুক্ত শিক্ষার্থী নির্বাচন করুন…',
+'School-specific accounts and roles':'স্কুলভিত্তিক অ্যাকাউন্ট ও ভূমিকা',
+'Your records are scoped to this school. Choose a module from the menu to manage information.':'আপনার রেকর্ড শুধু এই স্কুলের জন্য প্রযোজ্য। তথ্য পরিচালনা করতে মেনু থেকে একটি মডিউল নির্বাচন করুন।',
+'School account':'স্কুল অ্যাকাউন্ট',
+'Use the Super Admin dashboard for this account.':'এই অ্যাকাউন্টের জন্য Super Admin ড্যাশবোর্ড ব্যবহার করুন।',
 'Dashboard':'ড্যাশবোর্ড','Students':'শিক্ষার্থীরা','Classes':'শ্রেণি','Class':'শ্রেণি','Routines':'রুটিন',
 'Reports':'প্রতিবেদন','Notices':'নোটিশ','Guardians':'অভিভাবক','Users':'ব্যবহারকারী','Staff':'কর্মী',
 'Overview':'সারসংক্ষেপ','Create':'তৈরি করুন','Save':'সংরক্ষণ করুন','Delete':'মুছে ফেলুন',
@@ -100,7 +121,7 @@ function translateVisibleView(){
  });
  root.querySelectorAll('option').forEach(option=>{option.textContent=translateText(option.textContent)});
 }
-function msg(text,error=false,id='message'){$(id).textContent=text||'';$(id).classList.toggle('error',!!error)}
+function msg(text,error=false,id='message'){const value=String(text||'');$(id).textContent=lang==='bn'?(viewPhrases[value]||names.bn[value]||value):value;$(id).classList.toggle('error',!!error)}
 async function api(path,opts={}){const headers={'Accept':'application/json',...(token?{'Authorization':'Bearer '+token}:{})};if(!(opts.body instanceof FormData))headers['Content-Type']='application/json';const r=await fetch('/api'+path,{...opts,headers:{...headers,...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.message||Object.values(d.errors||{}).flat().join(' ')||'Request failed ('+r.status+')');return d}
 function show(on){$('login').classList.toggle('hidden',on);$('app').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on)}
 function renderNav(){const allowed=user?.role==='school_admin'?modules:user?.role==='teacher'?['dashboard','students','classes','routines','attendance','homework','exams','results','reports','notices']:user?.role==='accountant'?['dashboard','fees','payments','reports','notices']:['student','guardian'].includes(user?.role)?['dashboard','classes','routines','attendance','homework','results','reports','notices']:['dashboard','classes','routines','reports','notices'];$('nav').innerHTML=allowed.map(k=>'<button data-view="'+k+'" class="'+(view===k?'active':'')+'">'+esc(t(k))+'</button>').join('');$('nav').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>openView(b.dataset.view)))}
