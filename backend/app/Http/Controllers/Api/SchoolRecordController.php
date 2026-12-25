@@ -231,6 +231,22 @@ class SchoolRecordController extends Controller
                 $query->whereIn('payload->class_name', $classNames);
             }
         }
+        if (in_array($module, ['classes', 'routines'], true) && in_array($request->user()->role, ['student', 'guardian'], true)) {
+            $studentIds = $request->user()->role === 'student'
+                ? ($request->user()->student_id ? [(int) $request->user()->student_id] : [])
+                : $request->user()->linkedStudents()->where('students.status', 'active')->pluck('students.id')->map(fn ($id) => (int) $id)->all();
+            $classNames = $studentIds
+                ? Student::where('school_id', $schoolId)->whereIn('id', $studentIds)->where('status', 'active')->pluck('class_name')->filter()->unique()->values()->all()
+                : [];
+            // Students and guardians should see schedules only for linked
+            // students' classes, not every class in the school.
+            if (!$classNames) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereIn('payload->class_name', $classNames);
+            }
+        }
+
         if ($module === 'notices' && in_array($request->user()->role, ['student', 'guardian', 'teacher', 'accountant'], true)) {
             $audiences = match ($request->user()->role) {
                 'student' => ['all', 'students', 'student'],
