@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Models\SubscriptionPaymentRequest;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class SubscriptionPaymentController extends Controller
+{
+    public function mine(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->school_id && $user->role === 'school_admin', 403, 'Only the school administrator can manage subscription payments.');
+        return response()->json([
+            'subscription' => $user->school->load('subscription.plan')->subscription,
+            'data' => SubscriptionPaymentRequest::with('plan')->where('school_id', $user->school_id)->latest()->paginate(20),
+        ]);
+    }
+
+    public function submit(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->school_id && $user->role === 'school_admin', 403, 'Only the school administrator can submit a subscription payment.');
+        abort_unless($user->school && in_array($user->school->status, ['active', 'suspended'], true), 403, 'School must be approved before subscription payment.');
+        $data = $request->validate([
+            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('is_active', true)],
+            'method' => ['required', Rule::in(['bkash', 'bank_transfer'])],
+            'transaction_reference' => ['required', 'string', 'max:120'],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999'],
+            'currency' => ['required', 'string', 'size:3'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $plan = Plan::findOrFail($data['plan_id']);
+        abort_unless(
+            strtoupper($data['currency']) === strtoupper($plan->currency)
+            && round((float) $data['amount'], 2) === round((float) $plan->monthly_price, 2),
+            422,
+            'Payment amount and currency must match the selected plan. Contact support if your country requires a different price.'
+        );
+        $alreadyPending = SubscriptionPaymentRequest::where('school_id', $user->school_id)->where('status', 'pending')->exists();
+        abort_if($alreadyPending, 409, 'A subscription payment request is already awaiting review.');
+
+        $payment = SubscriptionPaymentRequest::create([
+            'school_id' => $user->school_id,
+            'plan_id' => $plan->id,
+            'method' => $data['method'],
+            'transaction_reference' => trim($data['transaction_reference']),
+            'amount' => $data['amount'],
+            'currency' => strtoupper($data['currency']),
+            'status' => 'pending',
+            'note' => $data['note'] ?? null,
+        ]);
+        return response()->json(['message' => 'Payment reference submitted for manual verification. Access changes only after the platform administrator approves it.', 'data' => $payment->load('plan')], 201);
+    }
+
+    public function all(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === 'super_admin', 403, 'Super-admin access required.');
+        $query = SubscriptionPaymentRequest::with(['school:id,name,email,status', 'plan:id,name,code,monthly_price,currency'])->latest();
+        if ($request->filled('status')) $query->where('status', $request->query('status'));
+        return response()->json($query->paginate(25));
+    }
+
+    public function review(Request $request, SubscriptionPaymentRequest $payment): JsonResponse
+    {
+        abort_unless($request->user()->role === 'super_admin', 403, 'Super-admin access required.');
+        $data = $request->validate([
+            'decision' => ['required', Rule::in(['approve', 'reject'])],
+            'review_note' => ['nullable', 'string', 'max:1000'],
+        ]);
+        abort_unless($payment->status === 'pending', 409, 'This payment request has already been reviewed.');
+
+        DB::transaction(function () use ($request, $payment, $data): void {
+            $payment->update([
+                'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected',
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+                'review_note' => $data['review_note'] ?? null,
+            ]);
+            if ($data['decision'] === 'approve') {
+                $school = $payment->school;
+                $school->update(['status' => 'active']);
+                $subscription = Subscription::where('school_id', $school->id)->firstOrFail();
+                $startAt = $subscription->status === 'active' && $subscription->ends_at?->isFuture()
+                    ? $subscription->ends_at->copy()
+                    : now();
+                $subscription->update([
+                    'plan_id' => $payment->plan_id,
+                    'status' => 'active',
+                    'starts_at' => $startAt,
+                    'ends_at' => $startAt->copy()->addDays(30),
+                    'trial_ends_at' => null,
+                    'approved_at' => now(),
+                ]);
+            }
+        });
+        return response()->json(['message' => $data['decision'] === 'approve' ? 'Payment request approved and subscription activated.' : 'Payment request rejected.', 'data' => $payment->fresh()->load(['school', 'plan', 'reviewer'])]);
+    }
+}
