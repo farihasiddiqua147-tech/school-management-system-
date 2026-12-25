@@ -25,6 +25,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
 
     Route::get('/dashboard', [SchoolController::class, 'dashboard']);
     Route::get('/reports/students/{student}', [ReportController::class, 'student']);
+    Route::get('/reports/fee-receipts/{payment}', [ReportController::class, 'feeReceipt']);
     Route::get('/subscription-payments', [SubscriptionPaymentController::class, 'mine']);
     Route::post('/subscription-payments', [SubscriptionPaymentController::class, 'submit']);
     Route::get('/school', [SchoolController::class, 'show']);
