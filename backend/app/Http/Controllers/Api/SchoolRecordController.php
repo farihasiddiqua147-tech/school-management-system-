@@ -45,6 +45,50 @@ class SchoolRecordController extends Controller
         if (!array_key_exists('gpa', $data['payload']) && $band) $data['payload']['gpa'] = (float) $band['gpa'];
     }
 
+
+    private function moduleStoreRules(string $module, int $schoolId): array
+    {
+        return match ($module) {
+            'attendance' => [
+                'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+                'status' => ['required', Rule::in(['present', 'absent', 'late'])],
+            ],
+            'homework' => ['payload.description' => ['required', 'string', 'max:5000']],
+            'exams' => [
+                'payload.subject' => ['required', 'string', 'max:120'],
+                'payload.total_marks' => ['required', 'numeric', 'min:0.01'],
+            ],
+            'results' => [
+                'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+                'payload.subject' => ['required', 'string', 'max:120'],
+                'payload.marks_obtained' => ['required', 'numeric', 'min:0'],
+                'payload.total_marks' => ['required', 'numeric', 'min:0.01'],
+            ],
+            'fees' => [
+                'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+                'payload.fee_type' => ['required', 'string', 'max:120'],
+                'status' => ['required', Rule::in(['unpaid', 'active'])],
+            ],
+            'payments' => [
+                'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+                'payload.fee_record_id' => ['required', 'integer', Rule::exists('school_records', 'id')->where('school_id', $schoolId)->where('module', 'fees')],
+                'status' => ['required', Rule::in(['paid'])],
+            ],
+            'notices' => ['payload.body' => ['required', 'string', 'max:5000']],
+            'classes' => ['payload.class_name' => ['required', 'string', 'max:100']],
+            'routines' => [
+                'payload.class_name' => ['required', 'string', 'max:100'],
+                'payload.subject' => ['required', 'string', 'max:120'],
+                'payload.start_time' => ['required', 'date_format:H:i'],
+                'payload.end_time' => ['required', 'date_format:H:i', 'after:payload.start_time'],
+            ],
+            'guardians' => [
+                'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+            ],
+            default => [],
+        };
+    }
+
     private function authorizeModule(Request $request, string $module): int
     {
         abort_unless(in_array($module, self::MODULES, true), 404, 'Unknown school module.');
@@ -107,6 +151,7 @@ class SchoolRecordController extends Controller
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
         ]);
+        $request->validate($this->moduleStoreRules($module, $schoolId));
         $this->applyResultGrade($request, $module, $data);
         if ($module === 'fees') $request->validate(['amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99']]);
         $record = DB::transaction(function () use ($data, $module, $schoolId, $request): SchoolRecord {
