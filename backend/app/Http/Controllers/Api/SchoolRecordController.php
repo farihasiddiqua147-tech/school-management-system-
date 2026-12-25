@@ -79,12 +79,13 @@ class SchoolRecordController extends Controller
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
         ]);
+        if ($module === 'fees') $request->validate(['amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99']]);
         $record = DB::transaction(function () use ($data, $module, $schoolId, $request): SchoolRecord {
             if ($module === 'payments' && !empty($data['payload']['fee_record_id'])) {
                 $fee = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->lockForUpdate()->findOrFail($data['payload']['fee_record_id']);
                 abort_unless($fee->status !== 'paid', 409, 'This fee has already been paid.');
                 $paymentAmount = (float) ($data['amount'] ?? $fee->amount ?? 0);
-                abort_unless($paymentAmount >= (float) ($fee->amount ?? 0), 422, 'Payment amount cannot be less than the fee amount. Partial payments are not supported yet.');
+                abort_unless(round($paymentAmount, 2) === round((float) ($fee->amount ?? 0), 2), 422, 'Payment amount must match the full fee amount. Partial payments and overpayments are not supported yet.');
                 $data['amount'] = $paymentAmount;
                 $fee->update(['status' => 'paid']);
             }
@@ -102,6 +103,7 @@ class SchoolRecordController extends Controller
     {
         $schoolId = $this->authorizeModule($request, $module);
         abort_unless($record->school_id === $schoolId && $record->module === $module, 404);
+        abort_if($module === 'payments', 409, 'Payment records are immutable. Delete and recreate only after checking the related fee status.');
         abort_unless(in_array($request->user()->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'This role is read-only for school records.');
         abort_unless($request->user()->role === 'school_admin' || $record->created_by === $request->user()->id, 403, 'You may only edit your own records.');
         $data = $request->validate([
@@ -121,7 +123,15 @@ class SchoolRecordController extends Controller
         $schoolId = $this->authorizeModule($request, $module);
         abort_unless($record->school_id === $schoolId && $record->module === $module, 404);
         abort_unless($request->user()->role === 'school_admin', 403, 'Only a school administrator can delete records.');
-        $record->delete();
+        if ($module === 'fees' && $record->status === 'paid') {
+            abort_if(SchoolRecord::where('school_id', $schoolId)->where('module', 'payments')->where('payload->fee_record_id', $record->id)->exists(), 409, 'A fee with a payment record cannot be deleted.');
+        }
+        DB::transaction(function () use ($module, $record, $schoolId): void {
+            if ($module === 'payments' && !empty($record->payload['fee_record_id'])) {
+                SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereKey($record->payload['fee_record_id'])->update(['status' => 'unpaid', 'updated_at' => now()]);
+            }
+            $record->delete();
+        });
         return response()->json(['message' => 'Record deleted.']);
     }
 }
