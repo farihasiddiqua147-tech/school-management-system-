@@ -711,4 +711,22 @@ class TenantIsolationTest extends TestCase
         }
     }
 
+    public function test_school_settings_reject_overlapping_grading_bands(): void
+    {
+        [$school, $admin] = $this->makeSchool('grading-overlap');
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/school', [
+                'grading_scheme' => [
+                    ['min' => 0, 'max' => 50, 'grade' => 'C', 'gpa' => 2.0],
+                    ['min' => 45, 'max' => 79.99, 'grade' => 'B', 'gpa' => 3.0],
+                    ['min' => 80, 'max' => 100, 'grade' => 'A', 'gpa' => 4.0],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonFragment(['message' => 'Grading bands cannot overlap. Adjust the minimum percentage for each band.']);
+
+        $this->assertNull($school->fresh()->grading_scheme);
+    }
+
 }
