@@ -352,29 +352,34 @@ class SchoolRecordController extends Controller
             }
         }
 
-        // Fee payment status is derived from payment records. Do not allow an
-        // ordinary fee edit to mark an unpaid fee as paid or reopen a fee that
-        // already has a recorded payment; that would desynchronise the ledger.
         if ($module === 'fees') {
-            $hasPayment = SchoolRecord::where('school_id', $schoolId)
-                ->where('module', 'payments')
-                ->where('payload->fee_record_id', $record->id)
-                ->exists();
+            // Lock the fee while checking the ledger and writing changes. Payment
+            // creation uses the same lock, preventing a payment/edit race.
+            DB::transaction(function () use (&$data, $record, $schoolId): void {
+                $lockedFee = SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'fees')
+                    ->lockForUpdate()
+                    ->findOrFail($record->id);
+                $hasPayment = SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'payments')
+                    ->where('payload->fee_record_id', $lockedFee->id)
+                    ->exists();
 
-            if (array_key_exists('status', $data)) {
-                abort_unless(!$hasPayment, 409, 'Fee status is calculated from payment records and cannot be edited manually.');
-                abort_unless(in_array($data['status'], ['unpaid', 'active'], true), 422, 'Create a payment record to change a fee to partial or paid.');
-            }
+                if (array_key_exists('status', $data)) {
+                    abort_unless(!$hasPayment, 409, 'Fee status is calculated from payment records and cannot be edited manually.');
+                    abort_unless(in_array($data['status'], ['unpaid', 'active'], true), 422, 'Create a payment record to change a fee to partial or paid.');
+                }
 
-            // Changing the amount or student after a payment would leave the
-            // receipt pointing at a fee with different financial details.
-            if ($hasPayment && (array_key_exists('amount', $data)
-                || array_key_exists('student_id', $data['payload'] ?? []))) {
-                abort(409, 'This fee has a payment record. Delete the payment record before changing its amount or student.');
-            }
-        }
+                $oldStudentId = (int) data_get($lockedFee->payload, 'student_id', 0);
+                $newStudentId = (int) data_get($data['payload'] ?? [], 'student_id', $oldStudentId);
+                $studentChanged = $newStudentId !== $oldStudentId;
+                if ($hasPayment && (array_key_exists('amount', $data) || $studentChanged)) {
+                    abort(409, 'This fee has a payment record. Delete the payment record before changing its amount or student.');
+                }
 
-        if ($module === 'attendance') {
+                $lockedFee->update($data);
+            });
+        } elseif ($module === 'attendance') {
             DB::transaction(function () use (&$data, $record, $schoolId): void {
                 $studentId = (int) data_get($data, 'payload.student_id', data_get($record->payload, 'student_id'));
                 Student::where('school_id', $schoolId)->whereKey($studentId)->lockForUpdate()->firstOrFail();
@@ -389,7 +394,7 @@ class SchoolRecordController extends Controller
                 $data['record_date'] = $attendanceDate;
                 $record->update($data);
             });
-        } else {
+        } elseif ($module !== 'fees') {
             $record->update($data);
         }
         return response()->json(['data' => $record->fresh()]);
