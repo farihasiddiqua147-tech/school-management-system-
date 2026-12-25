@@ -75,7 +75,7 @@ class ReportController extends Controller
 
         return response()->json([
             'student' => $student,
-            'school' => $user->school->load('subscription.plan'),
+            'school' => $user->school->only(['id', 'name', 'slug', 'email', 'phone', 'country_code', 'currency', 'locale', 'logo_path', 'cover_path']),
             'summary' => [
                 'attendance_records' => $attendance->count(),
                 'present' => $attendance->where('status', 'present')->count(),
