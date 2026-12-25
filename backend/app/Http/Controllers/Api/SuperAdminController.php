@@ -152,6 +152,9 @@ class SuperAdminController extends Controller
             'student_limit' => ['nullable', 'integer', 'min:1'],
             'features' => ['required', 'array'],
             'features.*' => ['string', 'max:60'],
+            'country_prices' => ['sometimes', 'nullable', 'array', 'max:100'],
+            'country_prices.*.monthly_price' => ['required_with:country_prices', 'numeric', 'min:0', 'max:9999999999'],
+            'country_prices.*.currency' => ['required_with:country_prices', 'string', 'size:3'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
         $plan = Plan::create($data + ['is_active' => $data['is_active'] ?? true]);
@@ -169,6 +172,9 @@ class SuperAdminController extends Controller
             'student_limit' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'features' => ['sometimes', 'required', 'array'],
             'features.*' => ['string', 'max:60'],
+            'country_prices' => ['sometimes', 'nullable', 'array', 'max:100'],
+            'country_prices.*.monthly_price' => ['required_with:country_prices', 'numeric', 'min:0', 'max:9999999999'],
+            'country_prices.*.currency' => ['required_with:country_prices', 'string', 'size:3'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
         $plan->update($data);
