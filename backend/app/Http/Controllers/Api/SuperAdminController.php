@@ -132,6 +132,12 @@ class SuperAdminController extends Controller
                     ]);
                 }
             });
+
+        app(SchoolSmsNotifications::class)->schoolStatusChanged(
+            $school,
+            $notification->status,
+            $notification->details,
+        );
     }
 
     public function updateSchoolSubscription(Request $request, School $school): JsonResponse
