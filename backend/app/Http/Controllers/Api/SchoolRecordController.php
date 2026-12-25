@@ -205,6 +205,19 @@ class SchoolRecordController extends Controller
                 $query->whereIn('payload->class_name', $classNames);
             }
         }
+        if ($module === 'notices' && in_array($request->user()->role, ['student', 'guardian', 'teacher', 'accountant'], true)) {
+            $audiences = match ($request->user()->role) {
+                'student' => ['all', 'students', 'student'],
+                'guardian' => ['all', 'guardians', 'guardian', 'parents'],
+                'teacher' => ['all', 'teachers', 'teacher', 'staff'],
+                'accountant' => ['all', 'accountants', 'accountant', 'staff'],
+            };
+            $query->where(function ($q) use ($audiences): void {
+                // Older notices without an audience remain visible as general notices.
+                $q->whereNull('payload->audience')->orWhereIn('payload->audience', $audiences);
+            });
+        }
+
         if ($request->filled('status')) $query->where('status', $request->query('status'));
         $page = $query->paginate(min(max((int) $request->query('per_page', 25), 1), 100));
         if ($module === 'fees' && $page->isNotEmpty()) {
