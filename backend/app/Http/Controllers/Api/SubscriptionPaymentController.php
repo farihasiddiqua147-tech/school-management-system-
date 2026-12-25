@@ -41,11 +41,19 @@ class SubscriptionPaymentController extends Controller
             'coupon_code' => ['nullable', 'string', 'max:40'],
         ]);
         $plan = Plan::findOrFail($data['plan_id']);
+        $coupon = null;
+        $discount = 0.0;
+        if (!empty($data['coupon_code'])) {
+            $coupon = PlatformCoupon::where('code', strtoupper(trim($data['coupon_code'])))->first();
+            abort_unless($coupon && $coupon->isRedeemable($plan->currency), 422, 'This coupon is invalid, inactive, expired, or unavailable for this currency.');
+            $discount = $coupon->discountFor((float) $plan->monthly_price);
+        }
+        $expectedAmount = round((float) $plan->monthly_price - $discount, 2);
         abort_unless(
             strtoupper($data['currency']) === strtoupper($plan->currency)
-            && round((float) $data['amount'], 2) === round((float) $plan->monthly_price, 2),
+            && round((float) $data['amount'], 2) === $expectedAmount,
             422,
-            'Payment amount and currency must match the selected plan. Contact support if your country requires a different price.'
+            'Payment amount and currency must match the selected plan after any valid coupon discount.'
         );
         abort_if(
             SubscriptionPaymentRequest::where('school_id', $user->school_id)->where('status', 'pending')->exists(),
