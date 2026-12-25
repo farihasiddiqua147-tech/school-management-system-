@@ -9,6 +9,7 @@ use App\Models\PlatformSecurityAlert;
 use App\Models\School;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\SchoolSmsNotifications;
 use App\Notifications\SchoolStatusChanged;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\JsonResponse;
