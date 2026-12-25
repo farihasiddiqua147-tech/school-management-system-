@@ -90,12 +90,15 @@ class LibraryController extends Controller
             'book_id' => ['required', 'integer', Rule::exists('library_books', 'id')->where('school_id', $schoolId)],
             'student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)->where('status', 'active')],
             'issued_on' => ['required', 'date'],
-            'due_on' => ['required', 'date', 'after_or_equal:issued_on'],
+            'due_on' => ['required', 'date'],
         ]);
-        $loan = DB::transaction(function () use ($data, $schoolId, $request) {
+        $timezone = $request->user()->school->timezone ?: config('app.timezone');
+        $issuedOn = $data['issued_on'] ?? now($timezone)->toDateString();
+        abort_if($data['due_on'] < $issuedOn, 422, 'The due date cannot be before the issue date.');
+
+        $loan = DB::transaction(function () use ($data, $schoolId, $request, $issuedOn) {
             $book = DB::table('library_books')->where('school_id', $schoolId)->where('id', $data['book_id'])->lockForUpdate()->first();
             abort_unless($book && $book->copies_available > 0, 409, 'No available copies of this book.');
-            $issuedOn = $data['issued_on'] ?? today()->toDateString();
             $id = DB::table('library_loans')->insertGetId([
                 'school_id' => $schoolId,
                 'book_id' => $book->id,
@@ -123,7 +126,7 @@ class LibraryController extends Controller
             $record = DB::table('library_loans')->where('school_id', $schoolId)->where('id', $loan)->lockForUpdate()->first();
             abort_unless($record, 404, 'Loan record not found.');
             abort_if($record->returned_on, 409, 'This book has already been returned.');
-            DB::table('library_loans')->where('id', $record->id)->update(['returned_on' => today()->toDateString(), 'updated_at' => now()]);
+            DB::table('library_loans')->where('id', $record->id)->update(['returned_on' => now($request->user()->school->timezone ?: config('app.timezone'))->toDateString(), 'updated_at' => now()]);
             DB::table('library_books')->where('school_id', $schoolId)->where('id', $record->book_id)->increment('copies_available');
             return DB::table('library_loans')->where('id', $record->id)->first();
         });
