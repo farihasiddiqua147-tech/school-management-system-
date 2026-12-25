@@ -48,3 +48,6 @@ jobs:
       - run: php -l app/Models/Subscription.php
       - run: php -l app/Models/SubscriptionPaymentRequest.php
       - run: php -l tests/Feature/RegistrationApprovalTest.php
+      - run: php -l app/Models/User.php
+      - run: php -l app/Models/Student.php
+      - run: php -l database/migrations/2026_12_25_000009_create_guardian_student_table.php
