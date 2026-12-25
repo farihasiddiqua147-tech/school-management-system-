@@ -38,6 +38,31 @@ class TenantIsolationTest extends TestCase
         return [$school, $user];
     }
 
+    public function test_dashboard_only_returns_metrics_authorized_for_the_user_role(): void
+    {
+        [$school, $admin] = $this->makeSchool('role-metrics');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+
+        $teacher = User::create([
+            'school_id' => $school->id, 'name' => 'Teacher', 'email' => 'teacher-role-metrics@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'teacher', 'is_active' => true,
+        ]);
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonMissingPath('counts.unpaid_fees')
+            ->assertJsonMissingPath('counts.staff');
+
+        $accountant = User::create([
+            'school_id' => $school->id, 'name' => 'Accountant', 'email' => 'accountant-role-metrics@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'accountant', 'is_active' => true,
+        ]);
+        $this->actingAs($accountant, 'sanctum')->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('counts.unpaid_fees', 0)
+            ->assertJsonMissingPath('counts.attendance_today')
+            ->assertJsonMissingPath('counts.staff');
+    }
+
     public function test_student_list_is_scoped_to_authenticated_school(): void
     {
         [$schoolA, $adminA] = $this->makeSchool('alpha');
