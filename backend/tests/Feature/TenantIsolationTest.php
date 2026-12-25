@@ -666,8 +666,8 @@ class TenantIsolationTest extends TestCase
         $school->update(['timezone' => 'America/Los_Angeles']);
 
         try {
-            \\Illuminate\\Support\\Carbon::setTestNow('2026-12-25 02:00:00 UTC');
-            \\App\\Models\\SchoolRecord::create([
+            \Illuminate\Support\Carbon::setTestNow('2026-12-25 02:00:00 UTC');
+            \App\Models\SchoolRecord::create([
                 'school_id' => $school->id,
                 'created_by' => $admin->id,
                 'module' => 'attendance',
@@ -680,7 +680,7 @@ class TenantIsolationTest extends TestCase
                 ->assertOk()
                 ->assertJsonPath('counts.attendance_today', 1);
         } finally {
-            \\Illuminate\\Support\\Carbon::setTestNow();
+            \Illuminate\Support\Carbon::setTestNow();
         }
     }
 
