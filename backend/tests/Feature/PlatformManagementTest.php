@@ -195,6 +195,14 @@ class PlatformManagementTest extends TestCase
         $this->assertNotEmpty($invoiceId);
         $this->assertDatabaseHas('school_subscription_invoices', ['id' => $invoiceId, 'status' => 'issued']);
 
+        $this->actingAs($owner, 'sanctum')->postJson('/api/subscription-payments', [
+            'plan_id' => $plan->id,
+            'method' => 'bkash',
+            'transaction_reference' => 'BKASH-INV-002',
+            'amount' => 499,
+            'currency' => 'BDT',
+        ])->assertStatus(409);
+
         $paymentId = $submitted->json('data.id');
         $this->actingAs($admin, 'sanctum')->postJson('/api/super-admin/subscription-payments/'.$paymentId.'/review', [
             'decision' => 'approve',
