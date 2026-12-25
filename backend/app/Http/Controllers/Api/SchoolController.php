@@ -80,7 +80,17 @@ class SchoolController extends Controller
             'currency' => ['sometimes', 'required', 'string', 'size:3'],
             'locale' => ['sometimes', 'required', Rule::in(['en', 'bn'])],
             'timezone' => ['sometimes', 'required', 'timezone'],
+            'grading_scheme' => ['sometimes', 'array', 'max:20'],
+            'grading_scheme.*.min' => ['required_with:grading_scheme', 'numeric', 'min:0', 'max:100'],
+            'grading_scheme.*.max' => ['required_with:grading_scheme', 'numeric', 'min:0', 'max:100'],
+            'grading_scheme.*.grade' => ['required_with:grading_scheme', 'string', 'max:8'],
+            'grading_scheme.*.gpa' => ['required_with:grading_scheme', 'numeric', 'min:0', 'max:5'],
         ]);
+        if (isset($data['grading_scheme'])) {
+            foreach ($data['grading_scheme'] as $band) {
+                abort_unless((float) $band['max'] >= (float) $band['min'], 422, 'Each grading band maximum must be greater than or equal to its minimum.');
+            }
+        }
         $school->update(array_map(fn ($value) => is_string($value) ? trim($value) : $value, $data));
         return response()->json(['message' => 'School settings saved.', 'school' => $school->fresh()]);
     }
