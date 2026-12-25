@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Plan;
 use App\Models\School;
+use App\Models\SchoolRecord;
 use App\Models\Student;
 use App\Models\Subscription;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -59,5 +61,18 @@ class AttendanceUniquenessTest extends TestCase
             ->assertJsonFragment(['message' => 'An attendance record already exists for this student on this date.']);
 
         $this->assertDatabaseCount('school_records', 1);
+
+        // The database constraint also protects against concurrent writes that
+        // could bypass the controller's pre-insert duplicate check.
+        $this->expectException(QueryException::class);
+        SchoolRecord::create([
+            'school_id' => $school->id,
+            'created_by' => $admin->id,
+            'module' => 'attendance',
+            'title' => 'Direct duplicate',
+            'payload' => ['student_id' => $student->id],
+            'record_date' => '2026-12-25',
+            'status' => 'present',
+        ]);
     }
 }
