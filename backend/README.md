@@ -52,7 +52,7 @@ GitHub Actions runs the Node.js test suite and the Laravel feature/unit suite. T
 
 Public:
 - GET `/api/health`, GET `/api/plans?country_code=BD`, GET `/api/platform-info`
-- POST `/api/register-school`, POST `/api/login`
+- POST `/api/register-school`, POST `/api/login`, POST `/api/forgot-password`, POST `/api/reset-password`
 
 Authenticated school account:
 - GET `/api/me`, POST `/api/logout`, GET `/api/dashboard`, GET `/api/reports/fee-receipts/{payment}`, GET `/api/subscription-invoices`
