@@ -656,4 +656,28 @@ class TenantIsolationTest extends TestCase
         $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('counts.unpaid_fees', 250);
     }
 
+    public function test_dashboard_uses_the_school_local_date_for_attendance(): void
+    {
+        [$school, $admin] = $this->makeSchool('timezone-dashboard');
+        $school->update(['timezone' => 'America/Los_Angeles']);
+
+        try {
+            \\Illuminate\\Support\\Carbon::setTestNow('2026-12-25 02:00:00 UTC');
+            \\App\\Models\\SchoolRecord::create([
+                'school_id' => $school->id,
+                'created_by' => $admin->id,
+                'module' => 'attendance',
+                'title' => 'Yesterday in UTC, today at school',
+                'record_date' => '2026-12-24',
+                'status' => 'present',
+            ]);
+
+            $this->actingAs($admin, 'sanctum')->getJson('/api/dashboard')
+                ->assertOk()
+                ->assertJsonPath('counts.attendance_today', 1);
+        } finally {
+            \\Illuminate\\Support\\Carbon::setTestNow();
+        }
+    }
+
 }
