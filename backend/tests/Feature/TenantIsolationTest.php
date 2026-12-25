@@ -396,6 +396,21 @@ class TenantIsolationTest extends TestCase
         $this->patchJson('/api/records/inventory/'.$inventory->json('data.id'), [
             'payload' => ['quantity' => 100],
         ])->assertOk()->assertJsonPath('data.payload.quantity', 100);
+        $studentRecord = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'LI-1',
+            'name' => 'Library Reader', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $studentUser = User::create([
+            'school_id' => $school->id, 'student_id' => $studentRecord->id,
+            'name' => 'Library Reader', 'email' => 'library-reader@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'student', 'is_active' => true,
+        ]);
+        $this->actingAs($studentUser, 'sanctum')->getJson('/api/records/library')
+            ->assertOk()->assertJsonFragment(['title' => 'Bangla Grammar']);
+        $this->postJson('/api/records/library', [
+            'title' => 'Student-created book', 'status' => 'active',
+            'payload' => ['author' => 'Reader', 'copies_total' => 1],
+        ])->assertForbidden();
     }
 
 
