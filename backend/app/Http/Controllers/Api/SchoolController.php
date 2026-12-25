@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\SchoolRecord;
+use App\Models\Student;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -13,7 +16,7 @@ class SchoolController extends Controller
     {
         $user = $request->user();
         abort_unless($user && $user->school_id && $user->school, 403, 'A school account is required.');
-        abort_unless($user->role === 'school_admin' || $user->role === 'teacher' || $user->role === 'accountant', 403, 'Your role cannot access school settings.');
+        abort_unless(in_array($user->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'Your role cannot access school settings.');
         abort_unless($user->school->status === 'active' && $user->school->subscription?->isAccessible(), 403, 'School access is inactive.');
         return $user->school;
     }
@@ -30,11 +33,11 @@ class SchoolController extends Controller
         return response()->json([
             'school' => $school,
             'counts' => [
-                'students' => \\App\\Models\\Student::where('school_id', $schoolId)->where('status', 'active')->count(),
-                'staff' => \\App\\Models\\User::where('school_id', $schoolId)->whereIn('role', ['teacher', 'accountant', 'guardian'])->where('is_active', true)->count(),
-                'attendance_today' => \\App\\Models\\SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today())->count(),
-                'unpaid_fees' => \\App\\Models\\SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->sum('amount'),
-                'notices' => \\App\\Models\\SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
+                'students' => Student::where('school_id', $schoolId)->where('status', 'active')->count(),
+                'staff' => User::where('school_id', $schoolId)->whereIn('role', ['teacher', 'accountant', 'guardian'])->where('is_active', true)->count(),
+                'attendance_today' => SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today())->count(),
+                'unpaid_fees' => SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->sum('amount'),
+                'notices' => SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
             ],
         ]);
     }
@@ -67,6 +70,11 @@ class SchoolController extends Controller
         if (isset($data['logo'])) $school->logo_path = $data['logo']->store('schools/'.$school->id.'/branding', 'public');
         if (isset($data['cover'])) $school->cover_path = $data['cover']->store('schools/'.$school->id.'/branding', 'public');
         $school->save();
-        return response()->json(['message' => 'School branding saved.', 'school' => $school->fresh(), 'logo_url' => $school->logo_path ? asset('storage/'.$school->logo_path) : null, 'cover_url' => $school->cover_path ? asset('storage/'.$school->cover_path) : null]);
+        return response()->json([
+            'message' => 'School branding saved.',
+            'school' => $school->fresh(),
+            'logo_url' => $school->logo_path ? asset('storage/'.$school->logo_path) : null,
+            'cover_url' => $school->cover_path ? asset('storage/'.$school->cover_path) : null,
+        ]);
     }
 }
