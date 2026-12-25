@@ -196,6 +196,47 @@ class TenantIsolationTest extends TestCase
         $this->assertSame('unpaid', $fee->fresh()->status);
     }
 
+    public function test_partial_fee_payments_track_balance_and_reconcile_when_deleted(): void
+    {
+        [$school, $admin] = $this->makeSchool('partial-fee');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $student = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'PF-1',
+            'name' => 'Partial Fee Student', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'fees',
+            'title' => 'Annual fee', 'payload' => ['student_id' => $student->id],
+            'amount' => 250, 'status' => 'unpaid',
+        ]);
+
+        $first = $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
+            'title' => 'Annual fee installment 1', 'amount' => 100, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated();
+        $firstId = $first->json('data.id');
+        $this->assertSame('partial', $fee->fresh()->status);
+
+        $this->postJson('/api/records/payments', [
+            'title' => 'Annual fee overpayment', 'amount' => 151, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertUnprocessable();
+        $this->assertSame('partial', $fee->fresh()->status);
+
+        $second = $this->postJson('/api/records/payments', [
+            'title' => 'Annual fee installment 2', 'amount' => 150, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated();
+        $secondId = $second->json('data.id');
+        $this->assertSame('paid', $fee->fresh()->status);
+
+        $this->deleteJson('/api/records/payments/'.$secondId)->assertOk();
+        $this->assertSame('partial', $fee->fresh()->status);
+        $this->deleteJson('/api/records/payments/'.$firstId)->assertOk();
+        $this->assertSame('unpaid', $fee->fresh()->status);
+    }
+
+
     public function test_results_calculate_percentage_grade_and_gpa_from_marks(): void
     {
         [$school, $admin] = $this->makeSchool('lambda');
