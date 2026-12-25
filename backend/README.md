@@ -41,7 +41,7 @@ Never commit .env, secrets, tokens, real student records, or production database
 - Platform security alerts, failed platform-admin sign-in alerts, payment rejection alerts, audit logs and platform reports, including approved revenue grouped by currency and upcoming subscription expiries.
 - Responsive school portal with students, classes, routines, attendance, homework, exams, results, fees, payments, notices, guardians, users, reports and school settings/branding. Student reports are printable; grading bands are school-configurable.
 - School-scoped student and generic module records. Tenant-owned reads/writes are scoped to the authenticated user's school. Roles include super_admin, school_admin, teacher, student, guardian and accountant. Student accounts link to a student record; guardian access is filtered to linked students.
-- Disabled accounts and maintenance-mode restrictions are enforced by protected API middleware. Sanctum tokens expire after seven days by default. Full fee payments link to fee records; partial payments are not supported.
+- Disabled accounts and maintenance-mode restrictions are enforced by protected API middleware. Sanctum tokens expire after seven days by default. Fee payments link to fee records and support instalments; outstanding balances are reconciled after each payment or payment deletion.
 
 ## Important endpoints
 
@@ -99,6 +99,6 @@ This branch is still a migration candidate, not a verified production replacemen
 - bKash/bank/Nagad processing remains manual reference submission. No live gateway API, settlement, refunds or webhook verification is configured.
 - Country-specific prices are supported, but an administrator must enter accurate plan overrides for each supported market; this code does not perform foreign-exchange conversion or determine country tax law.
 - VAT is currently a single platform-wide percentage, not a country-specific tax engine. Confirm applicable tax treatment before charging customers.
-- Email/SMS provider delivery, dedicated printable fee receipts, partial fee payments, full relational schemas for every school module, end-to-end browser tests, backup/restore drills and full Bangla translation of every label/error remain to be completed.
+- Email/SMS provider delivery, full relational schemas for every school module, end-to-end browser tests, backup/restore drills and full Bangla translation of every label/error remain to be completed.
 - Uploaded files require `php artisan storage:link` and a persistent storage disk in production. The Docker entrypoint/migrations, scheduler, storage persistence and PostgreSQL behaviour must be verified in the target environment.
 - The existing live Node.js app and root Render Blueprint are separate and remain unchanged. The Laravel portal has not been integrated with or substituted for the Node frontend. Keep PR #15 as draft and do not merge/deploy until migration and rollback steps are reviewed.
