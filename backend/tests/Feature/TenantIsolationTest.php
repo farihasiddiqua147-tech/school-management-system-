@@ -291,4 +291,32 @@ class TenantIsolationTest extends TestCase
         $this->assertSame('Existing Student', $student->fresh()->name);
     }
 
+    public function test_reactivating_student_reactivates_the_linked_login(): void
+    {
+        [$school, $admin] = $this->makeSchool('lambda');
+        $student = Student::create([
+            'school_id' => $school->id,
+            'admission_number' => 'LA-1',
+            'name' => 'Reactivated Student',
+            'class_name' => 'Class 1',
+            'status' => 'inactive',
+        ]);
+        $studentUser = User::create([
+            'school_id' => $school->id,
+            'student_id' => $student->id,
+            'name' => $student->name,
+            'email' => 'reactivated-student@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'student',
+            'is_active' => false,
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/students/'.$student->id, ['status' => 'active'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'active');
+
+        $this->assertTrue($studentUser->fresh()->is_active);
+    }
+
 }
