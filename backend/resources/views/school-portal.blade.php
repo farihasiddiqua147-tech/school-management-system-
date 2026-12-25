@@ -45,25 +45,28 @@ const moduleFields={
  exams:[['subject','Subject','text','',true],['total_marks','Total marks','number','',true],['exam_date','Exam date','date','',false]],
  results:[['student_id','Student','student','',true],['subject','Subject','text','',true],['marks_obtained','Marks obtained','number','',true],['total_marks','Total marks','number','',true],['grade','Grade','text','',false],['gpa','GPA','number','',false]],
  fees:[['student_id','Student','student','',true],['fee_type','Fee type','text','',true],['due_date','Due date','date','',false],['academic_year','Academic year','text','',false]],
- payments:[['student_id','Student','student','',true],['payment_method','Payment method','text','',false],['transaction_reference','Transaction reference','text','',false]],
+ payments:[['student_id','Student','student','',true],['fee_record_id','Fee to pay','fee','',true],['payment_method','Payment method','text','',false],['transaction_reference','Transaction reference','text','',false]],
  notices:[['body','Notice details','textarea','',true],['audience','Audience','text','all',false]],
  classes:[['class_name','Class name','text','',true],['section','Section','text','',false],['teacher_name','Class teacher','text','',false],['room','Room','text','',false]],
  routines:[['class_name','Class name','text','',true],['subject','Subject','text','',true],['start_time','Start time','time','',true],['end_time','End time','time','',true],['room','Room','text','',false]],
  guardians:[['student_id','Student','student','',true],['phone','Phone','tel','',false],['relation','Relation','text','',false]]
 };
 const d=await api('/records/'+module+'?per_page=100');const rows=d.data||[];const canWrite=(['school_admin','teacher','accountant'].includes(user.role)&&module!=='guardians')||user.role==='school_admin';
-let studentRows=[];
+let studentRows=[],feeRows=[];
 if(canWrite&&(moduleFields[module]||[]).some(f=>f[2]==='student')){const sd=await api('/students?per_page=100');studentRows=sd.data||[]}
+if(canWrite&&module==='payments'){const fd=await api('/records/fees?status=unpaid&per_page=100');feeRows=(fd.data||[]).filter(f=>f.status!=='paid')}
 const studentSelect='<option value="">Select student…</option>'+studentRows.map(s=>'<option value="'+s.id+'">'+esc(s.name)+' — '+esc(s.admission_number)+'</option>').join('');
-const extraFields=(moduleFields[module]||[]).map(f=>'<div class="field"><label>'+esc(f[1])+'</label>'+(f[2]==='student'?'<select name="payload_'+f[0]+'" '+(f[4]?'required':'')+'>'+studentSelect+'</select>':f[2]==='textarea'?'<textarea name="payload_'+f[0]+'" '+(f[4]?'required':'')+'></textarea>':'<input name="payload_'+f[0]+'" type="'+f[2]+'" placeholder="'+esc(f[3])+'" '+(f[4]?'required':'')+'>')+'</div>').join('');
+const feeSelect='<option value="">Select unpaid fee…</option>'+feeRows.map(f=>'<option value="'+f.id+'" data-amount="'+esc(f.amount||0)+'">'+esc(f.title)+' — '+esc(f.amount||0)+' '+esc(school.currency||'BDT')+'</option>').join('');
+const extraFields=(moduleFields[module]||[]).map(f=>'<div class="field"><label>'+esc(f[1])+'</label>'+(f[2]==='student'?'<select name="payload_'+f[0]+'" '+(f[4]?'required':'')+'>'+studentSelect+'</select>':f[2]==='fee'?'<select name="payload_'+f[0]+'" '+(f[4]?'required':'')+'>'+feeSelect+'</select>':f[2]==='textarea'?'<textarea name="payload_'+f[0]+'" '+(f[4]?'required':'')+'></textarea>':'<input name="payload_'+f[0]+'" type="'+f[2]+'" placeholder="'+esc(f[3])+'" '+(f[4]?'required':'')+'>')+'</div>').join('');
 $('view').innerHTML='<div class="toolbar"><div><h1>'+esc(t(module))+'</h1><p class="muted">School-scoped records</p></div>'+(canWrite?'<button class="primary" id="toggle-record">'+esc(t('add'))+'</button>':'')+'</div>'+(canWrite?'<form id="record-form" class="card hidden"><div class="row"><div class="field"><label>'+esc(t('title'))+'</label><input name="title" required maxlength="180"></div><div class="field"><label>'+esc(t('date'))+'</label><input name="record_date" type="date"></div><div class="field"><label>'+esc(t('amount'))+' ('+esc(school.currency||'BDT')+')</label><input name="amount" type="number" min="0" step="0.01"></div><div class="field"><label>'+esc(t('status'))+'</label><select name="status"><option value="active">Active</option><option value="draft">Draft</option><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="unpaid">Unpaid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option></select></div>'+extraFields+'</div><button class="primary">'+esc(t('save'))+'</button></form>':'')+'<div class="card tablewrap" style="margin-top:12px"><table><thead><tr><th>'+esc(t('title'))+'</th><th>'+esc(t('date'))+'</th><th>'+esc(t('amount'))+'</th><th>'+esc(t('status'))+'</th><th>Details</th>'+(user.role==='school_admin'?'<th>Actions</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.title)+'</td><td>'+esc(r.record_date||'')+'</td><td>'+esc(r.amount||'')+'</td><td><span class="pill">'+esc(r.status)+'</span></td><td>'+esc(JSON.stringify(r.payload||{}))+'</td>'+(user.role==='school_admin'?'<td><button class="danger" data-delete-record="'+r.id+'">Delete</button></td>':'')+'</tr>').join('')+'</tbody></table>'+(rows.length?'':'<div class="empty">'+esc(t('empty'))+'</div>')+'</div>';
 if(canWrite){
 $('toggle-record').onclick=()=>$('record-form').classList.toggle('hidden');
+if(module==='payments'){$('record-form').elements.payload_fee_record_id.onchange=e=>{const opt=e.target.selectedOptions[0];if(opt&&opt.dataset.amount)$('record-form').elements.amount.value=opt.dataset.amount;};}
 $('record-form').onsubmit=async e=>{
 e.preventDefault();const fd=new FormData(e.target),data={title:fd.get('title'),status:fd.get('status')},payload={};
 if(fd.get('record_date'))data.record_date=fd.get('record_date');
 if(fd.get('amount'))data.amount=Number(fd.get('amount'));
-(moduleFields[module]||[]).forEach(f=>{const raw=fd.get('payload_'+f[0]);if(raw!==null&&String(raw).trim()!==''){payload[f[0]]=(f[0]==='student_id'||f[2]==='number')?Number(raw):raw}});
+(moduleFields[module]||[]).forEach(f=>{const raw=fd.get('payload_'+f[0]);if(raw!==null&&String(raw).trim()!==''){payload[f[0]]=(['student_id','fee_record_id'].includes(f[0])||f[2]==='number')?Number(raw):raw}});
 if(Object.keys(payload).length)data.payload=payload;
 try{await api('/records/'+module,{method:'POST',body:JSON.stringify(data)});msg('Record saved.');await recordsView(module)}catch(err){msg(err.message,true)}
 };
