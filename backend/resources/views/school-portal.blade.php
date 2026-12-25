@@ -200,7 +200,7 @@ function translateString(raw){
   .replace(/ · Class:/g,' · শ্রেণি:')
   .replace(/ · Roll:/g,' · রোল:')
   .replace(/Signing in…/g,'লগইন হচ্ছে…')
-  .replace(/Request failed \\((\\d+)\\)/g,'অনুরোধ ব্যর্থ হয়েছে ($1)');
+  .replace(/Request failed \((\d+)\)/g,'অনুরোধ ব্যর্থ হয়েছে ($1)');
 }
 function translateVisibleView(){
  const roots=[$('view')].filter(Boolean);
