@@ -344,7 +344,7 @@ class SchoolRecordController extends Controller
                 // Lock the student row so concurrent requests cannot create
                 // duplicate attendance entries for the same student/date.
                 Student::where('school_id', $schoolId)->whereKey($studentId)->lockForUpdate()->firstOrFail();
-                $attendanceDate = $data['record_date'] ?? now()->toDateString();
+                $attendanceDate = $data['record_date'] ?? now($request->user()->school->timezone ?: config('app.timezone'))->toDateString();
                 $duplicate = SchoolRecord::where('school_id', $schoolId)
                     ->where('module', 'attendance')
                     ->where('record_date', $attendanceDate)
