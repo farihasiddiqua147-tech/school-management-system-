@@ -153,6 +153,49 @@ class TenantIsolationTest extends TestCase
 
 
 
+    public function test_partial_fee_payments_track_balance_and_reconcile_on_deletion(): void
+    {
+        [$school, $admin] = $this->makeSchool('partial-fee');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $student = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'PF-1',
+            'name' => 'Partial Fee Student', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'fees',
+            'title' => 'Term fee', 'payload' => ['student_id' => $student->id], 'amount' => 250,
+            'status' => 'unpaid',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
+            'title' => 'First instalment', 'amount' => 100, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated()->assertJsonPath('data.payload.balance_after_payment', 150);
+        $this->assertSame('partial', $fee->fresh()->status);
+
+        $this->postJson('/api/records/payments', [
+            'title' => 'Overpayment attempt', 'amount' => 151, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertUnprocessable();
+        $this->assertSame('partial', $fee->fresh()->status);
+
+        $second = $this->postJson('/api/records/payments', [
+            'title' => 'Final instalment', 'amount' => 150, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated()->assertJsonPath('data.payload.balance_after_payment', 0);
+        $this->assertSame('paid', $fee->fresh()->status);
+
+        $this->deleteJson('/api/records/payments/'.$second->json('data.id'))->assertOk();
+        $this->assertSame('partial', $fee->fresh()->status);
+
+        $firstPayment = SchoolRecord::where('school_id', $school->id)
+            ->where('module', 'payments')
+            ->where('payload->fee_record_id', $fee->id)
+            ->firstOrFail();
+        $this->deleteJson('/api/records/payments/'.$firstPayment->id)->assertOk();
+        $this->assertSame('unpaid', $fee->fresh()->status);
+    }
+
     public function test_results_calculate_percentage_grade_and_gpa_from_marks(): void
     {
         [$school, $admin] = $this->makeSchool('lambda');
