@@ -32,6 +32,10 @@ class UserController extends Controller
     public function store(Request $request): JsonResponse
     {
         $schoolId = $this->schoolAdmin($request);
+
+        // Normalize before validation so account emails are consistently stored.
+        $request->merge(['email' => strtolower(trim((string) $request->input('email', '')))]);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
@@ -41,6 +45,16 @@ class UserController extends Controller
             'student_ids' => ['sometimes', 'array', 'max:50'],
             'student_ids.*' => ['integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
         ]);
+
+        // PostgreSQL's default unique text comparison is case-sensitive.
+        // Guard against legacy mixed-case addresses that would otherwise create
+        // a second login identity for the same email address.
+        if (User::whereRaw('LOWER(email) = ?', [$data['email']])->exists()) {
+            return response()->json([
+                'message' => 'An account with this email address already exists.',
+                'errors' => ['email' => ['Use a different email address.']],
+            ], 422);
+        }
 
         if ($data['role'] === 'student' && empty($data['student_id'])) {
             return response()->json(['message' => 'Link a student account to an existing student record.', 'errors' => ['student_id' => ['Student record is required for student accounts.']]], 422);
