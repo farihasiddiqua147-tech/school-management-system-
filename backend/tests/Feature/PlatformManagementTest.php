@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Plan;
 use App\Models\PlatformCoupon;
+use App\Models\PlatformSetting;
 use App\Models\PlatformSecurityAlert;
 use App\Models\School;
 use App\Models\SchoolIdentityVerificationRequest;
@@ -106,6 +107,7 @@ class PlatformManagementTest extends TestCase
         $this->plan(['country_prices' => ['US' => ['monthly_price' => 9.99, 'currency' => 'USD']]]);
         $school = $this->school('global-school', 'US', 'USD');
         $owner = $this->user($school->id, 'global-owner@example.test', 'school_admin');
+        PlatformSetting::whereKey(1)->update(['vat_rate' => 10]);
         PlatformCoupon::create([
             'code' => 'SAVE10',
             'discount_type' => 'percent',
@@ -120,7 +122,8 @@ class PlatformManagementTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('data.original_amount', 9.99)
             ->assertJsonPath('data.discount_amount', 1)
-            ->assertJsonPath('data.amount', 8.99)
+            ->assertJsonPath('data.vat_amount', 0.9)
+            ->assertJsonPath('data.amount', 9.89)
             ->assertJsonPath('data.currency', 'USD');
     }
 
