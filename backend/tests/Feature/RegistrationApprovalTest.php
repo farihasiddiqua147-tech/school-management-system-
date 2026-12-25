@@ -25,6 +25,29 @@ class RegistrationApprovalTest extends TestCase
         ]);
     }
 
+    public function test_database_rejects_case_insensitive_duplicate_email(): void
+    {
+        User::create([
+            'school_id' => null,
+            'name' => 'First Account',
+            'email' => 'db.unique@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'super_admin',
+            'is_active' => true,
+        ]);
+
+        $this->expectException(QueryException::class);
+
+        User::create([
+            'school_id' => null,
+            'name' => 'Second Account',
+            'email' => 'DB.UNIQUE@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'super_admin',
+            'is_active' => true,
+        ]);
+    }
+
     public function test_registration_rejects_case_insensitive_duplicate_email(): void
     {
         User::create([
