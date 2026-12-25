@@ -359,6 +359,35 @@ class TenantIsolationTest extends TestCase
     }
 
 
+    public function test_library_and_inventory_records_validate_stock_fields(): void
+    {
+        [$school, $admin] = $this->makeSchool('library-inventory');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+
+        $book = $this->actingAs($admin, 'sanctum')->postJson('/api/records/library', [
+            'title' => 'Bangla Grammar',
+            'status' => 'active',
+            'payload' => ['author' => 'Example Author', 'isbn' => '9780000000001', 'copies_total' => 4],
+        ])->assertCreated()->assertJsonPath('data.payload.copies_available', 4);
+        $this->assertSame('Bangla Grammar', $book->json('data.title'));
+
+        $this->postJson('/api/records/library', [
+            'title' => 'Invalid stock count',
+            'status' => 'active',
+            'payload' => ['author' => 'Example Author', 'copies_total' => 4, 'copies_available' => 5],
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/records/inventory', [
+            'title' => 'Exercise books',
+            'amount' => 25,
+            'status' => 'active',
+            'payload' => ['category' => 'Stationery', 'quantity' => 120, 'unit' => 'piece', 'reorder_level' => 20],
+        ])->assertCreated()
+          ->assertJsonPath('data.payload.category', 'Stationery')
+          ->assertJsonPath('data.payload.quantity', 120);
+    }
+
+
     public function test_results_calculate_percentage_grade_and_gpa_from_marks(): void
     {
         [$school, $admin] = $this->makeSchool('lambda');
