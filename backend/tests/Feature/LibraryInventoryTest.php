@@ -101,4 +101,19 @@ class LibraryInventoryTest extends TestCase
             'item_name' => 'New item', 'quantity' => 1,
         ])->assertForbidden();
     }
+    public function test_library_and_inventory_require_plan_features(): void
+    {
+        [$school, $admin] = $this->makeSchool('feature-gates');
+        $school->subscription->plan->update(['features' => ['students', 'notices']]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/library/books')
+            ->assertForbidden()
+            ->assertJsonFragment(['message' => 'The library module is not included in the current subscription plan.']);
+
+        $this->getJson('/api/inventory')
+            ->assertForbidden()
+            ->assertJsonFragment(['message' => 'The inventory module is not included in the current subscription plan.']);
+    }
+
 }
