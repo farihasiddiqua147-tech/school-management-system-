@@ -11,12 +11,14 @@ use App\Models\School;
 use App\Models\SchoolIdentityVerificationRequest;
 use App\Models\SchoolSupportTicket;
 use App\Models\SchoolSupportTicketMessage;
+use App\Models\SchoolSubscriptionInvoice;
 use App\Models\Subscription;
 use App\Models\SubscriptionPaymentRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class PlatformManagementController extends Controller
@@ -342,6 +344,77 @@ class PlatformManagementController extends Controller
         $verification->update(['status' => $data['status'], 'review_note' => $data['review_note'] ?? null, 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()]);
         $this->audit($request, 'platform.identity_verification.reviewed', 'school_identity_verification', (string) $verification->id, ['status' => $data['status']]);
         return response()->json(['message' => 'Verification decision saved.', 'data' => $verification->fresh()->load('school')]);
+    }
+
+    public function myRenewalInvoices(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user?->role === 'school_admin' && $user->school_id, 403, 'Only a school administrator can view renewal invoices.');
+        return response()->json(['data' => SchoolSubscriptionInvoice::with('plan:id,name,code')->where('school_id', $user->school_id)->latest()->paginate(30)]);
+    }
+
+    public function renewalInvoices(Request $request): JsonResponse
+    {
+        $this->admin($request);
+        $query = SchoolSubscriptionInvoice::with(['school:id,name,email,country_code','plan:id,name,code','creator:id,name'])->latest();
+        if ($request->filled('status')) $query->where('status', $request->query('status'));
+        if ($request->filled('school_id')) $query->where('school_id', $request->integer('school_id'));
+        return response()->json(['data' => $query->paginate(50)]);
+    }
+
+    public function createRenewalInvoice(Request $request): JsonResponse
+    {
+        $this->admin($request);
+        $data = $request->validate([
+            'school_id' => ['required','integer',Rule::exists('schools','id')],
+            'plan_id' => ['required','integer',Rule::exists('plans','id')->where('is_active', true)],
+            'due_at' => ['sometimes','nullable','date','after_or_equal:today'],
+            'note' => ['nullable','string','max:500'],
+        ]);
+        $school = School::with('subscription')->findOrFail($data['school_id']);
+        $plan = \App\Models\Plan::findOrFail($data['plan_id']);
+        $pricing = $plan->priceFor($school->country_code);
+        $vatRate = (float) (PlatformSetting::first()?->vat_rate ?? 0);
+        $vatAmount = round($pricing['monthly_price'] * $vatRate / 100, 2);
+        $invoice = SchoolSubscriptionInvoice::create([
+            'invoice_number' => 'SCH-'.$school->id.'-INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4)),
+            'school_id' => $school->id,
+            'subscription_id' => $school->subscription?->id,
+            'plan_id' => $plan->id,
+            'amount' => round($pricing['monthly_price'] + $vatAmount, 2),
+            'currency' => $pricing['currency'],
+            'discount_amount' => 0,
+            'vat_amount' => $vatAmount,
+            'status' => 'issued',
+            'due_at' => $data['due_at'] ?? now()->addDays(7),
+            'created_by' => $request->user()->id,
+            'metadata' => ['note' => $data['note'] ?? null, 'source' => 'platform_admin'],
+        ]);
+        $this->audit($request, 'subscription_invoice.created', 'school_subscription_invoice', (string) $invoice->id, ['invoice_number' => $invoice->invoice_number, 'school_id' => $school->id]);
+        return response()->json(['message' => 'Renewal invoice issued.', 'data' => $invoice->load(['school','plan'])], 201);
+    }
+
+    public function updateRenewalInvoice(Request $request, SchoolSubscriptionInvoice $invoice): JsonResponse
+    {
+        $this->admin($request);
+        $data = $request->validate([
+            'status' => ['required',Rule::in(['issued','void'])],
+            'due_at' => ['sometimes','nullable','date'],
+            'note' => ['sometimes','nullable','string','max:500'],
+        ]);
+        abort_if($invoice->status === 'paid', 409, 'A paid invoice cannot be changed.');
+        if ($data['status'] === 'void') {
+            abort_if($invoice->paymentRequests()->where('status','pending')->exists(), 409, 'Review the pending payment request before voiding this invoice.');
+        }
+        $metadata = $invoice->metadata ?? [];
+        if (array_key_exists('note', $data)) $metadata['admin_note'] = $data['note'];
+        $invoice->update([
+            'status' => $data['status'],
+            'due_at' => $data['due_at'] ?? $invoice->due_at,
+            'metadata' => $metadata,
+        ]);
+        $this->audit($request, 'subscription_invoice.updated', 'school_subscription_invoice', (string) $invoice->id, ['status' => $data['status']]);
+        return response()->json(['message' => 'Renewal invoice updated.', 'data' => $invoice->fresh()->load(['school','plan'])]);
     }
 
     public function reports(Request $request): JsonResponse
