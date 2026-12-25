@@ -40,38 +40,48 @@ class AuthController extends Controller
 
         try {
             $school = DB::transaction(function () use ($data): School {
-            $base = Str::slug($data['school_name']) ?: 'school';
-            $slug = $base;
-            $i = 2;
-            while (School::where('slug', $slug)->exists()) $slug = $base.'-'.$i++;
+                $base = Str::slug($data['school_name']) ?: 'school';
+                $slug = $base;
+                $i = 2;
+                while (School::where('slug', $slug)->exists()) {
+                    $slug = $base.'-'.$i++;
+                }
 
-            $country = strtoupper($data['country_code'] ?? 'BD');
-            $school = School::create([
-                'name' => trim($data['school_name']),
-                'slug' => $slug,
-                'email' => strtolower($data['email']),
-                'country_code' => $country,
-                'currency' => strtoupper($data['currency'] ?? ($country === 'BD' ? 'BDT' : 'USD')),
-                'locale' => $data['locale'] ?? 'en',
-                'timezone' => $country === 'BD' ? 'Asia/Dhaka' : 'UTC',
-                'status' => 'pending',
-            ]);
-            User::create([
-                'school_id' => $school->id,
-                'name' => trim($data['owner_name']),
-                'email' => strtolower($data['email']),
-                'password' => Hash::make($data['password']),
-                'role' => 'school_admin',
-                'is_active' => true,
-            ]);
-            $plan = Plan::where('code', $data['plan_code'] ?? 'basic')->where('is_active', true)->first();
-            if (!$plan) throw ValidationException::withMessages(['plan_code' => 'The selected plan is unavailable.']);
-            Subscription::create([
-                'school_id' => $school->id,
-                'plan_id' => $plan->id,
-                'status' => 'pending_approval',
-                'trial_ends_at' => null,
-            ]);
+                $country = strtoupper($data['country_code'] ?? 'BD');
+                $school = School::create([
+                    'name' => trim($data['school_name']),
+                    'slug' => $slug,
+                    'email' => strtolower($data['email']),
+                    'country_code' => $country,
+                    'currency' => strtoupper($data['currency'] ?? ($country === 'BD' ? 'BDT' : 'USD')),
+                    'locale' => $data['locale'] ?? 'en',
+                    'timezone' => $country === 'BD' ? 'Asia/Dhaka' : 'UTC',
+                    'status' => 'pending',
+                ]);
+
+                User::create([
+                    'school_id' => $school->id,
+                    'name' => trim($data['owner_name']),
+                    'email' => strtolower($data['email']),
+                    'password' => Hash::make($data['password']),
+                    'role' => 'school_admin',
+                    'is_active' => true,
+                ]);
+
+                $plan = Plan::where('code', $data['plan_code'] ?? 'basic')
+                    ->where('is_active', true)
+                    ->first();
+                if (!$plan) {
+                    throw ValidationException::withMessages(['plan_code' => 'The selected plan is unavailable.']);
+                }
+
+                Subscription::create([
+                    'school_id' => $school->id,
+                    'plan_id' => $plan->id,
+                    'status' => 'pending_approval',
+                    'trial_ends_at' => null,
+                ]);
+
                 return $school;
             });
         } catch (QueryException $exception) {
