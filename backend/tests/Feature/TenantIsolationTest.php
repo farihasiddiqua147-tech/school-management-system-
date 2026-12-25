@@ -653,11 +653,21 @@ class TenantIsolationTest extends TestCase
             'role' => 'accountant',
             'is_active' => true,
         ]);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $accountant->id, 'module' => 'fees',
+            'title' => 'Partial fee', 'payload' => ['student_id' => 999], 'amount' => 500, 'status' => 'partial',
+        ]);
+        SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $accountant->id, 'module' => 'payments',
+            'title' => 'Paid instalment', 'payload' => ['student_id' => 999, 'fee_record_id' => $fee->id],
+            'amount' => 200, 'status' => 'paid',
+        ]);
 
         $this->actingAs($accountant, 'sanctum')
             ->getJson('/api/dashboard')
             ->assertOk()
             ->assertJsonStructure(['counts' => ['students', 'notices', 'unpaid_fees']])
+            ->assertJsonPath('counts.unpaid_fees', 300)
             ->assertJsonMissingPath('counts.staff')
             ->assertJsonMissingPath('counts.attendance_today');
     }
