@@ -158,6 +158,7 @@ class SchoolRecordController extends Controller
             if ($module === 'payments' && !empty($data['payload']['fee_record_id'])) {
                 $fee = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->lockForUpdate()->findOrFail($data['payload']['fee_record_id']);
                 abort_unless($fee->status !== 'paid', 409, 'This fee has already been paid.');
+                abort_unless((int) data_get($fee->payload, 'student_id') === (int) $data['payload']['student_id'], 422, 'The selected student does not match the student on this fee record.');
                 $paymentAmount = (float) ($data['amount'] ?? $fee->amount ?? 0);
                 abort_unless(round($paymentAmount, 2) === round((float) ($fee->amount ?? 0), 2), 422, 'Payment amount must match the full fee amount. Partial payments and overpayments are not supported yet.');
                 $data['amount'] = $paymentAmount;
