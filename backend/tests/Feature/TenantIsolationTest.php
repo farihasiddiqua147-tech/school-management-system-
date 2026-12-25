@@ -97,4 +97,26 @@ class TenantIsolationTest extends TestCase
         ])->assertUnprocessable()->assertJsonFragment(['message' => 'Your current plan student limit has been reached. Upgrade the plan to add more students.']);
     }
 
+
+
+    public function test_guardian_can_only_read_results_for_linked_students(): void
+    {
+        [$school, $admin] = $this->makeSchool('iota');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $linked = Student::create(['school_id' => $school->id, 'admission_number' => 'IO-1', 'name' => 'Linked Student', 'class_name' => 'Class 1', 'status' => 'active']);
+        $unlinked = Student::create(['school_id' => $school->id, 'admission_number' => 'IO-2', 'name' => 'Unlinked Student', 'class_name' => 'Class 1', 'status' => 'active']);
+        $guardian = User::create([
+            'school_id' => $school->id, 'name' => 'Guardian', 'email' => 'guardian-iota@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'guardian', 'is_active' => true,
+        ]);
+        $guardian->linkedStudents()->attach($linked->id);
+        SchoolRecord::create(['school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'results', 'title' => 'Linked result', 'payload' => ['student_id' => $linked->id], 'status' => 'active']);
+        SchoolRecord::create(['school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'results', 'title' => 'Unlinked result', 'payload' => ['student_id' => $unlinked->id], 'status' => 'active']);
+
+        $this->actingAs($guardian, 'sanctum')->getJson('/api/records/results')
+            ->assertOk()
+            ->assertJsonFragment(['title' => 'Linked result'])
+            ->assertJsonMissing(['title' => 'Unlinked result']);
+    }
+
 }
