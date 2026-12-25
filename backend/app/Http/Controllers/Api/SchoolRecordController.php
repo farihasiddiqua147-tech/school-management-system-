@@ -177,7 +177,19 @@ class SchoolRecordController extends Controller
             });
         }
         if ($request->filled('status')) $query->where('status', $request->query('status'));
-        return response()->json($query->paginate(min(max((int) $request->query('per_page', 25), 1), 100)));
+        $page = $query->paginate(min(max((int) $request->query('per_page', 25), 1), 100));
+        if ($module === 'fees') {
+            $page->getCollection()->transform(function (SchoolRecord $fee) use ($schoolId): SchoolRecord {
+                $paid = (float) SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'payments')
+                    ->where('payload->fee_record_id', $fee->id)
+                    ->sum('amount');
+                $fee->setAttribute('paid_amount', number_format(min($paid, (float) $fee->amount), 2, '.', ''));
+                $fee->setAttribute('balance_due', number_format(max(0, (float) $fee->amount - $paid), 2, '.', ''));
+                return $fee;
+            });
+        }
+        return response()->json($page);
     }
 
     public function store(Request $request, string $module): JsonResponse
@@ -282,11 +294,8 @@ class SchoolRecordController extends Controller
                 ->exists();
 
             if (array_key_exists('status', $data)) {
-                if ($data['status'] === 'paid') {
-                    abort_unless($hasPayment, 422, 'A fee can only be marked paid after a payment record is created.');
-                } elseif ($hasPayment) {
-                    abort(409, 'This fee has a payment record. Delete the payment record before changing its status.');
-                }
+                abort_unless(!$hasPayment, 409, 'Fee status is calculated from payment records and cannot be edited manually.');
+                abort_unless(in_array($data['status'], ['unpaid', 'active'], true), 422, 'Create a payment record to change a fee to partial or paid.');
             }
 
             // Changing the amount or student after a payment would leave the
