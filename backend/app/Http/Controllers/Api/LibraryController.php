@@ -122,7 +122,7 @@ class LibraryController extends Controller
     {
         $schoolId = $this->schoolId($request);
         abort_unless(in_array($request->user()->role, ['school_admin', 'teacher'], true), 403, 'Only school administrators and teachers can record book returns.');
-        $returned = DB::transaction(function () use ($loan, $schoolId) {
+        $returned = DB::transaction(function () use ($loan, $schoolId, $request) {
             $record = DB::table('library_loans')->where('school_id', $schoolId)->where('id', $loan)->lockForUpdate()->first();
             abort_unless($record, 404, 'Loan record not found.');
             abort_if($record->returned_on, 409, 'This book has already been returned.');
