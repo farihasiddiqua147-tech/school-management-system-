@@ -190,6 +190,23 @@ class SchoolRecordController extends Controller
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
         ]);
         $this->applyResultGrade($request, $module, $data);
+
+        // Fee payment status is derived from payment records. Do not allow an
+        // ordinary fee edit to mark an unpaid fee as paid or reopen a fee that
+        // already has a recorded payment; that would desynchronise the ledger.
+        if ($module === 'fees' && array_key_exists('status', $data)) {
+            $hasPayment = SchoolRecord::where('school_id', $schoolId)
+                ->where('module', 'payments')
+                ->where('payload->fee_record_id', $record->id)
+                ->exists();
+
+            if ($data['status'] === 'paid') {
+                abort_unless($hasPayment, 422, 'A fee can only be marked paid after a payment record is created.');
+            } elseif ($hasPayment) {
+                abort(409, 'This fee has a payment record. Delete the payment record before changing its status.');
+            }
+        }
+
         $record->update($data);
         return response()->json(['data' => $record->fresh()]);
     }
