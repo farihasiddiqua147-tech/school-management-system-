@@ -10,7 +10,7 @@
 </head>
 <body>
 <div class="shell">
-<header class="top"><div class="brand"><div class="mark" id="platform-mark">S</div><div><strong id="platform-brand-name">School SaaS</strong><div class="muted" style="font-size:12px">Platform administration</div></div></div><button id="logout" class="secondary hidden">Log out</button></header>
+<header class="top"><div class="brand"><div class="mark" id="platform-mark">S</div><div><strong id="platform-brand-name">School SaaS</strong><div class="muted" style="font-size:12px">Platform administration</div></div></div><div class="actions"><select id="admin-language" aria-label="Language" style="border:1px solid #d5dbe6;border-radius:9px;padding:9px;background:#fff"><option value="en">English</option><option value="bn">বাংলা</option></select><button id="logout" class="secondary hidden">Log out</button></div></header>
 <section id="login-card" class="card login">
 <h1>Super Admin</h1><p class="muted">Sign in to review school registrations and subscriptions.</p>
 <form id="login-form"><div class="field"><label for="email">Admin email</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="primary" type="submit" style="width:100%">Sign in</button></form>
@@ -127,6 +127,56 @@
 (function(){
 const loginCard=document.getElementById('login-card'),dashboard=document.getElementById('dashboard'),logout=document.getElementById('logout');
 const tokenKey='schoolSaasSuperAdminToken';let token=sessionStorage.getItem(tokenKey)||'',platformPlans=[];
+let adminLang='en';
+const adminTranslations={
+'Platform administration':'প্ল্যাটফর্ম পরিচালনা','Log out':'লগআউট','Super Admin':'সুপার অ্যাডমিন',
+'Sign in to review school registrations and subscriptions.':'স্কুল নিবন্ধন ও সাবস্ক্রিপশন পর্যালোচনা করতে লগইন করুন।',
+'Admin email':'অ্যাডমিন ইমেইল','Password':'পাসওয়ার্ড','Sign in':'লগইন',
+'Admin credentials must be configured securely on the server. Do not use a public or shared password.':'অ্যাডমিনের লগইন তথ্য সার্ভারে নিরাপদভাবে সেট করতে হবে। সবার ব্যবহারের পাসওয়ার্ড ব্যবহার করবেন না।',
+'Platform overview':'প্ল্যাটফর্মের সারসংক্ষেপ','Review new schools and control access without deleting school records.':'নতুন স্কুল পর্যালোচনা করুন এবং রেকর্ড মুছে না ফেলে অ্যাক্সেস নিয়ন্ত্রণ করুন।',
+'Refresh list':'তালিকা রিফ্রেশ','Pending schools':'অনুমোদনের অপেক্ষায়','Active schools':'সক্রিয় স্কুল','Currently approved':'বর্তমানে অনুমোদিত',
+'Suspended schools':'স্থগিত স্কুল','Records are retained':'রেকর্ড সংরক্ষিত থাকে','Trial subscriptions':'ট্রায়াল সাবস্ক্রিপশন',
+'Expiring in 7 days':'৭ দিনের মধ্যে মেয়াদ শেষ','Pending payments':'পেমেন্ট অনুমোদনের অপেক্ষায়','Open support tickets':'খোলা সাপোর্ট টিকিট',
+'Security alerts':'নিরাপত্তা সতর্কতা','Verification pending':'যাচাইয়ের অপেক্ষায়','School registrations & access':'স্কুল নিবন্ধন ও অ্যাক্সেস',
+'Approve pending schools, or suspend active access without deleting records.':'অপেক্ষমাণ স্কুল অনুমোদন করুন, অথবা রেকর্ড না মুছে অ্যাক্সেস স্থগিত করুন।',
+'Search school or email':'স্কুল বা ইমেইল খুঁজুন','All statuses':'সব অবস্থা','Pending':'অপেক্ষমাণ','Active':'সক্রিয়','Suspended':'স্থগিত',
+'Search':'খুঁজুন','No pending registrations found.':'কোনো অপেক্ষমাণ নিবন্ধন পাওয়া যায়নি।','Subscription plans':'সাবস্ক্রিপশন প্ল্যান',
+'Create plans, edit module limits and set country-specific prices.':'প্ল্যান তৈরি করুন, মডিউলের সীমা পরিবর্তন করুন এবং দেশভিত্তিক মূল্য নির্ধারণ করুন।',
+'Plan name':'প্ল্যানের নাম','Plan code':'প্ল্যান কোড','Base monthly price':'মূল মাসিক মূল্য','Base currency':'মূল মুদ্রা',
+'Student limit (blank = unlimited)':'শিক্ষার্থী সীমা (ফাঁকা রাখলে সীমাহীন)','Create plan':'প্ল্যান তৈরি করুন',
+'Approve':'অনুমোদন','Reject / suspend':'প্রত্যাখ্যান / স্থগিত','Manage subscription':'সাবস্ক্রিপশন পরিচালনা','Suspend':'স্থগিত করুন',
+'No phone provided':'ফোন নম্বর দেওয়া হয়নি','No plan':'কোনো প্ল্যান নেই','School':'স্কুল','Owner / Email':'মালিক / ইমেইল',
+'Plan':'প্ল্যান','Requested':'নিবন্ধনের তারিখ','Actions':'কাজ','Loading schools…':'স্কুলের তথ্য লোড হচ্ছে…',
+'Loading…':'লোড হচ্ছে…','Request failed':'অনুরোধ ব্যর্থ হয়েছে','Invoice:':'ইনভয়েস:','Coupon:':'কুপন:',
+'Discount:':'ছাড়:','VAT:':'ভ্যাট:','Approve payment':'পেমেন্ট অনুমোদন','Reject payment':'পেমেন্ট প্রত্যাখ্যান',
+'Payment requests':'পেমেন্ট অনুরোধ','Subscription payments':'সাবস্ক্রিপশন পেমেন্ট','Support tickets':'সাপোর্ট টিকিট',
+'Branding and platform settings':'ব্র্যান্ডিং ও প্ল্যাটফর্ম সেটিংস','Save settings':'সেটিংস সংরক্ষণ','Settings saved.':'সেটিংস সংরক্ষণ করা হয়েছে।',
+'No records found.':'কোনো রেকর্ড পাওয়া যায়নি।','General':'সাধারণ','Billing':'বিলিং','Technical':'প্রযুক্তিগত',
+'Account':'অ্যাকাউন্ট','Feature request':'নতুন ফিচারের অনুরোধ','Normal':'স্বাভাবিক','Low':'কম','High':'উচ্চ','Urgent':'জরুরি'
+};
+const originalTextNodes=new WeakMap(),originalAttributes=new WeakMap();
+function applyAdminLanguage(root=document.body){
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+ while((node=walker.nextNode())){
+  if(!originalTextNodes.has(node))originalTextNodes.set(node,node.nodeValue);
+  const raw=originalTextNodes.get(node),trimmed=String(raw??'').trim();
+  const translated=adminLang==='bn'&&adminTranslations[trimmed]!==undefined?String(raw).replace(trimmed,adminTranslations[trimmed]):raw;
+  if(node.nodeValue!==translated)node.nodeValue=translated;
+ }
+ root.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(el=>{
+  let saved=originalAttributes.get(el);if(!saved){saved={};originalAttributes.set(el,saved)}
+  for(const attr of ['placeholder','title','aria-label']){
+   if(!el.hasAttribute(attr))continue;
+   if(!(attr in saved))saved[attr]=el.getAttribute(attr);
+   const raw=saved[attr],trimmed=String(raw??'').trim();
+   const translated=adminLang==='bn'&&adminTranslations[trimmed]!==undefined?String(raw).replace(trimmed,adminTranslations[trimmed]):raw;
+   if(el.getAttribute(attr)!==translated)el.setAttribute(attr,translated);
+  }
+ });
+}
+document.getElementById('admin-language').addEventListener('change',event=>{adminLang=event.target.value;document.documentElement.lang=adminLang;applyAdminLanguage()});
+new MutationObserver(records=>{for(const record of records){if(record.target?.nodeType===1)applyAdminLanguage(record.target);else if(record.target?.parentElement)applyAdminLanguage(record.target.parentElement)}}).observe(document.body,{subtree:true,childList:true,characterData:true});
+
 const msg=(id,text,error=false)=>{const el=document.getElementById(id);el.textContent=text||'';el.classList.toggle('error',!!error)};
 function showApp(on){loginCard.classList.toggle('hidden',on);dashboard.classList.toggle('hidden',!on);logout.classList.toggle('hidden',!on)}
 async function api(path,opts={}){const res=await fetch('/api'+path,{...opts,headers:{'Accept':'application/json',...(opts.body instanceof FormData?{}:{'Content-Type':'application/json'}),...(token?{'Authorization':'Bearer '+token}:{}),...(opts.headers||{})}});let data={};try{data=await res.json()}catch{}if(!res.ok){if(res.status===401){token='';sessionStorage.removeItem(tokenKey);showApp(false)}throw new Error(data.message||'Request failed ('+res.status+')')}return data}
