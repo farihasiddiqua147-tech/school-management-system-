@@ -111,7 +111,7 @@ class PlatformManagementTest extends TestCase
             'coupon_code' => 'save10',
         ])->assertOk()
             ->assertJsonPath('data.original_amount', 9.99)
-            ->assertJsonPath('data.discount_amount', 1.0)
+            ->assertJsonPath('data.discount_amount', 1)
             ->assertJsonPath('data.amount', 8.99)
             ->assertJsonPath('data.currency', 'USD');
     }
