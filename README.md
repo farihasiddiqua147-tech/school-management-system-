@@ -2,6 +2,8 @@
 
 A Bengali-first school-management starter project with a responsive browser UI and a Node.js REST API.
 
+> **Laravel SaaS migration:** The multi-school Laravel 12 implementation is being developed separately on the `saas-laravel-migration` branch under [backend/README.md](backend/README.md). It is not deployed and has not replaced the existing Node.js service. Keep the migration PR in draft until CI, staging database migration, and desktop/mobile browser checks are complete.
+
 ## Included in this repository
 
 ### Browser prototype
