@@ -146,7 +146,13 @@ class SubscriptionPaymentController extends Controller
         abort_unless($payment->status === 'pending', 409, 'This payment request has already been reviewed.');
 
         DB::transaction(function () use ($request, $payment, $data): void {
-            $payment->update([
+            // Lock and re-check the payment inside the transaction. Checking only
+            // before entering the transaction allowed two concurrent reviewers to
+            // approve the same pending reference and redeem its coupon twice.
+            $lockedPayment = SubscriptionPaymentRequest::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedPayment->status === 'pending', 409, 'This payment request has already been reviewed.');
+
+            $lockedPayment->update([
                 'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected',
                 'reviewed_by' => $request->user()->id,
                 'reviewed_at' => now(),
@@ -155,24 +161,24 @@ class SubscriptionPaymentController extends Controller
 
             if ($data['decision'] !== 'approve') return;
 
-            if ($payment->coupon_id) {
-                $coupon = PlatformCoupon::whereKey($payment->coupon_id)->lockForUpdate()->first();
+            if ($lockedPayment->coupon_id) {
+                $coupon = PlatformCoupon::whereKey($lockedPayment->coupon_id)->lockForUpdate()->first();
                 if ($coupon) {
                     abort_if($coupon->max_redemptions !== null && $coupon->redemption_count >= $coupon->max_redemptions, 409, 'This coupon has reached its redemption limit. Review the discount before activating this payment.');
                     $coupon->increment('redemption_count');
                 }
             }
 
-            if ($payment->invoice_id) {
-                $invoice = SchoolSubscriptionInvoice::whereKey($payment->invoice_id)->lockForUpdate()->first();
-                abort_if(!$invoice || $invoice->status === 'void', 409, 'The linked renewal invoice is unavailable or void.');
-                abort_if($data['decision'] === 'approve' && $invoice->status === 'paid', 409, 'This renewal invoice has already been paid.');
-                if ($data['decision'] === 'approve') $invoice->update(['status' => 'paid', 'paid_at' => now()]);
+            if ($lockedPayment->invoice_id) {
+                $invoice = SchoolSubscriptionInvoice::whereKey($lockedPayment->invoice_id)->lockForUpdate()->first();
+                abort_unless($invoice && $invoice->status !== 'void', 409, 'The linked renewal invoice is unavailable or void.');
+                abort_if($invoice->status === 'paid', 409, 'This renewal invoice has already been paid.');
+                $invoice->update(['status' => 'paid', 'paid_at' => now()]);
             }
 
-            $school = $payment->school;
+            $school = $lockedPayment->school;
             $school->update(['status' => 'active']);
-            $subscription = Subscription::where('school_id', $school->id)->firstOrFail();
+            $subscription = Subscription::where('school_id', $school->id)->lockForUpdate()->firstOrFail();
             $startAt = $subscription->status === 'active' && $subscription->ends_at?->isFuture()
                 ? $subscription->ends_at->copy()
                 : now();
