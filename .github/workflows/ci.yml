@@ -8,19 +8,44 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  node-tests:
+    name: Node.js tests
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [20]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 20
+          cache: npm
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Run automated tests
         run: npm test
+
+  laravel-tests:
+    name: Laravel feature and unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          path: .
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3, xml, ctype, fileinfo, tokenizer
+          coverage: none
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Prepare application environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+      - name: Run Laravel automated tests
+        run: php artisan test
