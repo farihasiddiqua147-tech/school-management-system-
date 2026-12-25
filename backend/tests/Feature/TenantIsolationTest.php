@@ -117,6 +117,9 @@ class TenantIsolationTest extends TestCase
             ->assertOk()
             ->assertJsonFragment(['title' => 'Linked result'])
             ->assertJsonMissing(['title' => 'Unlinked result']);
+
+        $this->actingAs($guardian, 'sanctum')->getJson('/api/reports/students/'.$linked->id)->assertOk();
+        $this->actingAs($guardian, 'sanctum')->getJson('/api/reports/students/'.$unlinked->id)->assertForbidden();
     }
 
 
