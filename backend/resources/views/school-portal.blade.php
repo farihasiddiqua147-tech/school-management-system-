@@ -45,7 +45,7 @@ const moduleFields={
  attendance:[['student_id','Student','student','',true]],
  homework:[['student_id','Student','student','',false],['description','Description','textarea','',true],['due_date','Due date','date','',false]],
  exams:[['subject','Subject','text','',true],['total_marks','Total marks','number','',true],['exam_date','Exam date','date','',false]],
- results:[['student_id','Student','student','',true],['subject','Subject','text','',true],['marks_obtained','Marks obtained','number','',true],['total_marks','Total marks','number','',true],['grade','Grade','text','',false],['gpa','GPA','number','',false]],
+ results:[['student_id','Student','student','',true],['subject','Subject','text','',true],['marks_obtained','Marks obtained','number','',true],['total_marks','Total marks','number','',true],['grade','Grade (optional)','text','',false],['gpa','GPA (optional)','number','',false]],
  fees:[['student_id','Student','student','',true],['fee_type','Fee type','text','',true],['due_date','Due date','date','',false],['academic_year','Academic year','text','',false]],
  payments:[['student_id','Student','student','',true],['fee_record_id','Fee to pay','fee','',true],['payment_method','Payment method','text','',false],['transaction_reference','Transaction reference','text','',false]],
  notices:[['body','Notice details','textarea','',true],['audience','Audience','text','all',false]],
@@ -64,6 +64,7 @@ $('view').innerHTML='<div class="toolbar"><div><h1>'+esc(t(module))+'</h1><p cla
 if(canWrite){
 $('toggle-record').onclick=()=>$('record-form').classList.toggle('hidden');
 if(module==='fees')$('record-form').elements.status.value='unpaid';
+if(module==='attendance')$('record-form').elements.status.value='present';
 if(module==='payments')$('record-form').elements.status.value='paid';
 if(module==='payments'){$('record-form').elements.payload_fee_record_id.onchange=e=>{const opt=e.target.selectedOptions[0];if(opt&&opt.dataset.amount)$('record-form').elements.amount.value=opt.dataset.amount;};}
 $('record-form').onsubmit=async e=>{
