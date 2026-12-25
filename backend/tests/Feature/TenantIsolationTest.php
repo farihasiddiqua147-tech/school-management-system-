@@ -175,6 +175,54 @@ class TenantIsolationTest extends TestCase
     }
 
 
+    public function test_teacher_and_accountant_write_permissions_match_their_modules(): void
+    {
+        [$school, $admin] = $this->makeSchool('role-matrix');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $teacher = User::create([
+            'school_id' => $school->id, 'name' => 'Teacher', 'email' => 'teacher-role-matrix@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'teacher', 'is_active' => true,
+        ]);
+        $accountant = User::create([
+            'school_id' => $school->id, 'name' => 'Accountant', 'email' => 'accountant-role-matrix@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'accountant', 'is_active' => true,
+        ]);
+
+        $this->actingAs($teacher, 'sanctum')->postJson('/api/records/fees', [
+            'title' => 'Teacher must not create fees', 'amount' => 100,
+            'status' => 'unpaid', 'payload' => ['student_id' => 1, 'fee_type' => 'tuition'],
+        ])->assertForbidden();
+
+        $this->actingAs($accountant, 'sanctum')->postJson('/api/records/attendance', [
+            'title' => 'Accountant must not record attendance',
+            'status' => 'present', 'payload' => ['student_id' => 1],
+        ])->assertForbidden();
+    }
+
+    public function test_accountant_can_create_a_fee_but_cannot_change_its_ledger_status_directly(): void
+    {
+        [$school, $admin] = $this->makeSchool('accountant-fee');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $student = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'AF-1',
+            'name' => 'Accountant Fee Student', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $accountant = User::create([
+            'school_id' => $school->id, 'name' => 'Accountant', 'email' => 'accountant-fee@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'accountant', 'is_active' => true,
+        ]);
+
+        $created = $this->actingAs($accountant, 'sanctum')->postJson('/api/records/fees', [
+            'title' => 'Tuition fee', 'amount' => 500, 'status' => 'unpaid',
+            'payload' => ['student_id' => $student->id, 'fee_type' => 'tuition'],
+        ])->assertCreated()->assertJsonPath('data.status', 'unpaid');
+
+        $feeId = $created->json('data.id');
+        $this->patchJson('/api/records/fees/'.$feeId, ['status' => 'paid'])->assertUnprocessable();
+        $this->assertDatabaseHas('school_records', ['id' => $feeId, 'status' => 'unpaid']);
+    }
+
+
     public function test_student_and_guardian_roles_cannot_create_school_records(): void
     {
         [$school, $admin] = $this->makeSchool('role-guard');
