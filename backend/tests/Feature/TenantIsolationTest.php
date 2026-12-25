@@ -20,7 +20,7 @@ class TenantIsolationTest extends TestCase
     {
         $plan = Plan::firstOrCreate(['code' => 'basic'], [
             'name' => 'Basic', 'monthly_price' => 499, 'currency' => 'BDT',
-            'student_limit' => 300, 'features' => ['students'], 'is_active' => true,
+            'student_limit' => 300, 'features' => ['students', 'notices'], 'is_active' => true,
         ]);
         $school = School::create([
             'name' => 'School '.$slug, 'slug' => $slug, 'email' => $slug.'@example.test',
