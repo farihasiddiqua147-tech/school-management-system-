@@ -49,7 +49,7 @@ class LibraryInventoryTest extends TestCase
         ])->assertCreated()->json('book');
 
         $loan = $this->postJson('/api/library/loans', [
-            'book_id' => $book->id ?? $book['id'], 'student_id' => $student,
+            'book_id' => $book['id'], 'student_id' => $student,
             'issued_on' => today()->toDateString(), 'due_on' => today()->addDays(7)->toDateString(),
         ])->assertCreated()->json('loan');
 
@@ -59,7 +59,7 @@ class LibraryInventoryTest extends TestCase
             'issued_on' => today()->toDateString(), 'due_on' => today()->addDays(7)->toDateString(),
         ])->assertStatus(409);
 
-        $this->patchJson('/api/library/loans/'.$loan->id.'/return')->assertOk();
+        $this->patchJson('/api/library/loans/'.$loan['id'].'/return')->assertOk();
         $this->assertSame(1, (int) DB::table('library_books')->where('id', $book['id'])->value('copies_available'));
         $this->patchJson('/api/library/loans/'.$loan['id'].'/return')->assertStatus(409);
     }
