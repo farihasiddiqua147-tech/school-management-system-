@@ -293,4 +293,22 @@ class RegistrationApprovalTest extends TestCase
         $this->assertSame('expired', $school->fresh()->subscription->status);
     }
 
+    public function test_login_normalizes_email_case_and_whitespace(): void
+    {
+        User::create([
+            'school_id' => null,
+            'name' => 'Platform Admin',
+            'email' => 'MixedCase.Login@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'super_admin',
+            'is_active' => true,
+        ]);
+
+        $this->postJson('/api/login', [
+            'email' => '  MIXEDCASE.LOGIN@EXAMPLE.TEST  ',
+            'password' => 'StrongPassword123!',
+        ])->assertOk()->assertJsonStructure(['token', 'user' => ['id', 'email', 'role']])
+            ->assertJsonPath('user.email', 'MixedCase.Login@example.test');
+    }
+
 }
