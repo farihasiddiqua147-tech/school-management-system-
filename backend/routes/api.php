@@ -43,7 +43,27 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
     Route::patch('/records/{module}/{record}', [SchoolRecordController::class, 'update']);
     Route::delete('/records/{module}/{record}', [SchoolRecordController::class, 'destroy']);
 
+    Route::get('/support-tickets', [PlatformManagementController::class, 'supportTickets']);
+    Route::post('/support-tickets', [PlatformManagementController::class, 'createSupportTicket']);
+    Route::patch('/support-tickets/{ticket}', [PlatformManagementController::class, 'updateSupportTicket']);
+    Route::post('/identity-verification', [PlatformManagementController::class, 'submitIdentityRequest']);
+
     Route::prefix('/super-admin')->group(function (): void {
+        Route::get('/settings', [PlatformManagementController::class, 'settings']);
+        Route::patch('/settings', [PlatformManagementController::class, 'updateSettings']);
+        Route::post('/settings/branding', [PlatformManagementController::class, 'uploadBranding']);
+        Route::get('/reports', [PlatformManagementController::class, 'reports']);
+        Route::get('/audit-logs', [PlatformManagementController::class, 'auditLogs']);
+        Route::get('/coupons', [PlatformManagementController::class, 'coupons']);
+        Route::post('/coupons', [PlatformManagementController::class, 'createCoupon']);
+        Route::patch('/coupons/{coupon}', [PlatformManagementController::class, 'updateCoupon']);
+        Route::delete('/coupons/{coupon}', [PlatformManagementController::class, 'deleteCoupon']);
+        Route::get('/support-tickets', [PlatformManagementController::class, 'supportTickets']);
+        Route::patch('/support-tickets/{ticket}', [PlatformManagementController::class, 'updateSupportTicket']);
+        Route::get('/security-alerts', [PlatformManagementController::class, 'securityAlerts']);
+        Route::patch('/security-alerts/{alert}', [PlatformManagementController::class, 'updateSecurityAlert']);
+        Route::get('/identity-verification', [PlatformManagementController::class, 'identityRequests']);
+        Route::patch('/identity-verification/{verification}', [PlatformManagementController::class, 'reviewIdentityRequest']);
         Route::get('/overview', [SuperAdminController::class, 'overview']);
         Route::get('/plans', [SuperAdminController::class, 'plans']);
         Route::get('/subscription-payments', [SubscriptionPaymentController::class, 'all']);
