@@ -70,11 +70,17 @@ const viewPhrases={
 'Use the Super Admin dashboard for this account.':'এই অ্যাকাউন্টের জন্য Super Admin ড্যাশবোর্ড ব্যবহার করুন।'
 };
 function translateVisibleView(){
- if(lang!=='bn')return;
  const root=$('view');if(!root)return;
+ const translateText=(raw)=>{const trimmed=String(raw??'').trim();return lang==='bn'&&viewPhrases[trimmed]?String(raw).replace(trimmed,viewPhrases[trimmed]):raw};
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
- for(const node of nodes){const raw=node.nodeValue;const trimmed=raw.trim();if(viewPhrases[trimmed])node.nodeValue=raw.replace(trimmed,viewPhrases[trimmed]);}
+ for(const node of nodes)node.nodeValue=translateText(node.nodeValue);
+ // Translate common form attributes too; translating text nodes alone left
+ // English placeholders and accessible labels visible in Bangla mode.
+ root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el=>{
+  for(const attr of ['placeholder','title','aria-label'])if(el.hasAttribute(attr))el.setAttribute(attr,translateText(el.getAttribute(attr)));
+ });
+ root.querySelectorAll('option').forEach(option=>{option.textContent=translateText(option.textContent)});
 }
 function msg(text,error=false,id='message'){$(id).textContent=text||'';$(id).classList.toggle('error',!!error)}
 async function api(path,opts={}){const headers={'Accept':'application/json',...(token?{'Authorization':'Bearer '+token}:{})};if(!(opts.body instanceof FormData))headers['Content-Type']='application/json';const r=await fetch('/api'+path,{...opts,headers:{...headers,...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.message||Object.values(d.errors||{}).flat().join(' ')||'Request failed ('+r.status+')');return d}
