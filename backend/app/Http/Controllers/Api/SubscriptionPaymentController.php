@@ -8,6 +8,7 @@ use App\Models\PlatformCoupon;
 use App\Models\PlatformAuditLog;
 use App\Models\PlatformSecurityAlert;
 use App\Models\PlatformSetting;
+use App\Models\School;
 use App\Models\SchoolSubscriptionInvoice;
 use Illuminate\Support\Str;
 use App\Models\Subscription;
