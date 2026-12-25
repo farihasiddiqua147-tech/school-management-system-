@@ -236,6 +236,13 @@ class SchoolRecordController extends Controller
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
         ]);
         $request->validate($this->moduleUpdateRules($module, $schoolId));
+
+        // PATCH requests may update only one payload field. Merge with the
+        // stored payload so unrelated student IDs, dates and module data survive.
+        if (array_key_exists('payload', $data)) {
+            $data['payload'] = array_merge((array) $record->payload, (array) $data['payload']);
+        }
+
         $this->applyResultGrade($request, $module, $data);
 
         if ($module === 'results') {
