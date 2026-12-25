@@ -38,7 +38,7 @@ Never commit .env, secrets, tokens, real student records, or production database
 - Roles: super_admin, school_admin, teacher, student, guardian, accountant. Disabled accounts are rejected by protected API middleware, and Sanctum tokens expire after seven days by default. Student accounts must be linked to a student record; guardian accounts can link to multiple students; student/guardian access to attendance/homework/results is filtered to linked students.
 - School logo and cover upload (images only; logo up to 2 MB, cover up to 5 MB).
 - Manual subscription payment-reference flow for bKash/bank transfer, including school renewal and Super Admin approval/rejection. This does not move money or verify transactions automatically. A Super Admin must independently verify the reference before approving it. Do not enter a PIN, password, or OTP into the reference field.
-- Plan-based module access and student-count limit checks. Full fee payments are linked to fee records, and deleting a payment reopens its fee record; partial payments are not supported yet.
+- Plan-based module access and student-count limit checks. Result entry calculates percentage, grade and GPA using a school-configurable grading scheme. Full fee payments are linked to fee records, and deleting a payment reopens its fee record; partial payments are not supported yet.
 
 ## Important endpoints
 
