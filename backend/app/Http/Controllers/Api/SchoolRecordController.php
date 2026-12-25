@@ -292,6 +292,7 @@ class SchoolRecordController extends Controller
             $feeIds = $page->getCollection()->pluck('id')->all();
             $paymentsByFee = SchoolRecord::where('school_id', $schoolId)
                 ->where('module', 'payments')
+                ->where('status', 'paid')
                 ->whereIn('payload->fee_record_id', $feeIds)
                 ->get(['amount', 'payload'])
                 ->groupBy(fn ($payment) => (int) data_get($payment->payload, 'fee_record_id', 0))
