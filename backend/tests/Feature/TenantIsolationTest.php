@@ -119,4 +119,28 @@ class TenantIsolationTest extends TestCase
             ->assertJsonMissing(['title' => 'Unlinked result']);
     }
 
+
+
+    public function test_fee_payment_marks_fee_paid_and_deletion_reopens_it(): void
+    {
+        [$school, $admin] = $this->makeSchool('kappa');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $student = Student::create(['school_id' => $school->id, 'admission_number' => 'KA-1', 'name' => 'Fee Student', 'class_name' => 'Class 1', 'status' => 'active']);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'fees',
+            'title' => 'Term fee', 'payload' => ['student_id' => $student->id], 'amount' => 250,
+            'status' => 'unpaid',
+        ]);
+
+        $response = $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
+            'title' => 'Term fee payment', 'amount' => 250, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated();
+
+        $paymentId = $response->json('data.id');
+        $this->assertSame('paid', $fee->fresh()->status);
+        $this->deleteJson('/api/records/payments/'.$paymentId)->assertOk();
+        $this->assertSame('unpaid', $fee->fresh()->status);
+    }
+
 }
