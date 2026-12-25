@@ -41,6 +41,7 @@ class PasswordResetController extends Controller
             'email' => ['required', 'email', 'max:190'],
             'token' => ['required', 'string'],
             'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'password_confirmation' => ['required', 'string', 'same:password'],
         ]);
 
         $user = User::whereRaw('LOWER(email) = ?', [$data['email']])
