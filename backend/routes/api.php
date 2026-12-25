@@ -1,10 +1,13 @@
 <?php
 
-use App\\Http\\Controllers\\Api\\AuthController;
-use App\\Http\\Controllers\\Api\\PlanController;
-use App\\Http\\Controllers\\Api\\StudentController;
-use App\\Http\\Controllers\\Api\\SuperAdminController;
-use Illuminate\\Support\\Facades\\Route;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\PlanController;
+use App\Http\Controllers\Api\SchoolController;
+use App\Http\Controllers\Api\SchoolRecordController;
+use App\Http\Controllers\Api\StudentController;
+use App\Http\Controllers\Api\SuperAdminController;
+use App\Http\Controllers\Api\UserController;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['ok' => true, 'service' => 'school-saas-api']));
 Route::get('/plans', [PlanController::class, 'index']);
@@ -14,8 +17,25 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+
+    Route::get('/school', [SchoolController::class, 'show']);
+    Route::patch('/school', [SchoolController::class, 'update']);
+    Route::post('/school/branding', [SchoolController::class, 'uploadBranding']);
+
     Route::get('/students', [StudentController::class, 'index']);
     Route::post('/students', [StudentController::class, 'store']);
+    Route::get('/students/{student}', [StudentController::class, 'show']);
+    Route::patch('/students/{student}', [StudentController::class, 'update']);
+    Route::delete('/students/{student}', [StudentController::class, 'destroy']);
+
+    Route::get('/users', [UserController::class, 'index']);
+    Route::post('/users', [UserController::class, 'store']);
+    Route::patch('/users/{user}/status', [UserController::class, 'updateStatus']);
+
+    Route::get('/records/{module}', [SchoolRecordController::class, 'index']);
+    Route::post('/records/{module}', [SchoolRecordController::class, 'store']);
+    Route::patch('/records/{module}/{record}', [SchoolRecordController::class, 'update']);
+    Route::delete('/records/{module}/{record}', [SchoolRecordController::class, 'destroy']);
 
     Route::prefix('/super-admin')->group(function (): void {
         Route::get('/overview', [SuperAdminController::class, 'overview']);
