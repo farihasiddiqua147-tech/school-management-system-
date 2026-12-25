@@ -13,6 +13,7 @@ composer install
 cp .env.example .env
 php artisan key:generate
 # Create PostgreSQL database school_saas and configure DB_* in .env.
+# Set a strong SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD in .env before seeding.
 php artisan migrate --seed
 php artisan serve
 ```
