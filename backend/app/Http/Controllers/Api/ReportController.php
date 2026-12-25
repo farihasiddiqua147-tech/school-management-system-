@@ -24,8 +24,20 @@ class ReportController extends Controller
             abort_unless(in_array($user->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'Your role cannot view student reports.');
         }
 
+        $roleModules = match ($user->role) {
+            'teacher' => ['attendance', 'homework', 'exams', 'results'],
+            'accountant' => ['fees', 'payments'],
+            'student', 'guardian' => ['attendance', 'homework', 'exams', 'results', 'fees'],
+            default => ['attendance', 'homework', 'exams', 'results', 'fees', 'payments'],
+        };
+        $features = $user->school->subscription->plan?->features ?? [];
         $records = [];
         foreach (['attendance', 'homework', 'exams', 'results', 'fees', 'payments'] as $module) {
+            $feature = $module === 'payments' ? 'fees' : $module;
+            if (!in_array($module, $roleModules, true) || (!in_array('all_modules', $features, true) && !in_array($feature, $features, true))) {
+                $records[$module] = collect();
+                continue;
+            }
             $records[$module] = SchoolRecord::where('school_id', $user->school_id)
                 ->where('module', $module)
                 ->where('payload->student_id', $student->id)
