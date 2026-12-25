@@ -34,7 +34,7 @@ class SchoolController extends Controller
         if (in_array($user->role, ['student', 'guardian'], true)) {
             $studentIds = $user->role === 'student'
                 ? ($user->student_id ? [(int) $user->student_id] : [])
-                : $user->linkedStudents()->pluck('students.id')->map(fn ($id) => (int) $id)->all();
+                : $user->linkedStudents()->where('students.status', 'active')->pluck('students.id')->map(fn ($id) => (int) $id)->all();
             $attendance = SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today());
             $fees = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active']);
             if ($studentIds) {
