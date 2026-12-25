@@ -248,12 +248,12 @@ class TenantIsolationTest extends TestCase
             ->assertJsonPath('data.0.balance_due', '150.00');
         $this->getJson('/api/reports/fee-receipts/'.$firstId)
             ->assertOk()
-            ->assertJsonPath('data.fee.paid_amount', 100)
-            ->assertJsonPath('data.fee.balance_due', 150);
+            ->assertJsonPath('data.fee.paid_amount', '100.00')
+            ->assertJsonPath('data.fee.balance_due', '150.00');
         $this->getJson('/api/reports/students/'.$student->id)
             ->assertOk()
             ->assertJsonPath('summary.unpaid_fees', 150)
-            ->assertJsonPath('summary.paid_amount', 100);
+            ->assertJsonPath('summary.paid_amount', '100.00');
         $this->patchJson('/api/records/fees/'.$fee->id, ['status' => 'paid'])->assertStatus(409);
         $this->assertSame('partial', $fee->fresh()->status);
 
