@@ -331,7 +331,10 @@ class SchoolRecordController extends Controller
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'partial', 'present', 'absent', 'late', 'cancelled'])],
         ]);
-        $request->validate($this->moduleStoreRules($module, $schoolId));
+        $moduleData = $request->validate($this->moduleStoreRules($module, $schoolId));
+        if (isset($moduleData['payload']) && is_array($moduleData['payload'])) {
+            $data['payload'] = array_merge((array) ($data['payload'] ?? []), $moduleData['payload']);
+        }
         if ($module === 'library') {
             $data['payload'] = (array) ($data['payload'] ?? []);
             $total = (int) ($data['payload']['copies_total'] ?? 0);
