@@ -40,6 +40,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::prefix('/super-admin')->group(function (): void {
         Route::get('/overview', [SuperAdminController::class, 'overview']);
+        Route::get('/plans', [SuperAdminController::class, 'plans']);
+        Route::post('/plans', [SuperAdminController::class, 'storePlan']);
+        Route::patch('/plans/{plan}', [SuperAdminController::class, 'updatePlan']);
         Route::get('/schools', [SuperAdminController::class, 'schools']);
         Route::get('/schools/pending', [SuperAdminController::class, 'pendingSchools']);
         Route::post('/schools/{school}/approve', [SuperAdminController::class, 'approveSchool']);
