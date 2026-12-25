@@ -87,7 +87,7 @@ test('school registration, Super Admin approval, and school login work end to en
   await page.goto(baseURL + '/school-portal', { waitUntil: 'domcontentloaded' });
   await page.locator('#email').fill(ownerEmail);
   await page.locator('#password').fill(ownerPassword);
-  await page.locator('#login-form button[type="submit"]').click();
+  await page.locator('#login-button').click();
   await page.locator('#app:not(.hidden)').waitFor();
   assert.equal(await page.locator('#login').evaluate(el => el.classList.contains('hidden')), true);
   assert.equal(await page.locator('#school-name').innerText(), 'Browser E2E Model School');
