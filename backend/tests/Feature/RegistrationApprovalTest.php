@@ -95,6 +95,40 @@ class RegistrationApprovalTest extends TestCase
         ]);
     }
 
+    public function test_login_normalizes_email_case_and_surrounding_whitespace(): void
+    {
+        $school = School::create([
+            'name' => 'Login Normalization School',
+            'slug' => 'login-normalization-school',
+            'email' => 'school-login@example.test',
+            'country_code' => 'BD',
+            'currency' => 'BDT',
+            'locale' => 'en',
+            'timezone' => 'Asia/Dhaka',
+            'status' => 'active',
+        ]);
+        Subscription::create([
+            'school_id' => $school->id,
+            'plan_id' => Plan::firstOrFail()->id,
+            'status' => 'trial',
+            'trial_ends_at' => now()->addDays(20),
+        ]);
+        User::create([
+            'school_id' => $school->id,
+            'name' => 'Case Normalization Owner',
+            'email' => 'Mixed.Case.Owner@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'school_admin',
+            'is_active' => true,
+        ]);
+
+        $this->postJson('/api/login', [
+            'email' => '  mixed.case.owner@EXAMPLE.test  ',
+            'password' => 'StrongPassword123!',
+        ])->assertOk()
+            ->assertJsonStructure(['token', 'user' => ['id', 'name', 'email', 'role']]);
+    }
+
     public function test_registration_rejects_case_insensitive_duplicate_email(): void
     {
         User::create([
