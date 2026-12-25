@@ -110,6 +110,14 @@ class SubscriptionPaymentController extends Controller
 
             if ($data['decision'] !== 'approve') return;
 
+            if ($payment->coupon_id) {
+                $coupon = PlatformCoupon::whereKey($payment->coupon_id)->lockForUpdate()->first();
+                if ($coupon) {
+                    abort_if($coupon->max_redemptions !== null && $coupon->redemption_count >= $coupon->max_redemptions, 409, 'This coupon has reached its redemption limit. Review the discount before activating this payment.');
+                    $coupon->increment('redemption_count');
+                }
+            }
+
             $school = $payment->school;
             $school->update(['status' => 'active']);
             $subscription = Subscription::where('school_id', $school->id)->firstOrFail();
