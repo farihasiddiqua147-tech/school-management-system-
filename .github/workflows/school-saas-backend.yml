@@ -37,3 +37,4 @@ jobs:
       - run: php -l app/Http/Controllers/Api/AuthController.php
       - run: php -l app/Http/Controllers/Api/SuperAdminController.php
       - run: php -l app/Http/Controllers/Api/StudentController.php
+      - run: php -l app/Console/Commands/ExpireSchoolTrials.php
