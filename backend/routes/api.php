@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\LibraryController;
 use App\Http\Controllers\Api\PlanController;
+use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\PlatformManagementController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SchoolController;
@@ -20,6 +21,8 @@ Route::get('/plans', [PlanController::class, 'index']);
 Route::get('/platform-info', [PlatformManagementController::class, 'publicInfo']);
 Route::post('/register-school', [AuthController::class, 'registerSchool'])->middleware('throttle:5,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+Route::post('/forgot-password', [PasswordResetController::class, 'requestLink'])->middleware('throttle:5,1');
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:5,1');
 
 Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
