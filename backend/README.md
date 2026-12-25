@@ -59,6 +59,8 @@ Authenticated school account:
 - GET/POST `/api/identity-verification`, POST `/api/coupons/validate`
 - GET/POST `/api/subscription-payments`
 - School data endpoints: `/api/students`, `/api/users`, `/api/school`, `/api/records/{module}`, `/api/reports/students/{student}`
+- Library endpoints: GET/POST `/api/library/books`, GET/POST `/api/library/loans`, PATCH `/api/library/loans/{id}/return`.
+- Inventory endpoints: GET/POST `/api/inventory`, PATCH/DELETE `/api/inventory/{id}`. Inventory changes are restricted to the school administrator; teachers and accountants can view stock.
 
 Authenticated Super Admin:
 - GET `/api/super-admin/overview`, GET `/api/super-admin/schools`
@@ -102,7 +104,7 @@ This branch is still a migration candidate, not a verified production replacemen
 - The Laravel app has not been deployed, and its migrations have not been run against the production PostgreSQL database.
 - bKash/bank/Nagad processing remains manual reference submission. No live gateway API, settlement, refunds or webhook verification is configured.
 - Country-specific prices are supported, but an administrator must enter accurate plan overrides for each supported market; this code does not perform foreign-exchange conversion or determine country tax law.
-- VAT is currently a single platform-wide percentage, not a country-specific tax engine. Confirm applicable tax treatment before charging customers.
-- Email notifications for school approval/suspension and subscription-payment approval/rejection are implemented. Configure `MAIL_MAILER=smtp` plus `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` to deliver them; the example defaults to `MAIL_MAILER=log` for local development. SMS provider delivery, full relational schemas for every school module, end-to-end browser tests, backup/restore drills and full Bangla translation of every label/error remain to be completed. Fee instalments and outstanding-balance reconciliation are implemented in the API, but still need end-to-end browser verification.
+- Country-specific VAT rates can be configured, but this is not a tax-law engine. Confirm applicable tax treatment and configure accurate rates before charging customers.
+- Email notifications for school approval/suspension and subscription-payment approval/rejection are implemented. Configure `MAIL_MAILER=smtp` plus `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` to deliver them; the example defaults to `MAIL_MAILER=log` for local development. SMS provider delivery, normalized relational tables for the remaining academic modules (which still use tenant-scoped generic records), end-to-end browser tests, backup/restore drills and a complete Bangla translation of every label/error remain to be completed. Library loans, inventory, fee instalments and outstanding-balance reconciliation have API coverage, but still need end-to-end browser verification.
 - Uploaded files require `php artisan storage:link` and a persistent storage disk in production. The Docker entrypoint/migrations, scheduler, storage persistence and PostgreSQL behaviour must be verified in the target environment.
 - The existing live Node.js app and root Render Blueprint are separate and remain unchanged. The Laravel portal has not been integrated with or substituted for the Node frontend. Keep PR #15 as draft and do not merge/deploy until migration and rollback steps are reviewed.
