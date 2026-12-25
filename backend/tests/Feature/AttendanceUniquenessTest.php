@@ -1,0 +1,63 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Plan;
+use App\Models\School;
+use App\Models\Student;
+use App\Models\Subscription;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class AttendanceUniquenessTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_student_cannot_receive_duplicate_attendance_for_the_same_date(): void
+    {
+        $plan = Plan::create([
+            'name' => 'Basic', 'code' => 'basic', 'monthly_price' => 499,
+            'currency' => 'BDT', 'student_limit' => 300,
+            'features' => ['all_modules'], 'is_active' => true,
+        ]);
+        $school = School::create([
+            'name' => 'Attendance School', 'slug' => 'attendance-school',
+            'email' => 'attendance-school@example.test', 'country_code' => 'BD',
+            'currency' => 'BDT', 'locale' => 'en', 'timezone' => 'Asia/Dhaka',
+            'status' => 'active',
+        ]);
+        Subscription::create([
+            'school_id' => $school->id, 'plan_id' => $plan->id, 'status' => 'trial',
+            'starts_at' => now()->subDay(), 'trial_ends_at' => now()->addDays(29),
+        ]);
+        $admin = User::create([
+            'school_id' => $school->id, 'name' => 'Attendance Admin',
+            'email' => 'attendance-admin@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'school_admin', 'is_active' => true,
+        ]);
+        $student = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'AT-1',
+            'name' => 'Attendance Student', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+
+        $payload = [
+            'title' => 'Daily attendance',
+            'record_date' => '2026-12-25',
+            'status' => 'present',
+            'payload' => ['student_id' => $student->id],
+        ];
+
+        $this->actingAs($admin, 'sanctum')->postJson('/api/records/attendance', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.record_date', '2026-12-25');
+
+        $this->postJson('/api/records/attendance', $payload)
+            ->assertStatus(409)
+            ->assertJsonFragment(['message' => 'An attendance record already exists for this student on this date.']);
+
+        $this->assertDatabaseCount('school_records', 1);
+    }
+}
