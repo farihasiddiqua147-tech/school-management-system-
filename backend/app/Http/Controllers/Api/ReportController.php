@@ -84,9 +84,11 @@ class ReportController extends Controller
             ->groupBy(fn ($payment) => (int) data_get($payment->payload, 'fee_record_id', 0))
             ->map(fn ($payments) => $payments->sum(fn ($payment) => (float) $payment->amount));
         $unpaidFees = $records['fees']->sum(function ($fee) use ($paidByFee): float {
+            if (!in_array($fee->status, ['unpaid', 'partial', 'active'], true)) return 0;
             $paid = (float) ($paidByFee[(int) $fee->id] ?? 0);
             return max(0, round((float) ($fee->amount ?? 0) - $paid, 2));
         });
+        $paidAmount = round($paymentsForBalance->sum(fn ($payment) => (float) $payment->amount), 2);
 
         return response()->json([
             'student' => $student,
@@ -102,7 +104,7 @@ class ReportController extends Controller
                 'percentage' => $totalPossible > 0 ? round(($marksObtained / $totalPossible) * 100, 2) : null,
                 'average_gpa' => $gpas->isNotEmpty() ? round($gpas->avg(), 2) : null,
                 'unpaid_fees' => round($unpaidFees, 2),
-                'paid_amount' => $records['payments']->where('status', 'paid')->sum('amount'),
+                'paid_amount' => $paidAmount,
             ],
             'records' => $records,
         ]);
