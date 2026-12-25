@@ -562,4 +562,54 @@ class TenantIsolationTest extends TestCase
         ]);
     }
 
+    public function test_teacher_dashboard_does_not_expose_school_wide_fee_totals(): void
+    {
+        [$school, $admin] = $this->makeSchool('teacher-dashboard');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $teacher = User::create([
+            'school_id' => $school->id,
+            'name' => 'Dashboard Teacher',
+            'email' => 'dashboard-teacher@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'teacher',
+            'is_active' => true,
+        ]);
+        SchoolRecord::create([
+            'school_id' => $school->id,
+            'created_by' => $admin->id,
+            'module' => 'fees',
+            'title' => 'Confidential fee total',
+            'amount' => 12500,
+            'status' => 'unpaid',
+        ]);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonMissingPath('counts.unpaid_fees')
+            ->assertJsonPath('counts.students', 0)
+            ->assertJsonStructure(['counts' => ['attendance_today', 'notices']]);
+    }
+
+    public function test_accountant_dashboard_includes_fee_totals_but_not_staff_or_attendance_totals(): void
+    {
+        [$school] = $this->makeSchool('accountant-dashboard');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $accountant = User::create([
+            'school_id' => $school->id,
+            'name' => 'Dashboard Accountant',
+            'email' => 'dashboard-accountant@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'accountant',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($accountant, 'sanctum')
+            ->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonStructure(['counts' => ['students', 'notices', 'unpaid_fees']])
+            ->assertJsonMissingPath('counts.staff')
+            ->assertJsonMissingPath('counts.attendance_today');
+    }
+
 }
