@@ -33,7 +33,7 @@ Never commit .env, secrets, tokens, real student records, or production database
 - Super Admin overview, searchable school directory, school approval and suspension.
 - A 30-day trial begins when a school is approved. Daily schools:expire-subscriptions command suspends expired trials and paid subscriptions while retaining school records.
 - Plan price, student limit and active/inactive management from Super Admin.
-- School portal with student create/edit/soft-deactivate, module-specific forms for classes, routines, attendance, homework, exams, results, fees, payments, notices and guardian records, role-based user accounts, and school settings/branding.
+- School portal with student create/edit/soft-deactivate, module-specific forms for classes, routines, attendance, homework, exams, results, fees, payments, notices and guardian records, role-based user accounts, printable student reports/marksheet summaries, and school settings/branding.
 - School-scoped student and generic module records. All tenant-owned reads and writes are scoped to the authenticated user's school_id.
 - Roles: super_admin, school_admin, teacher, student, guardian, accountant. Disabled accounts are rejected by protected API middleware, and Sanctum tokens expire after seven days by default. Student accounts must be linked to a student record; guardian accounts can link to multiple students; student/guardian access to attendance/homework/results is filtered to linked students.
 - School logo and cover upload (images only; logo up to 2 MB, cover up to 5 MB).
