@@ -47,6 +47,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
     Route::post('/support-tickets', [PlatformManagementController::class, 'createSupportTicket']);
     Route::patch('/support-tickets/{ticket}', [PlatformManagementController::class, 'updateSupportTicket']);
     Route::post('/identity-verification', [PlatformManagementController::class, 'submitIdentityRequest']);
+    Route::post('/coupons/validate', [PlatformManagementController::class, 'validateCoupon']);
 
     Route::prefix('/super-admin')->group(function (): void {
         Route::get('/settings', [PlatformManagementController::class, 'settings']);
