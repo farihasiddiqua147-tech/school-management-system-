@@ -54,7 +54,11 @@ class SchoolRecordController extends Controller
                 'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
                 'status' => ['required', Rule::in(['present', 'absent', 'late'])],
             ],
-            'homework' => ['payload.description' => ['required', 'string', 'max:5000']],
+            'homework' => [
+                'payload.description' => ['required', 'string', 'max:5000'],
+                'payload.class_name' => ['sometimes', 'nullable', 'string', 'max:100'],
+                'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+            ],
             'exams' => [
                 'payload.subject' => ['required', 'string', 'max:120'],
                 'payload.total_marks' => ['required', 'numeric', 'min:0.01'],
@@ -195,12 +199,28 @@ class SchoolRecordController extends Controller
             } else {
                 $studentIds = $request->user()->linkedStudents()->where('students.status', 'active')->pluck('students.id')->map(fn ($id) => (int) $id)->all();
             }
-            $query->where(function ($q) use ($studentIds): void {
-                if (!$studentIds) {
-                    $q->whereRaw('1 = 0');
-                    return;
-                }
+            $classNames = $module === 'homework' && $studentIds
+                ? Student::where('school_id', $schoolId)->whereIn('id', $studentIds)->where('status', 'active')
+                    ->pluck('class_name')->filter()->unique()->values()->all()
+                : [];
+
+            $query->where(function ($q) use ($studentIds, $classNames, $module): void {
                 foreach ($studentIds as $studentId) $q->orWhere('payload->student_id', $studentId);
+
+                // Homework may target one student, a class, or the whole school.
+                // Keep student-targeted work private while showing shared work to
+                // the appropriate class (or all students when no class is set).
+                if ($module === 'homework') {
+                    $q->orWhere(function ($shared) use ($classNames): void {
+                        $shared->whereNull('payload->student_id')
+                            ->where(function ($scope) use ($classNames): void {
+                                if ($classNames) $scope->whereIn('payload->class_name', $classNames);
+                                $scope->orWhereNull('payload->class_name');
+                            });
+                    });
+                }
+
+                if (!$studentIds) $q->whereRaw('1 = 0');
             });
         }
         // Students and guardians may read shared class materials only for
