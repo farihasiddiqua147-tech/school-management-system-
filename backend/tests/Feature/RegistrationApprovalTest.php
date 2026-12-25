@@ -25,6 +25,27 @@ class RegistrationApprovalTest extends TestCase
         ]);
     }
 
+    public function test_registration_rejects_case_insensitive_duplicate_email(): void
+    {
+        User::create([
+            'school_id' => null,
+            'name' => 'Existing Account',
+            'email' => 'Owner.MixedCase@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'super_admin',
+            'is_active' => true,
+        ]);
+
+        $this->postJson('/api/register-school', [
+            'school_name' => 'Duplicate Email School',
+            'owner_name' => 'Another Owner',
+            'email' => 'owner.mixedcase@example.test',
+            'password' => 'StrongPassword123!',
+            'password_confirmation' => 'StrongPassword123!',
+            'plan_code' => 'basic',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['email']);
+    }
+
     public function test_school_registration_waits_for_approval_and_does_not_issue_a_token(): void
     {
         $response = $this->postJson('/api/register-school', [
