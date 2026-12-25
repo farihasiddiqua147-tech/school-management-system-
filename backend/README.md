@@ -100,12 +100,25 @@ The Docker entrypoint runs migrations and seeds the plans/Super Admin on contain
 
 ## Production readiness and known gaps
 
+Before deploying the Laravel service, run `php artisan app:production-preflight` after setting production environment variables. It checks critical settings and exits non-zero when the environment is unsafe; it does not test network reachability, database migrations, email delivery, storage persistence, or browser workflows.
+
+An optional generic HTTPS SMS gateway adapter is available through `App\\Services\\SmsGateway`. It is disabled by default. Configure `SCHOOL_SMS_ENABLED=true`, `SCHOOL_SMS_ENDPOINT`, and `SCHOOL_SMS_TOKEN` only after confirming the provider's JSON contract (`to`, `message`, optional `from`). This adapter is not yet wired to school or payment events, so it does not currently send automatic school notifications. Never use a provider endpoint over plain HTTP or commit real credentials.
+
+### Backup and rollback checklist
+
+1. Before migration or upgrade, take a PostgreSQL backup with the provider's managed-backup/export facility or `pg_dump` using a least-privilege database account; store it outside the application container and verify the file is non-empty.
+2. Perform a restore drill into a separate, disposable PostgreSQL database and verify core tables and a sample school record. A backup that has not been restored is not a verified backup.
+3. Confirm the new service uses a separate database from the existing Node.js app. Do not point both applications at the same database.
+4. Verify uploaded-file persistence independently of the container lifecycle and retain a copy of uploaded assets before changing storage configuration.
+5. Keep the old Node service running until the Laravel app passes registration/approval, login/role isolation, student/attendance/results, fee payment, subscription renewal, password reset, upload, email, and mobile-browser checks. Rollback by routing users back to the old service; do not run destructive rollback migrations against shared production data.
+
+
 This branch is still a migration candidate, not a verified production replacement. Do not merge or deploy until the CI suite passes and the browser UI is tested on desktop and mobile.
 
 - The Laravel app has not been deployed, and its migrations have not been run against the production PostgreSQL database.
 - bKash/bank/Nagad processing remains manual reference submission. No live gateway API, settlement, refunds or webhook verification is configured.
 - Country-specific prices are supported, but an administrator must enter accurate plan overrides for each supported market; this code does not perform foreign-exchange conversion or determine country tax law.
 - Country-specific VAT rates can be configured, but this is not a tax-law engine. Confirm applicable tax treatment and configure accurate rates before charging customers.
-- Email notifications for school approval/suspension and subscription-payment approval/rejection are implemented. Configure `MAIL_MAILER=smtp` plus `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` to deliver them; the example defaults to `MAIL_MAILER=log` for local development. SMS provider delivery, normalized relational tables for the remaining academic modules (which still use tenant-scoped generic records), end-to-end browser tests, backup/restore drills and a complete Bangla translation of every label/error remain to be completed. Library loans, inventory, fee instalments and outstanding-balance reconciliation have API coverage, but still need end-to-end browser verification.
+- Email notifications for school approval/suspension and subscription-payment approval/rejection are implemented. Configure `MAIL_MAILER=smtp` plus `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` to deliver them; the example defaults to `MAIL_MAILER=log` for local development. SMS is not yet wired into school/payment events; normalized relational tables for the remaining academic modules (which still use tenant-scoped generic records), end-to-end browser tests, actual backup/restore drills and a complete Bangla translation of every label/error remain to be completed. Library loans, inventory, fee instalments and outstanding-balance reconciliation have API coverage, but still need end-to-end browser verification.
 - Uploaded files require `php artisan storage:link` and a persistent storage disk in production. The Docker entrypoint/migrations, scheduler, storage persistence and PostgreSQL behaviour must be verified in the target environment.
 - The existing live Node.js app and root Render Blueprint are separate and remain unchanged. The Laravel portal has not been integrated with or substituted for the Node frontend. Keep PR #15 as draft and do not merge/deploy until migration and rollback steps are reviewed.
