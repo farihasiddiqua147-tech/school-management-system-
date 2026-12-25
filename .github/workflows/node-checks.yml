@@ -1,7 +1,13 @@
 name: Node checks
+
+# The main CI workflow already runs the Node test suite. Keep this workflow
+# available for manual troubleshooting without duplicating every push.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
