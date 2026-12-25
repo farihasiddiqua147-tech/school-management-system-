@@ -53,3 +53,43 @@ for (const viewport of [
     await page.close();
   });
 }
+
+test('school registration, Super Admin approval, and school login work end to end', async () => {
+  const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
+  const ownerEmail = 'browser-e2e-owner@example.test';
+  const ownerPassword = 'School-Owner-Test-2026!';
+
+  await page.goto(baseURL + '/', { waitUntil: 'domcontentloaded' });
+  await page.locator('#form input[name="school_name"]').fill('Browser E2E Model School');
+  await page.locator('#form input[name="owner_name"]').fill('Browser E2E Owner');
+  await page.locator('#form input[name="email"]').fill(ownerEmail);
+  await page.locator('#country').selectOption('BD');
+  await page.locator('#currency').selectOption('BDT');
+  await page.locator('#registration-locale').selectOption('en');
+  await page.locator('#plan').selectOption('basic');
+  await page.locator('#form input[name="password"]').fill(ownerPassword);
+  await page.locator('#form input[name="password_confirmation"]').fill(ownerPassword);
+  await page.locator('#form button[type="submit"]').click();
+  await page.locator('#message:not(.hidden)').waitFor();
+  assert.match(await page.locator('#message').innerText(), /Registration received/i);
+
+  page.on('dialog', dialog => dialog.accept());
+  await page.goto(baseURL + '/super-admin-dashboard', { waitUntil: 'domcontentloaded' });
+  await page.locator('#email').fill('admin@example.test');
+  await page.locator('#password').fill('Browser-Test-Admin-Password-2026!');
+  await page.locator('#login-form button[type="submit"]').click();
+  await page.locator('#dashboard:not(.hidden)').waitFor();
+  const schoolRow = page.locator('#school-rows tr').filter({ hasText: 'Browser E2E Model School' });
+  await schoolRow.waitFor();
+  await schoolRow.locator('button[data-action="approve"]').click();
+  await page.locator('#message').filter({ hasText: 'School approved' }).waitFor();
+
+  await page.goto(baseURL + '/school-portal', { waitUntil: 'domcontentloaded' });
+  await page.locator('#email').fill(ownerEmail);
+  await page.locator('#password').fill(ownerPassword);
+  await page.locator('#login-form button[type="submit"]').click();
+  await page.locator('#app:not(.hidden)').waitFor();
+  assert.equal(await page.locator('#login').evaluate(el => el.classList.contains('hidden')), true);
+  assert.equal(await page.locator('#school-name').innerText(), 'Browser E2E Model School');
+  await page.close();
+});
