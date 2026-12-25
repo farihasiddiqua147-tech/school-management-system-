@@ -335,8 +335,8 @@ class SchoolRecordController extends Controller
         if ($module === 'library') {
             $data['payload'] = (array) ($data['payload'] ?? []);
             $total = (int) ($data['payload']['copies_total'] ?? 0);
-            $available = array_key_exists('copies_available', $data['payload'])
-                ? (int) $data['payload']['copies_available']
+            $available = $request->exists('payload.copies_available')
+                ? (int) $request->input('payload.copies_available')
                 : $total;
             abort_unless($available <= $total, 422, 'Available copies cannot exceed total copies.');
             $data['payload']['copies_available'] = $available;
