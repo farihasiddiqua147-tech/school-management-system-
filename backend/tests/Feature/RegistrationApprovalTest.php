@@ -90,6 +90,7 @@ class RegistrationApprovalTest extends TestCase
 
         $school = School::where('slug', 'new-learning-school')->firstOrFail();
         $this->assertSame('pending_approval', $school->subscription->status);
+        $this->assertSame('owner@example.test', User::where('school_id', $school->id)->value('email'));
         $this->postJson('/api/login', ['email' => 'owner@example.test', 'password' => 'StrongPassword123!'])->assertForbidden();
     }
 
