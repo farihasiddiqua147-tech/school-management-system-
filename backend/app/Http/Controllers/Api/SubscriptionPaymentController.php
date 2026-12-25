@@ -74,21 +74,33 @@ class SubscriptionPaymentController extends Controller
         );
 
         $payment = DB::transaction(function () use ($user, $plan, $pricing, $coupon, $discount, $vatAmount, $data): SubscriptionPaymentRequest {
-            $invoice = SchoolSubscriptionInvoice::create([
-                'invoice_number' => 'SCH-'.$user->school_id.'-INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4)),
-                'school_id' => $user->school_id,
-                'subscription_id' => $user->school->subscription?->id,
-                'plan_id' => $plan->id,
-                'amount' => $data['amount'],
-                'currency' => strtoupper($data['currency']),
-                'discount_amount' => $discount,
-                'vat_amount' => $vatAmount,
-                'coupon_code' => $coupon?->code,
-                'status' => 'issued',
-                'due_at' => now()->addDays(7),
-                'created_by' => $user->id,
-                'metadata' => ['source' => 'school_renewal_request', 'payment_method' => $data['method']],
-            ]);
+            $invoice = SchoolSubscriptionInvoice::where('school_id', $user->school_id)
+                ->where('plan_id', $plan->id)
+                ->where('amount', $data['amount'])
+                ->where('currency', strtoupper($data['currency']))
+                ->where('discount_amount', $discount)
+                ->where('vat_amount', $vatAmount)
+                ->where('coupon_code', $coupon?->code)
+                ->where('status', 'issued')
+                ->latest()
+                ->first();
+            if (!$invoice) {
+                $invoice = SchoolSubscriptionInvoice::create([
+                    'invoice_number' => 'SCH-'.$user->school_id.'-INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4)),
+                    'school_id' => $user->school_id,
+                    'subscription_id' => $user->school->subscription?->id,
+                    'plan_id' => $plan->id,
+                    'amount' => $data['amount'],
+                    'currency' => strtoupper($data['currency']),
+                    'discount_amount' => $discount,
+                    'vat_amount' => $vatAmount,
+                    'coupon_code' => $coupon?->code,
+                    'status' => 'issued',
+                    'due_at' => now()->addDays(7),
+                    'created_by' => $user->id,
+                    'metadata' => ['source' => 'school_renewal_request', 'payment_method' => $data['method']],
+                ]);
+            }
             return SubscriptionPaymentRequest::create([
                 'school_id' => $user->school_id,
                 'plan_id' => $plan->id,
