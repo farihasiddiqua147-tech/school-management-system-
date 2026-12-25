@@ -14,12 +14,6 @@ return new class extends Migration {
             $table->string('footer_text', 300)->nullable();
         });
 
-        Schema::table('subscription_payment_requests', function (Blueprint $table): void {
-            $table->foreignId('coupon_id')->nullable()->after('plan_id')->constrained('platform_coupons')->nullOnDelete();
-            $table->string('coupon_code', 40)->nullable();
-            $table->decimal('discount_amount', 12, 2)->default(0);
-        });
-
         Schema::create('platform_coupons', function (Blueprint $table): void {
             $table->id();
             $table->string('code', 40)->unique();
@@ -35,6 +29,12 @@ return new class extends Migration {
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->index(['is_active', 'starts_at', 'ends_at']);
+        });
+
+        Schema::table('subscription_payment_requests', function (Blueprint $table): void {
+            $table->foreignId('coupon_id')->nullable()->constrained('platform_coupons')->nullOnDelete();
+            $table->string('coupon_code', 40)->nullable();
+            $table->decimal('discount_amount', 12, 2)->default(0);
         });
 
         Schema::create('school_support_tickets', function (Blueprint $table): void {
