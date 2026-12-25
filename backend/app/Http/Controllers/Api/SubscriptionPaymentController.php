@@ -67,13 +67,17 @@ class SubscriptionPaymentController extends Controller
             422,
             'Payment amount and currency must match the selected plan after any valid coupon discount.'
         );
-        abort_if(
-            SubscriptionPaymentRequest::where('school_id', $user->school_id)->where('status', 'pending')->exists(),
-            409,
-            'A subscription payment request is already awaiting review.'
-        );
-
         $payment = DB::transaction(function () use ($user, $plan, $pricing, $coupon, $discount, $vatAmount, $data): SubscriptionPaymentRequest {
+            // Serialize requests for the same school and check inside the
+            // transaction, preventing two simultaneous submissions from creating
+            // multiple pending references/invoices for one renewal.
+            School::whereKey($user->school_id)->lockForUpdate()->firstOrFail();
+            abort_if(
+                SubscriptionPaymentRequest::where('school_id', $user->school_id)->where('status', 'pending')->exists(),
+                409,
+                'A subscription payment request is already awaiting review.'
+            );
+
             $invoice = SchoolSubscriptionInvoice::where('school_id', $user->school_id)
                 ->where('plan_id', $plan->id)
                 ->where('amount', $data['amount'])
