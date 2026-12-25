@@ -115,6 +115,8 @@ class SchoolRecordController extends Controller
                 'status' => ['sometimes', 'required', Rule::in(['present', 'absent', 'late'])],
             ],
             'homework' => [
+                'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+                'payload.class_name' => ['sometimes', 'nullable', 'string', 'max:100'],
                 'payload.description' => ['sometimes', 'required', 'string', 'max:5000'],
                 'payload.due_date' => ['sometimes', 'nullable', 'date'],
             ],
