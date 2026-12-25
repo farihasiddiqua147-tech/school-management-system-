@@ -75,6 +75,19 @@ php artisan schedule:run
 
 For Render, configure a Cron Job service that runs cd backend && php artisan schedule:run every minute, with the same environment variables and database as the web service. Do not rely on the scheduler until its cron job is deployed and verified.
 
+
+## Deployment preparation (not deployed yet)
+
+The root Render Blueprint currently belongs to the existing Node.js service. Do not replace it with the Laravel configuration. Create a **separate** Render Docker web service with root directory backend, Dockerfile path ./Dockerfile, and Docker context .. Create a separate managed PostgreSQL database for this service.
+
+Configure these environment variables in the new service:
+- APP_ENV=production, APP_DEBUG=false, APP_URL=https://your-new-service-host, and a valid APP_KEY.
+- DB_CONNECTION=pgsql and DB_URL set to the new PostgreSQL connection string.
+- SUPER_ADMIN_EMAIL and a strong SUPER_ADMIN_PASSWORD.
+- SANCTUM_EXPIRATION=10080, FILESYSTEM_DISK=public, and LOG_LEVEL=info.
+
+The Docker entrypoint runs migrations and seeds the plans/Super Admin on container startup. The Docker image requires a persistent disk mounted at /var/www/html/storage/app/public for uploaded school logos and covers. Also configure a Render Cron Job using the same database and environment that runs php artisan schedule:run every minute. Keep the Node service and its database intact until the Laravel service has been tested and a rollback plan is ready.
+
 ## Production limitations — do not deploy blindly
 
 This is a growing migration branch, not yet a verified production replacement. Automated tests and CI must pass before deployment. Payment verification is manual; there is no live bKash/payment gateway integration. Plan prices are currently seeded in BDT, so country-specific currency selection does not yet convert plan prices or enable international settlement. The modules use a generic tenant-scoped record schema for several school workflows; dedicated relational workflows, GPA/grading calculations, receipt printing, guardian-to-multiple-student linking, email/SMS providers, audit trail, backups, and comprehensive end-to-end/browser tests still need further work. The legacy Node.js frontend has not been removed or merged into this Laravel app. The Laravel portal pages are the first replacement UI, and must be browser-tested on desktop and mobile before production. Keep the existing live service unchanged until a migration and rollback plan is tested.
