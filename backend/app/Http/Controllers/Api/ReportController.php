@@ -21,12 +21,19 @@ class ReportController extends Controller
         abort_unless($studentId > 0 && $feeId > 0, 422, 'Payment is missing its student or fee reference.');
         $student = Student::where('school_id', $user->school_id)->whereKey($studentId)->firstOrFail();
         $fee = SchoolRecord::where('school_id', $user->school_id)->where('module', 'fees')->whereKey($feeId)->firstOrFail();
+        $paidAmount = round((float) SchoolRecord::where('school_id', $user->school_id)
+            ->where('module', 'payments')
+            ->where('payload->fee_record_id', $fee->id)
+            ->sum('amount'), 2);
+        $balanceDue = in_array($fee->status, ['unpaid', 'partial', 'active'], true)
+            ? round(max(0, (float) ($fee->amount ?? 0) - $paidAmount), 2)
+            : 0.0;
         return response()->json(['data' => [
             'receipt_number' => strtoupper($user->school->slug).'-RCPT-'.$payment->id,
             'issued_at' => now()->toISOString(),
             'school' => ['name' => $user->school->name, 'email' => $user->school->email, 'phone' => $user->school->phone, 'currency' => $user->school->currency],
             'student' => ['name' => $student->name, 'admission_number' => $student->admission_number, 'class_name' => $student->class_name, 'section' => $student->section],
-            'fee' => ['title' => $fee->title, 'amount' => $fee->amount, 'status' => $fee->status, 'due_date' => data_get($fee->payload, 'due_date')],
+            'fee' => ['title' => $fee->title, 'amount' => $fee->amount, 'paid_amount' => $paidAmount, 'balance_due' => $balanceDue, 'status' => $fee->status, 'due_date' => data_get($fee->payload, 'due_date')],
             'payment' => ['amount' => $payment->amount, 'record_date' => $payment->record_date, 'title' => $payment->title, 'transaction_reference' => data_get($payment->payload, 'transaction_reference'), 'payment_method' => data_get($payment->payload, 'payment_method')],
         ]]);
     }
