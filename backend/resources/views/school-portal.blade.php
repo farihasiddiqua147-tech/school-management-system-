@@ -54,6 +54,7 @@ $('view').querySelectorAll('button[data-edit-student]').forEach(b=>b.onclick=asy
 }
 $('view').querySelectorAll('button[data-deactivate-student]').forEach(b=>b.onclick=async()=>{if(!confirm('Mark this student inactive? The record will be retained.'))return;try{await api('/students/'+b.dataset.deactivateStudent,{method:'DELETE'});msg('Student marked inactive.');await studentsView()}catch(e){msg(e.message,true)}});
 }
+async function recordsView(module){
 const moduleFields={
  attendance:[['student_id','Student','student','',true]],
  homework:[['student_id','Student','student','',false],['description','Description','textarea','',true],['due_date','Due date','date','',false]],
