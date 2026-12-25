@@ -141,17 +141,18 @@ const viewPhrases={
 'Cover image file is too large.':'কভার ছবির ফাইলের আকার বেশি।'
 };
 function translateVisibleView(){
- const root=$('view');if(!root)return;
+ const roots=[$('view'),$('login')].filter(Boolean);
  const translateText=(raw)=>{const trimmed=String(raw??'').trim();return lang==='bn'&&viewPhrases[trimmed]?String(raw).replace(trimmed,viewPhrases[trimmed]):raw};
- const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
- const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
- for(const node of nodes)node.nodeValue=translateText(node.nodeValue);
- // Translate common form attributes too; translating text nodes alone left
- // English placeholders and accessible labels visible in Bangla mode.
- root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el=>{
-  for(const attr of ['placeholder','title','aria-label'])if(el.hasAttribute(attr))el.setAttribute(attr,translateText(el.getAttribute(attr)));
- });
- root.querySelectorAll('option').forEach(option=>{option.textContent=translateText(option.textContent)});
+ for(const root of roots){
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+  for(const node of nodes)node.nodeValue=translateText(node.nodeValue);
+  // Translate form attributes and options as well as visible text.
+  root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el=>{
+   for(const attr of ['placeholder','title','aria-label'])if(el.hasAttribute(attr))el.setAttribute(attr,translateText(el.getAttribute(attr)));
+  });
+  root.querySelectorAll('option').forEach(option=>{option.textContent=translateText(option.textContent)});
+ }
 }
 function msg(text,error=false,id='message'){const value=String(text||'');$(id).textContent=lang==='bn'?(viewPhrases[value]||names.bn[value]||value):value;$(id).classList.toggle('error',!!error)}
 async function api(path,opts={}){const headers={'Accept':'application/json',...(token?{'Authorization':'Bearer '+token}:{})};if(!(opts.body instanceof FormData))headers['Content-Type']='application/json';const r=await fetch('/api'+path,{...opts,headers:{...headers,...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.message||Object.values(d.errors||{}).flat().join(' ')||'Request failed ('+r.status+')');return d}
@@ -272,7 +273,7 @@ async function settingsView(){if(user.role!=='school_admin')throw new Error('Onl
 $('settings-form').onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));try{data.grading_scheme=JSON.parse(data.grading_scheme);const d=await api('/school',{method:'PATCH',body:JSON.stringify(data)});school=d.school;branding();msg(d.message)}catch(err){msg(err.message==='Unexpected end of JSON input'?'Grading scheme must be valid JSON.':err.message,true)}};$('branding-form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);if(!fd.get('logo').size)fd.delete('logo');if(!fd.get('cover').size)fd.delete('cover');try{const d=await api('/school/branding',{method:'POST',body:fd});school=d.school;branding();msg(d.message)}catch(err){msg(err.message,true)}}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();msg('Signing in…',false,'login-message');try{const d=await api('/login',{method:'POST',body:JSON.stringify({email:$('email').value,password:$('password').value})});token=d.token;sessionStorage.setItem('schoolPortalToken',token);await start()}catch(err){msg(err.message,true,'login-message')}});
 $('logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST'})}catch{}token='';sessionStorage.removeItem('schoolPortalToken');user=null;school=null;show(false);msg('You have been logged out.','','login-message')});
-$('language').addEventListener('change',()=>{languageSelected=true;lang=$('language').value;document.documentElement.lang=lang;$('login-title').textContent=lang==='bn'?'স্কুল পোর্টাল':'School Portal';$('login-subtitle').textContent=lang==='bn'?'আপনার স্কুল অ্যাকাউন্ট দিয়ে লগইন করুন.':'Sign in with your school account.';renderNav();if(!$('app').classList.contains('hidden'))openView(view);else{if(lang==='bn'){$('login-subtitle').textContent='আপনার স্কুল অ্যাকাউন্ট দিয়ে লগইন করুন.';$('email-label').textContent='ইমেইল';$('password-label').textContent='পাসওয়ার্ড';$('login-button').textContent='লগইন'}else{$('login-subtitle').textContent='Sign in with your school account.';$('email-label').textContent='Email';$('password-label').textContent='Password';$('login-button').textContent='Sign in'}}});
+$('language').addEventListener('change',()=>{languageSelected=true;lang=$('language').value;document.documentElement.lang=lang;$('login-title').textContent=lang==='bn'?'স্কুল পোর্টাল':'School Portal';$('login-subtitle').textContent=lang==='bn'?'আপনার স্কুল অ্যাকাউন্ট দিয়ে লগইন করুন.':'Sign in with your school account.';renderNav();if(!$('app').classList.contains('hidden'))openView(view);else{if(lang==='bn'){$('login-subtitle').textContent='আপনার স্কুল অ্যাকাউন্ট দিয়ে লগইন করুন.';$('email-label').textContent='ইমেইল';$('password-label').textContent='পাসওয়ার্ড';$('login-button').textContent='লগইন'}else{$('login-subtitle').textContent='Sign in with your school account.';$('email-label').textContent='Email';$('password-label').textContent='Password';$('login-button').textContent='Sign in'}translateVisibleView()}});
 loadPlatformBranding();if(token){start().catch(e=>{token='';sessionStorage.removeItem('schoolPortalToken');show(false);msg(e.message,true,'login-message')})}else show(false);
 })();
 </script></body></html>
