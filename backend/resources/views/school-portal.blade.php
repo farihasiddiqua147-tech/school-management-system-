@@ -149,6 +149,20 @@ const viewPhrases={
 'The selected student id is invalid.':'নির্বাচিত শিক্ষার্থী আইডি সঠিক নয়।',
 'The amount field is required.':'পরিমাণের ঘরটি পূরণ করতে হবে।',
 'The title field is required.':'শিরোনামের ঘরটি পূরণ করতে হবে।'
+
+'Book catalogue, loans and returns.':'বইয়ের তালিকা, ধার দেওয়া ও ফেরত নেওয়া।',
+'Add book':'নতুন বই যোগ করুন','Title':'শিরোনাম','Author':'লেখক','ISBN':'ISBN','Category':'বিভাগ',
+'Total copies':'মোট কপি','Issue book':'বই ধার দিন','Book':'বই','Student':'শিক্ষার্থী',
+'Issue date':'ধার দেওয়ার তারিখ','Due date':'ফেরতের শেষ তারিখ','Books':'বইয়ের তালিকা','Loans':'ধারের তালিকা',
+'Issued':'ধার দেওয়া হয়েছে','Due':'ফেরতের তারিখ','Returned':'ফেরত নেওয়া হয়েছে','Mark returned':'ফেরত হিসেবে চিহ্নিত করুন',
+'Book added.':'বই যোগ করা হয়েছে।','Book issued.':'বই ধার দেওয়া হয়েছে।','Book return recorded.':'বই ফেরত নেওয়া হয়েছে।',
+'Track school supplies and available stock.':'স্কুলের সরঞ্জাম ও মজুতের হিসাব রাখুন।',
+'Add inventory item':'নতুন ইনভেন্টরি আইটেম যোগ করুন','Item name':'আইটেমের নাম','Quantity':'পরিমাণ','Unit':'একক','Notes':'নোট',
+'Save quantity':'পরিমাণ সংরক্ষণ করুন','Delete this inventory item?':'এই ইনভেন্টরি আইটেমটি মুছে ফেলবেন?',
+'Inventory item added.':'ইনভেন্টরি আইটেম যোগ করা হয়েছে।','Stock quantity updated.':'মজুতের পরিমাণ হালনাগাদ হয়েছে।',
+'Inventory item deleted.':'ইনভেন্টরি আইটেম মুছে ফেলা হয়েছে।',
+'The library module is not included in the current subscription plan.':'বর্তমান সাবস্ক্রিপশন প্ল্যানে লাইব্রেরি মডিউল নেই।',
+'The inventory module is not included in the current subscription plan.':'বর্তমান সাবস্ক্রিপশন প্ল্যানে ইনভেন্টরি মডিউল নেই।',
 };
 function translateVisibleView(){
  const roots=[$('view')].filter(Boolean);
