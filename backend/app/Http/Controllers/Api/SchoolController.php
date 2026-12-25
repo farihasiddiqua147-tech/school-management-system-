@@ -38,11 +38,12 @@ class SchoolController extends Controller
         if ($fees->isEmpty()) return 0.0;
 
         // Aggregate payment rows once instead of issuing one query per fee.
+        $feeIds = $fees->pluck('id')->map(fn ($id) => (int) $id)->all();
         $paidByFee = SchoolRecord::where('school_id', $schoolId)
             ->where('module', 'payments')
             ->where('status', 'paid')
-            ->whereIn('payload->fee_record_id', $fees->pluck('id')->all())
             ->get(['amount', 'payload'])
+            ->filter(fn (SchoolRecord $payment) => in_array((int) data_get($payment->payload, 'fee_record_id'), $feeIds, true))
             ->groupBy(fn (SchoolRecord $payment) => (int) data_get($payment->payload, 'fee_record_id'))
             ->map(fn ($payments) => $payments->sum(fn (SchoolRecord $payment) => (float) $payment->amount));
 
