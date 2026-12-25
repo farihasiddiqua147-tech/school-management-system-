@@ -388,4 +388,32 @@ class TenantIsolationTest extends TestCase
         $this->assertTrue($studentUser->fresh()->is_active);
     }
 
+    public function test_inactive_student_record_cannot_have_its_login_reenabled(): void
+    {
+        [$school, $admin] = $this->makeSchool('mu');
+        $student = Student::create([
+            'school_id' => $school->id,
+            'admission_number' => 'MU-1',
+            'name' => 'Inactive Student',
+            'class_name' => 'Class 1',
+            'status' => 'inactive',
+        ]);
+        $studentUser = User::create([
+            'school_id' => $school->id,
+            'student_id' => $student->id,
+            'name' => $student->name,
+            'email' => 'inactive-student-login@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'student',
+            'is_active' => false,
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/users/'.$studentUser->id.'/status', ['is_active' => true])
+            ->assertUnprocessable()
+            ->assertJsonFragment(['message' => 'Reactivate the student record before enabling this login.']);
+
+        $this->assertFalse($studentUser->fresh()->is_active);
+    }
+
 }
