@@ -26,21 +26,30 @@ class SchoolController extends Controller
         return response()->json(['school' => $this->school($request)->load('subscription.plan')]);
     }
 
-    private function outstandingFeeTotal(int $schoolId): float
+    private function outstandingFeeTotal(int $schoolId, ?array $studentIds = null): float
     {
-        return (float) SchoolRecord::where('school_id', $schoolId)
-            ->where('module', 'fees')
-            ->whereIn('status', ['unpaid', 'active', 'partial'])
-            ->get()
-            ->sum(function (SchoolRecord $fee) use ($schoolId): float {
-                $paid = (float) SchoolRecord::where('school_id', $schoolId)
-                    ->where('module', 'payments')
-                    ->where('status', 'paid')
-                    ->where('payload->fee_record_id', $fee->id)
-                    ->sum('amount');
+        if ($studentIds !== null && !$studentIds) return 0.0;
 
-                return max(0, round((float) $fee->amount - $paid, 2));
-            });
+        $feesQuery = SchoolRecord::where('school_id', $schoolId)
+            ->where('module', 'fees')
+            ->whereIn('status', ['unpaid', 'active', 'partial']);
+        if ($studentIds !== null) $feesQuery->whereIn('payload->student_id', $studentIds);
+        $fees = $feesQuery->get(['id', 'amount']);
+        if ($fees->isEmpty()) return 0.0;
+
+        // Aggregate payment rows once instead of issuing one query per fee.
+        $paidByFee = SchoolRecord::where('school_id', $schoolId)
+            ->where('module', 'payments')
+            ->where('status', 'paid')
+            ->whereIn('payload->fee_record_id', $fees->pluck('id')->all())
+            ->get(['amount', 'payload'])
+            ->groupBy(fn (SchoolRecord $payment) => (int) data_get($payment->payload, 'fee_record_id'))
+            ->map(fn ($payments) => $payments->sum(fn (SchoolRecord $payment) => (float) $payment->amount));
+
+        return (float) $fees->sum(function (SchoolRecord $fee) use ($paidByFee): float {
+            $paid = (float) ($paidByFee[(int) $fee->id] ?? 0);
+            return max(0, round((float) $fee->amount - $paid, 2));
+        });
     }
 
     public function dashboard(Request $request): JsonResponse
@@ -54,22 +63,17 @@ class SchoolController extends Controller
                 ? ($user->student_id ? [(int) $user->student_id] : [])
                 : $user->linkedStudents()->where('students.status', 'active')->pluck('students.id')->map(fn ($id) => (int) $id)->all();
             $attendance = SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', $schoolToday);
-            $fees = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active', 'partial']);
             if ($studentIds) {
                 $attendance->where(function ($q) use ($studentIds): void {
                     foreach ($studentIds as $studentId) $q->orWhere('payload->student_id', $studentId);
                 });
-                $fees->where(function ($q) use ($studentIds): void {
-                    foreach ($studentIds as $studentId) $q->orWhere('payload->student_id', $studentId);
-                });
             } else {
                 $attendance->whereRaw('1 = 0');
-                $fees->whereRaw('1 = 0');
             }
             $counts = [
                 'students' => count($studentIds),
                 'attendance_today' => $attendance->count(),
-                'unpaid_fees' => $fees->get()->sum(function (SchoolRecord $fee) use ($schoolId): float { $paid = (float) SchoolRecord::where('school_id', $schoolId)->where('module', 'payments')->where('payload->fee_record_id', $fee->id)->sum('amount'); return max(0, (float) $fee->amount - $paid); }),
+                'unpaid_fees' => $this->outstandingFeeTotal($schoolId, $studentIds),
                 'notices' => SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
             ];
             return response()->json(['school' => $school, 'counts' => $counts]);
@@ -86,7 +90,7 @@ class SchoolController extends Controller
                 ->whereIn('role', ['teacher', 'accountant', 'guardian'])
                 ->where('is_active', true)->count();
             $counts['attendance_today'] = SchoolRecord::where('school_id', $schoolId)
-                ->where('module', 'attendance')->whereDate('record_date', today())->count();
+                ->where('module', 'attendance')->whereDate('record_date', $schoolToday)->count();
             $counts['unpaid_fees'] = $this->outstandingFeeTotal($schoolId);
         } elseif ($user->role === 'teacher') {
             $counts['attendance_today'] = SchoolRecord::where('school_id', $schoolId)
