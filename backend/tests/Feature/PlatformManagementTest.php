@@ -8,6 +8,8 @@ use App\Models\PlatformSetting;
 use App\Models\PlatformSecurityAlert;
 use App\Models\School;
 use App\Models\SchoolIdentityVerificationRequest;
+use App\Models\SchoolRecord;
+use App\Models\Student;
 use App\Models\SchoolSupportTicket;
 use App\Models\Subscription;
 use App\Models\User;
@@ -172,6 +174,47 @@ class PlatformManagementTest extends TestCase
             'message' => 'We are reviewing the issue.',
             'author_role' => 'super_admin',
         ]);
+    }
+
+    public function test_accountant_can_get_a_tenant_scoped_printable_fee_receipt(): void
+    {
+        $this->plan();
+        $school = $this->school('receipt-school');
+        $accountant = $this->user($school->id, 'receipt-accountant@example.test', 'accountant');
+        $student = Student::create([
+            'school_id' => $school->id,
+            'admission_number' => 'ADM-001',
+            'name' => 'Receipt Student',
+            'class_name' => 'Class 5',
+            'section' => 'A',
+            'status' => 'active',
+        ]);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id,
+            'created_by' => $accountant->id,
+            'module' => 'fees',
+            'title' => 'Monthly fee',
+            'payload' => ['student_id' => $student->id, 'fee_type' => 'Monthly'],
+            'record_date' => now()->toDateString(),
+            'amount' => 500,
+            'status' => 'paid',
+        ]);
+        $payment = SchoolRecord::create([
+            'school_id' => $school->id,
+            'created_by' => $accountant->id,
+            'module' => 'payments',
+            'title' => 'Monthly fee payment',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id, 'transaction_reference' => 'CASH-001', 'payment_method' => 'cash'],
+            'record_date' => now()->toDateString(),
+            'amount' => 500,
+            'status' => 'paid',
+        ]);
+
+        $this->actingAs($accountant, 'sanctum')->getJson('/api/reports/fee-receipts/'.$payment->id)
+            ->assertOk()
+            ->assertJsonPath('data.student.name', 'Receipt Student')
+            ->assertJsonPath('data.fee.title', 'Monthly fee')
+            ->assertJsonPath('data.payment.amount', '500.00');
     }
 
     public function test_super_admin_can_review_school_identity_verification_and_security_alerts(): void
