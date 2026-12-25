@@ -69,4 +69,12 @@ class PasswordResetTest extends TestCase
         ])->assertUnprocessable()
             ->assertJsonPath('message', 'This password reset link is invalid or expired.');
     }
+    public function test_password_reset_page_renders(): void
+    {
+        $this->get('/password/reset/example-token?email=reset%40example.test')
+            ->assertOk()
+            ->assertSee('Choose a new password')
+            ->assertSee('reset@example.test');
+    }
+
 }
