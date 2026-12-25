@@ -827,6 +827,10 @@ class TenantIsolationTest extends TestCase
             ->assertJsonFragment(['title' => 'Student notice'])
             ->assertJsonFragment(['title' => 'Legacy general notice'])
             ->assertJsonMissing(['title' => 'Teacher-only notice']);
+
+        $this->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('counts.notices', 3);
     }
 
     public function test_fee_receipt_rejects_payment_for_a_different_student(): void
