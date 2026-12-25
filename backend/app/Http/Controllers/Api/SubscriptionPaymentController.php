@@ -64,6 +64,9 @@ class SubscriptionPaymentController extends Controller
         $payment = SubscriptionPaymentRequest::create([
             'school_id' => $user->school_id,
             'plan_id' => $plan->id,
+            'coupon_id' => $coupon?->id,
+            'coupon_code' => $coupon?->code,
+            'discount_amount' => $discount,
             'method' => $data['method'],
             'transaction_reference' => trim($data['transaction_reference']),
             'amount' => $data['amount'],
