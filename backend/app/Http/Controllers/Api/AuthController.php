@@ -92,7 +92,7 @@ class AuthController extends Controller
 
         return response()->json([
             'token' => $user->createToken('school-login')->plainTextToken,
-            'user' => $user->load(['school.subscription.plan', 'student']),
+            'user' => $user->load(['school.subscription.plan', 'student', 'linkedStudents']),
         ]);
     }
 
