@@ -14,6 +14,12 @@ class SchoolApprovalFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     private function superAdmin(): User
     {
         return User::create([
@@ -76,7 +82,6 @@ class SchoolApprovalFlowTest extends TestCase
         $this->assertTrue($subscription->trial_ends_at->equalTo(Carbon::now()->addDays(30)));
         $this->assertTrue($subscription->approved_at->equalTo(Carbon::now()));
 
-        Carbon::setTestNow();
     }
 
     public function test_already_approved_school_cannot_be_approved_twice(): void
