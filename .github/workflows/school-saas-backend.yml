@@ -34,6 +34,8 @@ jobs:
       - run: php artisan key:generate
       - run: php artisan route:list
       - run: composer test
+      - run: find app database/migrations routes tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: node scripts/check-blade-js.mjs
       - run: php -l app/Http/Controllers/Api/AuthController.php
       - run: php -l app/Http/Controllers/Api/SuperAdminController.php
       - run: php -l app/Http/Controllers/Api/StudentController.php
