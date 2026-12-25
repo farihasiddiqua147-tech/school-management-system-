@@ -71,4 +71,30 @@ class TenantIsolationTest extends TestCase
 
         $this->actingAs($admin, 'sanctum')->getJson('/api/students')->assertForbidden();
     }
+
+
+    public function test_plan_restrictions_block_unincluded_modules(): void
+    {
+        [$school, $admin] = $this->makeSchool('zeta');
+        $this->actingAs($admin, 'sanctum')->getJson('/api/records/homework')->assertForbidden();
+    }
+
+    public function test_disabled_account_cannot_use_an_existing_authenticated_session(): void
+    {
+        [$school, $admin] = $this->makeSchool('eta');
+        $admin->update(['is_active' => false]);
+        $this->actingAs($admin, 'sanctum')->getJson('/api/students')->assertForbidden();
+    }
+
+    public function test_student_limit_is_enforced_by_the_selected_plan(): void
+    {
+        [$school, $admin] = $this->makeSchool('theta');
+        $school->subscription->plan->update(['student_limit' => 1]);
+        Student::create(['school_id' => $school->id, 'admission_number' => 'TH-1', 'name' => 'Existing Student', 'class_name' => 'Class 1', 'status' => 'active']);
+
+        $this->actingAs($admin, 'sanctum')->postJson('/api/students', [
+            'admission_number' => 'TH-2', 'name' => 'Extra Student', 'class_name' => 'Class 1',
+        ])->assertUnprocessable()->assertJsonFragment(['message' => 'Your current plan student limit has been reached. Upgrade the plan to add more students.']);
+    }
+
 }
