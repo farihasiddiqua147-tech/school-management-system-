@@ -218,6 +218,32 @@ class TenantIsolationTest extends TestCase
     }
 
 
+    public function test_student_report_calculates_outstanding_balance_after_partial_payment(): void
+    {
+        [$school, $admin] = $this->makeSchool('partial-report');
+        $school->subscription->plan->update(['features' => ['all_modules']]);
+        $student = Student::create([
+            'school_id' => $school->id, 'admission_number' => 'PR-1',
+            'name' => 'Partial Payment Student', 'class_name' => 'Class 1', 'status' => 'active',
+        ]);
+        $fee = SchoolRecord::create([
+            'school_id' => $school->id, 'created_by' => $admin->id, 'module' => 'fees',
+            'title' => 'Term fee', 'payload' => ['student_id' => $student->id],
+            'amount' => 250, 'status' => 'unpaid',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')->postJson('/api/records/payments', [
+            'title' => 'Partial term fee payment', 'amount' => 100, 'status' => 'paid',
+            'payload' => ['student_id' => $student->id, 'fee_record_id' => $fee->id],
+        ])->assertCreated();
+
+        $this->assertSame('partial', $fee->fresh()->status);
+
+        $this->getJson('/api/reports/students/'.$student->id)
+            ->assertOk()
+            ->assertJsonPath('summary.unpaid_fees', 150);
+    }
+
     public function test_teacher_and_accountant_write_permissions_match_their_modules(): void
     {
         [$school, $admin] = $this->makeSchool('role-matrix');
