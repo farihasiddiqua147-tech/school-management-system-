@@ -17,6 +17,10 @@ php artisan migrate --seed
 php artisan serve
 ```
 
+## Super-admin dashboard
+
+After the Laravel app is running, open `/super-admin-dashboard`. Sign in with the super-admin account configured using `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` before running `php artisan db:seed`. The dashboard loads pending registrations from the protected API and provides approve/suspend actions. Approving starts a fresh 30-day trial; suspending retains school records. This UI is a starter and should receive automated browser/API tests and a security review before production use.
+
 ## Initial API
 - `GET /api/health` — health check
 - `GET /api/plans` — active plans
