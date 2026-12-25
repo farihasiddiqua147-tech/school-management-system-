@@ -138,7 +138,17 @@ const viewPhrases={
 'Please complete all required fields.':'অনুগ্রহ করে সব আবশ্যক ঘর পূরণ করুন।',
 'Invalid grading scheme JSON.':'গ্রেডিং স্কিমের JSON সঠিক নয়।',
 'Logo file is too large.':'লোগো ফাইলের আকার বেশি।',
-'Cover image file is too large.':'কভার ছবির ফাইলের আকার বেশি।'
+'Cover image file is too large.':'কভার ছবির ফাইলের আকার বেশি।',
+'The given data was invalid.':'দেওয়া তথ্য সঠিক নয়।',
+'The name field is required.':'নামের ঘরটি পূরণ করতে হবে।',
+'The email field is required.':'ইমেইলের ঘরটি পূরণ করতে হবে।',
+'The email field must be a valid email address.':'সঠিক ইমেইল ঠিকানা দিতে হবে।',
+'The password field is required.':'পাসওয়ার্ডের ঘরটি পূরণ করতে হবে।',
+'The password field must be at least 12 characters.':'পাসওয়ার্ড কমপক্ষে ১২ অক্ষরের হতে হবে।',
+'The password field confirmation does not match.':'পাসওয়ার্ড নিশ্চিতকরণ মেলেনি।',
+'The selected student id is invalid.':'নির্বাচিত শিক্ষার্থী আইডি সঠিক নয়।',
+'The amount field is required.':'পরিমাণের ঘরটি পূরণ করতে হবে।',
+'The title field is required.':'শিরোনামের ঘরটি পূরণ করতে হবে।'
 };
 function translateVisibleView(){
  const roots=[$('view')].filter(Boolean);
@@ -154,8 +164,9 @@ function translateVisibleView(){
   root.querySelectorAll('option').forEach(option=>{option.textContent=translateText(option.textContent)});
  }
 }
-function msg(text,error=false,id='message'){const value=String(text||'');$(id).textContent=lang==='bn'?(viewPhrases[value]||names.bn[value]||value):value;$(id).classList.toggle('error',!!error)}
-async function api(path,opts={}){const headers={'Accept':'application/json',...(token?{'Authorization':'Bearer '+token}:{})};if(!(opts.body instanceof FormData))headers['Content-Type']='application/json';const r=await fetch('/api'+path,{...opts,headers:{...headers,...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.message||Object.values(d.errors||{}).flat().join(' ')||'Request failed ('+r.status+')');return d}
+function localizedMessage(raw){const value=String(raw||'');return lang==='bn'?(viewPhrases[value]||names.bn[value]||value):value}
+function msg(text,error=false,id='message'){$(id).textContent=localizedMessage(text);$(id).classList.toggle('error',!!error)}
+async function api(path,opts={}){const headers={'Accept':'application/json',...(token?{'Authorization':'Bearer '+token}:{})};if(!(opts.body instanceof FormData))headers['Content-Type']='application/json';const r=await fetch('/api'+path,{...opts,headers:{...headers,...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok){const validationMessages=Object.values(d.errors||{}).flat().filter(Boolean).map(localizedMessage);const message=validationMessages.length?validationMessages.join(' '):localizedMessage(d.message||'Request failed ('+r.status+')');throw new Error(message)}return d}
 function show(on){$('login').classList.toggle('hidden',on);$('app').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on)}
 function renderNav(){const allowed=user?.role==='school_admin'?modules:user?.role==='teacher'?['dashboard','students','classes','routines','attendance','homework','exams','results','reports','notices']:user?.role==='accountant'?['dashboard','fees','payments','reports','notices']:['student','guardian'].includes(user?.role)?['dashboard','classes','routines','attendance','homework','results','reports','notices']:['dashboard','classes','routines','reports','notices'];$('nav').innerHTML=allowed.map(k=>'<button data-view="'+k+'" class="'+(view===k?'active':'')+'">'+esc(t(k))+'</button>').join('');$('nav').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>openView(b.dataset.view)))}
 function branding(){ $('school-name').textContent=school?.name||'School Portal';$('user-line').textContent=(user?.name||'')+' · '+(user?.role||'');$('role-label').textContent=lang==='bn'?'স্কুল অ্যাকাউন্ট':'School account';$('school-branding').innerHTML=school?.cover_path?'<img class="cover" src="/storage/'+esc(school.cover_path)+'" alt="School cover">':''+(school?.logo_path?'<img src="/storage/'+esc(school.logo_path)+'" alt="School logo" style="width:52px;height:52px;object-fit:contain">':'');}
