@@ -16,6 +16,8 @@ class ProductionPreflightTest extends TestCase
             'database.default' => 'sqlite',
             'mail.default' => 'smtp',
             'school_sms.enabled' => false,
+            'school_platform.admin_email' => '',
+            'school_platform.admin_password' => '',
         ]);
 
         $this->artisan('app:production-preflight')->assertExitCode(1);
@@ -31,15 +33,10 @@ class ProductionPreflightTest extends TestCase
             'database.default' => 'pgsql',
             'mail.default' => 'smtp',
             'school_sms.enabled' => false,
+            'school_platform.admin_email' => 'admin@example.test',
+            'school_platform.admin_password' => 'Long-Test-Password-123!',
         ]);
-        putenv('SUPER_ADMIN_EMAIL=admin@example.test');
-        putenv('SUPER_ADMIN_PASSWORD=Long-Test-Password-123!');
 
-        try {
-            $this->artisan('app:production-preflight')->assertExitCode(0);
-        } finally {
-            putenv('SUPER_ADMIN_EMAIL');
-            putenv('SUPER_ADMIN_PASSWORD');
-        }
+        $this->artisan('app:production-preflight')->assertExitCode(0);
     }
 }
