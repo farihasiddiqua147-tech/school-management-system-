@@ -23,6 +23,7 @@ class ReportController extends Controller
         $fee = SchoolRecord::where('school_id', $user->school_id)->where('module', 'fees')->whereKey($feeId)->firstOrFail();
         $paidAmount = round((float) SchoolRecord::where('school_id', $user->school_id)
             ->where('module', 'payments')
+            ->where('status', 'paid')
             ->where('payload->fee_record_id', $fee->id)
             ->sum('amount'), 2);
         $balanceDue = in_array($fee->status, ['unpaid', 'partial', 'active'], true)
