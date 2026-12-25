@@ -21,6 +21,7 @@ class ReportController extends Controller
         abort_unless($studentId > 0 && $feeId > 0, 422, 'Payment is missing its student or fee reference.');
         $student = Student::where('school_id', $user->school_id)->whereKey($studentId)->firstOrFail();
         $fee = SchoolRecord::where('school_id', $user->school_id)->where('module', 'fees')->whereKey($feeId)->firstOrFail();
+        abort_unless((int) data_get($fee->payload, 'student_id', 0) === (int) $student->id, 422, 'Payment student does not match the fee record.');
         $paidAmount = round((float) SchoolRecord::where('school_id', $user->school_id)
             ->where('module', 'payments')
             ->where('status', 'paid')
