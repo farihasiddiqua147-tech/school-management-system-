@@ -292,7 +292,7 @@ class PlatformManagementController extends Controller
         $to = $request->query('to', now()->toDateString());
         $request->validate(['from' => ['sometimes','date'], 'to' => ['sometimes','date','after_or_equal:from']]);
         $payments = SubscriptionPaymentRequest::where('status', 'approved')->whereBetween('reviewed_at', [$from.' 00:00:00', $to.' 23:59:59']);
-        $monthly = SubscriptionPaymentRequest::selectRaw("DATE_FORMAT(reviewed_at, '%Y-%m') as period, currency, SUM(amount) as gross_amount, COUNT(*) as payments")
+        $monthly = SubscriptionPaymentRequest::selectRaw("TO_CHAR(reviewed_at, 'YYYY-MM') as period, currency, SUM(amount) as gross_amount, COUNT(*) as payments")
             ->where('status', 'approved')->whereBetween('reviewed_at', [$from.' 00:00:00', $to.' 23:59:59'])
             ->groupBy('period','currency')->orderBy('period')->get();
         return response()->json([
