@@ -217,6 +217,35 @@ class PlatformManagementTest extends TestCase
             ->assertJsonPath('data.payment.amount', '500.00');
     }
 
+    public function test_super_admin_can_change_school_plan_and_extend_subscription(): void
+    {
+        $this->plan();
+        $premium = $this->plan([
+            'name' => 'Premium',
+            'code' => 'premium',
+            'monthly_price' => 1299,
+            'student_limit' => null,
+            'features' => ['all_modules'],
+        ]);
+        $school = $this->school('subscription-admin-school');
+        $admin = $this->user(null, 'subscription-admin@example.test', 'super_admin');
+
+        $this->actingAs($admin, 'sanctum')->patchJson('/api/super-admin/schools/'.$school->id.'/subscription', [
+            'plan_id' => $premium->id,
+            'status' => 'active',
+            'days' => 45,
+            'note' => 'Admin approved an extension.',
+        ])->assertOk()->assertJsonPath('school.subscription.plan_id', $premium->id)
+            ->assertJsonPath('school.subscription.status', 'active');
+
+        $this->assertDatabaseHas('subscriptions', [
+            'school_id' => $school->id,
+            'plan_id' => $premium->id,
+            'status' => 'active',
+        ]);
+        $this->assertTrue(Subscription::where('school_id', $school->id)->firstOrFail()->ends_at->isFuture());
+    }
+
     public function test_super_admin_can_review_school_identity_verification_and_security_alerts(): void
     {
         $this->plan();
