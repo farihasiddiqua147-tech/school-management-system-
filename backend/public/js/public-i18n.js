@@ -34,7 +34,7 @@
     '/ month': '/ মাস',
     'incl. VAT': 'ভ্যাটসহ',
     'Unlimited students': 'সীমাহীন শিক্ষার্থী',
-    'students': 'জন শিক্ষার্থী',
+    'students': 'শিক্ষার্থী',
     'student': 'শিক্ষার্থী',
     'students attendance classes homework exams results fees notices library reports accounts branding priority support all modules': 'শিক্ষার্থী উপস্থিতি শ্রেণি বাড়ির কাজ পরীক্ষা ফলাফল ফি নোটিশ লাইব্রেরি প্রতিবেদন অ্যাকাউন্ট ব্র্যান্ডিং অগ্রাধিকারভিত্তিক সাপোর্ট সব মডিউল',
     'Bangladesh': 'বাংলাদেশ',
@@ -66,6 +66,7 @@
     'The password field confirmation does not match.': 'পাসওয়ার্ড নিশ্চিতকরণের সঙ্গে মিলছে না।'
   };
   const reverse = Object.fromEntries(Object.entries(translations).map(([english, bangla]) => [bangla, english]));
+  registrationLanguage.value = languageSelect.value;
 
   function localize(raw) {
     const value = String(raw ?? '');
