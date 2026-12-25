@@ -1,44 +1,80 @@
-# School Management SaaS — Laravel API
+# School Management SaaS — Laravel backend
 
-This is the first Laravel backend foundation, isolated in `backend/`. The existing Node.js app and live deployment configuration have not been changed.
+This folder contains the new Laravel 12 + Sanctum backend and the first browser portals for the multi-school SaaS. It is intentionally separate from the existing Node.js application until the migration is reviewed and ready to deploy.
 
 ## Requirements
-- PHP 8.2+, Composer 2, PostgreSQL 14+
-- Laravel 12 and Sanctum 4 (installed by Composer)
 
-## Run locally
-```bash
-cd backend
-composer install
-cp .env.example .env
-php artisan key:generate
-# Create PostgreSQL database school_saas and configure DB_* in .env.
-# Set a strong SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD in .env before seeding.
-php artisan migrate --seed
-php artisan serve
-```
+- PHP 8.2+
+- Composer 2
+- PostgreSQL 14+ for production (SQLite is configured for automated tests)
 
-## Super-admin dashboard
+## Local setup
 
-After the Laravel app is running, open `/super-admin-dashboard`. Sign in with the super-admin account configured using `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` before running `php artisan db:seed`. The dashboard loads school counts and the school directory from protected APIs, and provides approval/suspension actions. Approving starts a fresh 30-day trial; suspending retains school records. This UI is a starter and should receive automated browser/API tests and a security review before production use.
+1. Copy .env.example to .env.
+2. Configure a PostgreSQL database and strong SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD values.
+3. Run:
 
-## Initial API
-- `GET /api/health` — health check
-- `GET /api/plans` — active plans
-- `GET /api/super-admin/overview` — protected school/subscription counts
-- `GET /api/super-admin/schools` — protected, searchable/paginated school directory (optional `status` and `search` filters)
-- `GET /api/super-admin/schools/pending` — pending registrations
-- `POST /api/super-admin/schools/{id}/approve` and `/suspend` — protected access control actions
-- `POST /api/register-school` — creates a school, school-admin user and 30-day trial request
-- `POST /api/login` — issues a Sanctum token only after school/subscription approval
-- `GET /api/me` — current account (Bearer token)
-- `GET /api/students`, `POST /api/students` — tenant-scoped starter endpoints
-- `POST /api/logout` — revoke current token
+   \`\`\`bash
+   cd backend
+   composer install
+   php artisan key:generate
+   php artisan migrate --seed
+   php artisan storage:link
+   php artisan serve
+   \`\`\`
 
-Registration deliberately sets the school to `pending` and subscription to `pending_approval`. Approval starts a new 30-day trial. The scheduled `schools:expire-trials` command marks expired trials and suspends those schools without deleting records. Configure Laravel's scheduler on the host (for example, run `php artisan schedule:run` every minute) for automatic expiry.
+4. Open / for the public landing page, /register-school to register, /school-portal for school accounts, /subscription for renewal/payment-reference submissions, and /super-admin-dashboard for platform administration.
 
-## Tenant isolation
-Student reads/writes always use the authenticated account's `school_id`; admission numbers are unique per school. Never accept a client-supplied school ID for tenant-owned writes. All future tenant tables must include a school foreign key and enforce tenant scoping.
+Never commit .env, secrets, tokens, real student records, or production database files. Do not use APP_DEBUG=true in production.
 
-## Not yet complete
-The current frontend is not connected to this API. Remaining phases include full roles/permissions, classes, teachers, guardians, attendance, exams/results, fees/accounts, notices, school branding, complete Bangla/English switching, international currency/payment support, production billing, and broader automated tests. Composer install, migrations and tests have not been run in this environment. Do not point the live Render service at this folder yet.
+## Initial feature set
+
+- Public school registration, selectable Basic/Standard/Premium plan, country/currency preferences and English/Bangla UI preference.
+- Super Admin overview, searchable school directory, school approval and suspension.
+- A 30-day trial begins when a school is approved. Daily schools:expire-trials command suspends expired trials while retaining school records.
+- Plan price, student limit and active/inactive management from Super Admin.
+- School portal with student create/list, classes, routines, attendance, homework, exams, results, fees, payments, notices, guardian records, user accounts and school settings/branding.
+- School-scoped student and generic module records. All tenant-owned reads and writes are scoped to the authenticated user's school_id.
+- Roles: super_admin, school_admin, teacher, student, guardian, accountant. Student accounts must be linked to a student record; student access to attendance/homework/results is filtered to that student.
+- School logo and cover upload (images only; logo up to 2 MB, cover up to 5 MB).
+- Manual subscription payment-reference flow for bKash/bank transfer. This does not move money or verify transactions automatically. A Super Admin must independently verify the reference before approving it. Do not enter a PIN, password, or OTP into the reference field.
+- Plan-based module access and student-count limit checks.
+
+## Important endpoints
+
+Public:
+- GET /api/health
+- GET /api/plans
+- POST /api/register-school
+- POST /api/login
+
+Authenticated school account:
+- GET /api/me, POST /api/logout, GET /api/dashboard
+- GET/POST/PATCH/DELETE /api/students (delete is a soft status change)
+- GET/POST /api/users, PATCH /api/users/{id}/status
+- GET/PATCH /api/school, POST /api/school/branding
+- GET/POST /api/records/{module}, PATCH/DELETE /api/records/{module}/{id}
+- GET/POST /api/subscription-payments
+
+Authenticated Super Admin:
+- GET /api/super-admin/overview
+- GET /api/super-admin/schools, GET /api/super-admin/schools/pending
+- POST /api/super-admin/schools/{id}/approve, POST /api/super-admin/schools/{id}/suspend
+- GET/POST /api/super-admin/plans, PATCH /api/super-admin/plans/{id}
+- GET /api/super-admin/subscription-payments, POST /api/super-admin/subscription-payments/{id}/review
+
+Use Authorization: Bearer <token> for protected APIs. Set Content-Type: application/json for JSON bodies; branding uses multipart form data.
+
+## Scheduling
+
+The Laravel scheduler runs the trial expiry command daily at 00:15 in the server timezone. Configure the host to run this every minute:
+
+\`\`\`bash
+php artisan schedule:run
+\`\`\`
+
+For Render, configure a Cron Job service that runs cd backend && php artisan schedule:run every minute, with the same environment variables and database as the web service. Do not rely on the scheduler until its cron job is deployed and verified.
+
+## Production limitations — do not deploy blindly
+
+This is a growing migration branch, not yet a verified production replacement. Automated tests and CI must pass before deployment. Payment verification is manual; there is no live bKash/payment gateway integration. Plan prices are currently seeded in BDT, so country-specific currency selection does not yet convert plan prices or enable international settlement. The modules use a generic tenant-scoped record schema for several school workflows; dedicated relational workflows, GPA/grading calculations, receipt printing, guardian-to-multiple-student linking, email/SMS providers, audit trail, backups, and comprehensive end-to-end/browser tests still need further work. The legacy Node.js frontend has not been removed or merged into this Laravel app. Keep the existing live service unchanged until a migration and rollback plan is tested.
