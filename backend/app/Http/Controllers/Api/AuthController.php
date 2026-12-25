@@ -98,7 +98,7 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(['user' => $request->user()->load(['school.subscription.plan', 'student'])]);
+        return response()->json(['user' => $request->user()->load(['school.subscription.plan', 'student', 'linkedStudents'])]);
     }
 
     public function logout(Request $request): JsonResponse
