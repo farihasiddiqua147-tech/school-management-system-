@@ -9,6 +9,7 @@ use App\Models\SubscriptionPaymentRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Database\QueryException;
 use Tests\TestCase;
 
 class RegistrationApprovalTest extends TestCase
