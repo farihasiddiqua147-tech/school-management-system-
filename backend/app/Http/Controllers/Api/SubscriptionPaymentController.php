@@ -8,6 +8,8 @@ use App\Models\PlatformCoupon;
 use App\Models\PlatformAuditLog;
 use App\Models\PlatformSecurityAlert;
 use App\Models\PlatformSetting;
+use App\Models\SchoolSubscriptionInvoice;
+use Illuminate\Support\Str;
 use App\Models\Subscription;
 use App\Models\SubscriptionPaymentRequest;
 use Illuminate\Http\JsonResponse;
@@ -24,7 +26,7 @@ class SubscriptionPaymentController extends Controller
         $school = $user->school->load('subscription.plan');
         return response()->json([
             'subscription' => $school->subscription,
-            'data' => SubscriptionPaymentRequest::with('plan')->where('school_id', $user->school_id)->latest()->paginate(20),
+            'data' => SubscriptionPaymentRequest::with(['plan','invoice'])->where('school_id', $user->school_id)->latest()->paginate(20),
         ]);
     }
 
@@ -71,20 +73,38 @@ class SubscriptionPaymentController extends Controller
             'A subscription payment request is already awaiting review.'
         );
 
-        $payment = SubscriptionPaymentRequest::create([
-            'school_id' => $user->school_id,
-            'plan_id' => $plan->id,
-            'coupon_id' => $coupon?->id,
-            'coupon_code' => $coupon?->code,
-            'discount_amount' => $discount,
-            'vat_amount' => $vatAmount,
-            'method' => $data['method'],
-            'transaction_reference' => trim($data['transaction_reference']),
-            'amount' => $data['amount'],
-            'currency' => strtoupper($data['currency']),
-            'status' => 'pending',
-            'note' => $data['note'] ?? null,
-        ]);
+        $payment = DB::transaction(function () use ($user, $plan, $pricing, $coupon, $discount, $vatAmount, $data): SubscriptionPaymentRequest {
+            $invoice = SchoolSubscriptionInvoice::create([
+                'invoice_number' => 'SCH-'.$user->school_id.'-INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4)),
+                'school_id' => $user->school_id,
+                'subscription_id' => $user->school->subscription?->id,
+                'plan_id' => $plan->id,
+                'amount' => $data['amount'],
+                'currency' => strtoupper($data['currency']),
+                'discount_amount' => $discount,
+                'vat_amount' => $vatAmount,
+                'coupon_code' => $coupon?->code,
+                'status' => 'issued',
+                'due_at' => now()->addDays(7),
+                'created_by' => $user->id,
+                'metadata' => ['source' => 'school_renewal_request', 'payment_method' => $data['method']],
+            ]);
+            return SubscriptionPaymentRequest::create([
+                'school_id' => $user->school_id,
+                'plan_id' => $plan->id,
+                'coupon_id' => $coupon?->id,
+                'invoice_id' => $invoice->id,
+                'coupon_code' => $coupon?->code,
+                'discount_amount' => $discount,
+                'vat_amount' => $vatAmount,
+                'method' => $data['method'],
+                'transaction_reference' => trim($data['transaction_reference']),
+                'amount' => $data['amount'],
+                'currency' => strtoupper($data['currency']),
+                'status' => 'pending',
+                'note' => $data['note'] ?? null,
+            ]);
+        });
         return response()->json([
             'message' => 'Payment reference submitted for manual verification. Access changes only after the platform administrator approves it.',
             'data' => $payment->load('plan'),
@@ -98,6 +118,7 @@ class SubscriptionPaymentController extends Controller
             'school:id,name,email,status',
             'plan:id,name,code,monthly_price,currency',
             'coupon:id,code,discount_type,discount_value',
+            'invoice:id,invoice_number,status,due_at,amount,currency',
         ])->latest();
         if ($request->filled('status')) $query->where('status', $request->query('status'));
         return response()->json($query->paginate(25));
@@ -130,6 +151,13 @@ class SubscriptionPaymentController extends Controller
                 }
             }
 
+            if ($payment->invoice_id) {
+                $invoice = SchoolSubscriptionInvoice::whereKey($payment->invoice_id)->lockForUpdate()->first();
+                abort_if(!$invoice || $invoice->status === 'void', 409, 'The linked renewal invoice is unavailable or void.');
+                abort_if($data['decision'] === 'approve' && $invoice->status === 'paid', 409, 'This renewal invoice has already been paid.');
+                if ($data['decision'] === 'approve') $invoice->update(['status' => 'paid', 'paid_at' => now()]);
+            }
+
             $school = $payment->school;
             $school->update(['status' => 'active']);
             $subscription = Subscription::where('school_id', $school->id)->firstOrFail();
@@ -151,7 +179,7 @@ class SubscriptionPaymentController extends Controller
             'action' => 'subscription_payment.'.($data['decision'] === 'approve' ? 'approved' : 'rejected'),
             'target_type' => 'subscription_payment_request',
             'target_id' => (string) $payment->id,
-            'metadata' => ['school_id' => $payment->school_id, 'amount' => $payment->amount, 'currency' => $payment->currency, 'coupon_code' => $payment->coupon_code, 'review_note' => $data['review_note'] ?? null],
+            'metadata' => ['school_id' => $payment->school_id, 'amount' => $payment->amount, 'currency' => $payment->currency, 'coupon_code' => $payment->coupon_code, 'invoice_id' => $payment->invoice_id, 'review_note' => $data['review_note'] ?? null],
             'ip_address' => $request->ip(),
             'created_at' => now(),
         ]);
@@ -171,7 +199,7 @@ class SubscriptionPaymentController extends Controller
             : 'Payment request rejected.';
         return response()->json([
             'message' => $message,
-            'data' => $payment->fresh()->load(['school', 'plan', 'reviewer', 'coupon']),
+            'data' => $payment->fresh()->load(['school', 'plan', 'reviewer', 'coupon', 'invoice']),
         ]);
     }
 }
