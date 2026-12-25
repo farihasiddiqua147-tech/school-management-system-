@@ -47,6 +47,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
     Route::patch('/records/{module}/{record}', [SchoolRecordController::class, 'update']);
     Route::delete('/records/{module}/{record}', [SchoolRecordController::class, 'destroy']);
 
+    Route::get('/subscription-invoices', [PlatformManagementController::class, 'myRenewalInvoices']);
     Route::get('/support-tickets', [PlatformManagementController::class, 'supportTickets']);
     Route::post('/support-tickets', [PlatformManagementController::class, 'createSupportTicket']);
     Route::patch('/support-tickets/{ticket}', [PlatformManagementController::class, 'updateSupportTicket']);
@@ -60,6 +61,9 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
         Route::post('/settings/branding', [PlatformManagementController::class, 'uploadBranding']);
         Route::get('/reports', [PlatformManagementController::class, 'reports']);
         Route::get('/audit-logs', [PlatformManagementController::class, 'auditLogs']);
+        Route::get('/renewal-invoices', [PlatformManagementController::class, 'renewalInvoices']);
+        Route::post('/renewal-invoices', [PlatformManagementController::class, 'createRenewalInvoice']);
+        Route::patch('/renewal-invoices/{invoice}', [PlatformManagementController::class, 'updateRenewalInvoice']);
         Route::get('/coupons', [PlatformManagementController::class, 'coupons']);
         Route::post('/coupons', [PlatformManagementController::class, 'createCoupon']);
         Route::patch('/coupons/{coupon}', [PlatformManagementController::class, 'updateCoupon']);
