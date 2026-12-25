@@ -24,7 +24,7 @@ class UserController extends Controller
         $schoolId = $this->schoolAdmin($request);
         $query = User::where('school_id', $schoolId)->where('id', '<>', $request->user()->id)
             ->select('id', 'school_id', 'student_id', 'name', 'email', 'role', 'is_active', 'created_at')
-            ->with('student:id,name,admission_number');
+            ->with(['student:id,name,admission_number', 'linkedStudents:id,name,admission_number']);
         if ($request->filled('role')) $query->where('role', $request->query('role'));
         return response()->json($query->orderBy('name')->paginate(50));
     }
@@ -38,24 +38,32 @@ class UserController extends Controller
             'password' => ['required', 'string', 'min:12', 'confirmed'],
             'role' => ['required', Rule::in(['school_admin', 'teacher', 'student', 'guardian', 'accountant'])],
             'student_id' => ['nullable', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+            'student_ids' => ['sometimes', 'array', 'max:50'],
+            'student_ids.*' => ['integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
         ]);
+
         if ($data['role'] === 'student' && empty($data['student_id'])) {
             return response()->json(['message' => 'Link a student account to an existing student record.', 'errors' => ['student_id' => ['Student record is required for student accounts.']]], 422);
+        }
+        if ($data['role'] === 'guardian' && empty($data['student_ids'])) {
+            return response()->json(['message' => 'Select at least one student for the guardian account.', 'errors' => ['student_ids' => ['At least one linked student is required.']]], 422);
         }
         if ($data['role'] !== 'student') $data['student_id'] = null;
         if (!empty($data['student_id']) && User::where('student_id', $data['student_id'])->exists()) {
             return response()->json(['message' => 'This student already has a login account.'], 422);
         }
+
         $account = User::create([
             'school_id' => $schoolId,
             'student_id' => $data['student_id'] ?? null,
-            'name' => $data['name'],
-            'email' => $data['email'],
+            'name' => trim($data['name']),
+            'email' => strtolower($data['email']),
             'password' => Hash::make($data['password']),
             'role' => $data['role'],
             'is_active' => true,
         ]);
-        return response()->json(['data' => $account->only(['id', 'name', 'email', 'role', 'is_active', 'student_id'])], 201);
+        if ($data['role'] === 'guardian') $account->linkedStudents()->sync($data['student_ids']);
+        return response()->json(['data' => $account->load(['student', 'linkedStudents'])->only(['id', 'name', 'email', 'role', 'is_active', 'student_id', 'student', 'linked_students'])], 201);
     }
 
     public function updateStatus(Request $request, User $user): JsonResponse
