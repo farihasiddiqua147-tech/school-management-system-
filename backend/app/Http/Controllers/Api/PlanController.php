@@ -16,7 +16,8 @@ class PlanController extends Controller
         $filters = $request->validate(['country_code' => ['sometimes', 'string', 'size:2']]);
         $country = strtoupper($filters['country_code'] ?? 'BD');
         $plans = Plan::where('is_active', true)->orderBy('monthly_price')->get();
-        $vatRate = (float) (PlatformSetting::first()?->vat_rate ?? 0);
+        $settings = PlatformSetting::first();
+        $vatRate = $settings?->vatRateFor($country) ?? 0;
         $data = $plans->map(function (Plan $plan) use ($country, $vatRate): array {
             $price = $plan->priceFor($country);
             $vatAmount = round($price['monthly_price'] * $vatRate / 100, 2);
