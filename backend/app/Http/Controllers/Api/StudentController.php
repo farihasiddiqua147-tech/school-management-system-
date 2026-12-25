@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Student;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -74,6 +75,7 @@ class StudentController extends Controller
         abort_unless($student->school_id === $schoolId, 404);
         $data = $request->validate($this->rules($schoolId, $student->id));
         $student->update($data);
+        if (($data['status'] ?? null) !== null && $data['status'] !== 'active') User::where('student_id', $student->id)->update(['is_active' => false]);
         return response()->json(['data' => $student->fresh()]);
     }
 
@@ -83,6 +85,7 @@ class StudentController extends Controller
         abort_unless($request->user()->role === 'school_admin', 403, 'Only a school administrator can delete students.');
         abort_unless($student->school_id === $schoolId, 404);
         $student->update(['status' => 'inactive']);
-        return response()->json(['message' => 'Student marked inactive; the record was retained.']);
+        User::where('student_id', $student->id)->update(['is_active' => false]);
+        return response()->json(['message' => 'Student marked inactive; the record was retained and its linked login was disabled.']);
     }
 }
