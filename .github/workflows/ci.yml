@@ -51,3 +51,59 @@ jobs:
           php artisan key:generate
       - name: Run Laravel automated tests
         run: composer test
+
+  browser-smoke:
+    name: Laravel portal browser smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3, xml, ctype, fileinfo, tokenizer
+          coverage: none
+      - name: Install Laravel dependencies
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist
+      - name: Prepare isolated browser-test database
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          touch /tmp/school-saas-browser.sqlite
+          echo "APP_ENV=testing" >> .env
+          echo "APP_DEBUG=false" >> .env
+          echo "DB_CONNECTION=sqlite" >> .env
+          echo "DB_DATABASE=/tmp/school-saas-browser.sqlite" >> .env
+          echo "SUPER_ADMIN_EMAIL=admin@example.test" >> .env
+          echo "SUPER_ADMIN_PASSWORD=Browser-Test-Admin-Password-2026!" >> .env
+          php artisan migrate --force
+          php artisan db:seed --force
+      - name: Install Chromium and Playwright
+        run: |
+          npm install --no-save playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Start Laravel portal
+        working-directory: backend
+        run: |
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/school-saas-browser.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/school-saas-browser.log
+          exit 1
+      - name: Run desktop and mobile browser checks
+        run: node --test backend/tests/browser/portal-smoke.test.cjs
+      - name: Upload Laravel browser server log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-saas-browser-server-log
+          path: /tmp/school-saas-browser.log
