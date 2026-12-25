@@ -28,7 +28,7 @@ return new class extends Migration
             );
         }
 
-        DB::statement('CREATE UNIQUE INDEX users_email_lower_unique ON users (LOWER(email))');
+        DB::statement('CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_unique ON users (LOWER(email))');
     }
 
     public function down(): void
