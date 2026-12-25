@@ -50,7 +50,7 @@ class StudentController extends Controller
     public function store(Request $request): JsonResponse
     {
         $schoolId = $this->ensureSchoolAccess($request);
-        $data = $request->validate($this->rules($schoolId) + ['admission_number' => ['required', 'string', 'max:60', Rule::unique('students', 'admission_number')->where('school_id', $schoolId)], 'name' => ['required', 'string', 'max:160'], 'class_name' => ['required', 'string', 'max:80']]);
+        $data = $request->validate(array_merge($this->rules($schoolId), ['admission_number' => ['required', 'string', 'max:60', Rule::unique('students', 'admission_number')->where('school_id', $schoolId)], 'name' => ['required', 'string', 'max:160'], 'class_name' => ['required', 'string', 'max:80']]));
         $student = Student::create($data + ['school_id' => $schoolId, 'status' => 'active']);
         return response()->json(['data' => $student], 201);
     }
