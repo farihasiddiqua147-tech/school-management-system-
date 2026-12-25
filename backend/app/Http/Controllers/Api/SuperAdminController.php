@@ -123,7 +123,7 @@ class SuperAdminController extends Controller
             ->each(function (User $user) use ($notification, $school): void {
                 try {
                     $user->notify($notification);
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     // Email configuration must not roll back an administrative status change.
                     Log::warning('School status email could not be sent.', [
                         'school_id' => $school->id,
