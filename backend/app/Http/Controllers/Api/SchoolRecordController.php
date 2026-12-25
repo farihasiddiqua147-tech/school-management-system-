@@ -205,6 +205,10 @@ class SchoolRecordController extends Controller
                 : [];
 
             $query->where(function ($q) use ($studentIds, $classNames, $module): void {
+                if (!$studentIds) {
+                    $q->whereRaw('1 = 0');
+                    return;
+                }
                 foreach ($studentIds as $studentId) $q->orWhere('payload->student_id', $studentId);
 
                 // Homework may target one student, a class, or the whole school.
@@ -219,8 +223,6 @@ class SchoolRecordController extends Controller
                             });
                     });
                 }
-
-                if (!$studentIds) $q->whereRaw('1 = 0');
             });
         }
         // Students and guardians may read shared class materials only for
