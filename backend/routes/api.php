@@ -62,7 +62,6 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
         Route::get('/reports', [PlatformManagementController::class, 'reports']);
         Route::get('/audit-logs', [PlatformManagementController::class, 'auditLogs']);
         Route::get('/renewal-invoices', [PlatformManagementController::class, 'renewalInvoices']);
-        Route::post('/renewal-invoices', [PlatformManagementController::class, 'createRenewalInvoice']);
         Route::patch('/renewal-invoices/{invoice}', [PlatformManagementController::class, 'updateRenewalInvoice']);
         Route::get('/coupons', [PlatformManagementController::class, 'coupons']);
         Route::post('/coupons', [PlatformManagementController::class, 'createCoupon']);
