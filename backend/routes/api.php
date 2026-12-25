@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\PlatformManagementController;
 use App\Http\Controllers\Api\ReportController;
@@ -12,7 +13,7 @@ use App\Http\Controllers\Api\SuperAdminController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/health', fn () => response()->json(['ok' => true, 'service' => 'school-saas-api']));
+Route::get('/health', [HealthController::class, 'show']);
 Route::get('/plans', [PlanController::class, 'index']);
 Route::get('/platform-info', [PlatformManagementController::class, 'publicInfo']);
 Route::post('/register-school', [AuthController::class, 'registerSchool'])->middleware('throttle:5,1');
