@@ -28,6 +28,13 @@ class SchoolRecordController extends Controller
         $school = $user->school;
         abort_unless($school && $school->status === 'active', 403, 'School is not active.');
         abort_unless($school->subscription && $school->subscription->isAccessible(), 403, 'School subscription is inactive or expired.');
+        $features = $school->subscription->plan?->features ?? [];
+        $feature = match ($module) {
+            'routines' => 'classes',
+            'payments' => 'fees',
+            default => $module,
+        };
+        abort_unless(in_array('all_modules', $features, true) || in_array($feature, $features, true), 403, 'This module is not included in the current subscription plan.');
         return (int) $user->school_id;
     }
 
@@ -54,6 +61,7 @@ class SchoolRecordController extends Controller
         $data = $request->validate([
             'title' => ['required', 'string', 'max:180'],
             'payload' => ['nullable', 'array'],
+            'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
             'record_date' => ['nullable', 'date'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
@@ -76,6 +84,7 @@ class SchoolRecordController extends Controller
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:180'],
             'payload' => ['sometimes', 'nullable', 'array'],
+            'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
             'record_date' => ['sometimes', 'nullable', 'date'],
             'amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
