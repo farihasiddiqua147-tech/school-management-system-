@@ -8,6 +8,8 @@ use App\Models\Subscription;
 use App\Models\SubscriptionPaymentRequest;
 use App\Models\Student;
 use App\Models\User;
+use App\Notifications\SchoolStatusChanged;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Database\QueryException;
@@ -138,13 +140,15 @@ class RegistrationApprovalTest extends TestCase
         $this->postJson('/api/login', ['email' => 'owner@example.test', 'password' => 'StrongPassword123!'])->assertForbidden();
     }
 
-    public function test_super_admin_approval_starts_a_30_day_trial(): void
+    public function test_super_admin_approval_starts_a_30_day_trial_and_notifies_school_admin(): void
     {
+        Notification::fake();
+
         $school = School::create([
             'name' => 'Approved School', 'slug' => 'approved-school', 'email' => 'approved@example.test',
             'country_code' => 'BD', 'currency' => 'BDT', 'locale' => 'en', 'timezone' => 'Asia/Dhaka', 'status' => 'pending',
         ]);
-        User::create([
+        $schoolAdmin = User::create([
             'school_id' => $school->id, 'name' => 'Owner', 'email' => 'owner-approved@example.test',
             'password' => Hash::make('StrongPassword123!'), 'role' => 'school_admin', 'is_active' => true,
         ]);
@@ -161,6 +165,9 @@ class RegistrationApprovalTest extends TestCase
         $subscription = $school->fresh()->subscription;
         $this->assertSame('trial', $subscription->status);
         $this->assertTrue($subscription->trial_ends_at->between(now()->addDays(29), now()->addDays(31)));
+        Notification::assertSentTo($schoolAdmin, SchoolStatusChanged::class, function (SchoolStatusChanged $notification): bool {
+            return $notification->status === 'approved' && $notification->schoolName === 'Approved School';
+        });
     }
 
 
