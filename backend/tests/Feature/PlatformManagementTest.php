@@ -212,6 +212,34 @@ class PlatformManagementTest extends TestCase
         $this->assertDatabaseHas('school_subscription_invoices', ['id' => $invoiceId, 'status' => 'paid']);
     }
 
+    public function test_subscription_payment_reference_cannot_be_reused_across_schools(): void
+    {
+        $plan = $this->plan();
+        $firstSchool = $this->school('reference-first-school');
+        $secondSchool = $this->school('reference-second-school');
+        $firstOwner = $this->user($firstSchool->id, 'reference-first-owner@example.test', 'school_admin');
+        $secondOwner = $this->user($secondSchool->id, 'reference-second-owner@example.test', 'school_admin');
+
+        $this->actingAs($firstOwner, 'sanctum')->postJson('/api/subscription-payments', [
+            'plan_id' => $plan->id,
+            'method' => 'bkash',
+            'transaction_reference' => 'BKASH-DUPLICATE-001',
+            'amount' => 499,
+            'currency' => 'BDT',
+        ])->assertCreated();
+
+        $this->actingAs($secondOwner, 'sanctum')->postJson('/api/subscription-payments', [
+            'plan_id' => $plan->id,
+            'method' => 'bkash',
+            'transaction_reference' => '  bkash-duplicate-001  ',
+            'amount' => 499,
+            'currency' => 'BDT',
+        ])->assertStatus(409)
+            ->assertJsonPath('message', 'This transaction reference has already been submitted for this payment method.');
+
+        $this->assertDatabaseCount('subscription_payment_requests', 1);
+    }
+
     public function test_accountant_can_get_a_tenant_scoped_printable_fee_receipt(): void
     {
         $this->plan();
