@@ -747,4 +747,46 @@ class TenantIsolationTest extends TestCase
         $this->assertNull($school->fresh()->grading_scheme);
     }
 
+    public function test_student_notices_are_filtered_by_audience(): void
+    {
+        [$school, $admin] = $this->makeSchool('notice-audience');
+        $studentRecord = Student::create([
+            'school_id' => $school->id,
+            'admission_number' => 'NA-1',
+            'name' => 'Notice Student',
+            'class_name' => 'Class 1',
+            'status' => 'active',
+        ]);
+        $studentUser = User::create([
+            'school_id' => $school->id,
+            'student_id' => $studentRecord->id,
+            'name' => 'Notice Student Login',
+            'email' => 'notice-student@example.test',
+            'password' => Hash::make('StrongPassword123!'),
+            'role' => 'student',
+            'is_active' => true,
+        ]);
+        foreach ([
+            ['title' => 'General notice', 'payload' => ['body' => 'General', 'audience' => 'all']],
+            ['title' => 'Student notice', 'payload' => ['body' => 'Students', 'audience' => 'students']],
+            ['title' => 'Teacher-only notice', 'payload' => ['body' => 'Teachers', 'audience' => 'teachers']],
+            ['title' => 'Legacy general notice', 'payload' => ['body' => 'Legacy']],
+        ] as $notice) {
+            SchoolRecord::create([
+                'school_id' => $school->id,
+                'created_by' => $admin->id,
+                'module' => 'notices',
+                'status' => 'active',
+            ] + $notice);
+        }
+
+        $this->actingAs($studentUser, 'sanctum')
+            ->getJson('/api/records/notices')
+            ->assertOk()
+            ->assertJsonFragment(['title' => 'General notice'])
+            ->assertJsonFragment(['title' => 'Student notice'])
+            ->assertJsonFragment(['title' => 'Legacy general notice'])
+            ->assertJsonMissing(['title' => 'Teacher-only notice']);
+    }
+
 }
