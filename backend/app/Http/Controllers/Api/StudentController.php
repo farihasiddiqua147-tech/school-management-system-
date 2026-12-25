@@ -13,7 +13,7 @@ class StudentController extends Controller
     private function ensureSchoolAccess(Request $request): int
     {
         $user = $request->user();
-        abort_unless($user->school_id && in_array($user->role, ['school_admin', 'teacher'], true), 403, 'A school account with the required role is required.');
+        abort_unless($user->school_id && in_array($user->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'A school account with the required role is required.');
         $school = $user->school;
         abort_unless($school && $school->status === 'active', 403, 'School is not active.');
         abort_unless($school->subscription && $school->subscription->isAccessible(), 403, 'School subscription is inactive or expired.');
@@ -50,6 +50,7 @@ class StudentController extends Controller
     public function store(Request $request): JsonResponse
     {
         $schoolId = $this->ensureSchoolAccess($request);
+        abort_unless(in_array($request->user()->role, ['school_admin', 'teacher'], true), 403, 'Your role cannot create student records.');
         $plan = $request->user()->school->subscription?->plan;
         if ($plan?->student_limit !== null && Student::where('school_id', $schoolId)->where('status', 'active')->count() >= $plan->student_limit) {
             return response()->json(['message' => 'Your current plan student limit has been reached. Upgrade the plan to add more students.'], 422);
@@ -69,6 +70,7 @@ class StudentController extends Controller
     public function update(Request $request, Student $student): JsonResponse
     {
         $schoolId = $this->ensureSchoolAccess($request);
+        abort_unless(in_array($request->user()->role, ['school_admin', 'teacher'], true), 403, 'Your role cannot edit student records.');
         abort_unless($student->school_id === $schoolId, 404);
         $data = $request->validate($this->rules($schoolId, $student->id));
         $student->update($data);
