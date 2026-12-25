@@ -10,9 +10,24 @@ class SuperAdminAuthorizationTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function existingSchool(): School
+    {
+        return School::create([
+            'name' => 'Authorization School',
+            'slug' => 'authorization-school',
+            'email' => 'authorization-school@example.test',
+            'country_code' => 'BD',
+            'currency' => 'BDT',
+            'locale' => 'en',
+            'timezone' => 'Asia/Dhaka',
+            'status' => 'pending',
+        ]);
+    }
+
     public function test_school_approval_requires_authentication(): void
     {
-        $response = $this->postJson('/api/super-admin/schools/1/approve');
+        $school = $this->existingSchool();
+        $response = $this->postJson('/api/super-admin/schools/'.$school->id.'/approve');
 
         $response->assertUnauthorized();
     }
@@ -27,8 +42,9 @@ class SuperAdminAuthorizationTest extends TestCase
             'is_active' => true,
         ]);
 
+        $school = $this->existingSchool();
         $response = $this->actingAs($user, 'sanctum')
-            ->postJson('/api/super-admin/schools/1/approve');
+            ->postJson('/api/super-admin/schools/'.$school->id.'/approve');
 
         $response->assertForbidden();
     }
@@ -43,8 +59,9 @@ class SuperAdminAuthorizationTest extends TestCase
             'is_active' => true,
         ]);
 
+        $school = $this->existingSchool();
         $response = $this->actingAs($user, 'sanctum')
-            ->postJson('/api/super-admin/schools/1/approve');
+            ->postJson('/api/super-admin/schools/'.$school->id.'/approve');
 
         $response->assertForbidden();
     }
