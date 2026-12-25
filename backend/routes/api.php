@@ -35,6 +35,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
     Route::get('/library/loans', [LibraryController::class, 'loans']);
     Route::post('/library/loans', [LibraryController::class, 'storeLoan']);
     Route::patch('/library/loans/{loan}/return', [LibraryController::class, 'returnLoan']);
+    Route::post('/library/loans/{loan}/return', [LibraryController::class, 'returnLoan']);
 
     Route::get('/inventory', [InventoryController::class, 'index']);
     Route::post('/inventory', [InventoryController::class, 'store']);
