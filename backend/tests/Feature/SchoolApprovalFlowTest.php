@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Plan;
+use App\Models\School;
+use App\Models\Subscription;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+class SchoolApprovalFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function superAdmin(): User
+    {
+        return User::create([
+            'name' => 'Platform Admin',
+            'email' => 'platform-admin@example.test',
+            'password' => 'a-long-test-password',
+            'role' => 'super_admin',
+            'is_active' => true,
+        ]);
+    }
+
+    private function pendingSchool(): School
+    {
+        $plan = Plan::create([
+            'name' => 'Basic',
+            'code' => 'basic',
+            'monthly_price' => 499,
+            'currency' => 'BDT',
+            'student_limit' => 300,
+            'features' => ['students', 'attendance'],
+            'is_active' => true,
+        ]);
+
+        $school = School::create([
+            'name' => 'Test School',
+            'slug' => 'test-school',
+            'email' => 'school@example.test',
+            'country_code' => 'BD',
+            'currency' => 'BDT',
+            'locale' => 'bn',
+            'timezone' => 'Asia/Dhaka',
+            'status' => 'pending',
+        ]);
+
+        Subscription::create([
+            'school_id' => $school->id,
+            'plan_id' => $plan->id,
+            'status' => 'pending_approval',
+        ]);
+
+        return $school;
+    }
+
+    public function test_super_admin_approval_activates_school_and_starts_thirty_day_trial(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-25 12:00:00'));
+        $school = $this->pendingSchool();
+
+        $response = $this->actingAs($this->superAdmin(), 'sanctum')
+            ->postJson('/api/super-admin/schools/'.$school->id.'/approve');
+
+        $response->assertOk()
+            ->assertJsonPath('school.status', 'active')
+            ->assertJsonPath('school.subscription.status', 'trial');
+
+        $subscription = $school->fresh()->subscription;
+        $this->assertSame('active', $school->fresh()->status);
+        $this->assertSame('trial', $subscription->status);
+        $this->assertTrue($subscription->starts_at->equalTo(Carbon::now()));
+        $this->assertTrue($subscription->trial_ends_at->equalTo(Carbon::now()->addDays(30)));
+        $this->assertTrue($subscription->approved_at->equalTo(Carbon::now()));
+
+        Carbon::setTestNow();
+    }
+
+    public function test_already_approved_school_cannot_be_approved_twice(): void
+    {
+        $school = $this->pendingSchool();
+        $school->update(['status' => 'active']);
+        $school->subscription()->update([
+            'status' => 'trial',
+            'starts_at' => now(),
+            'trial_ends_at' => now()->addDays(30),
+            'approved_at' => now(),
+        ]);
+
+        $this->actingAs($this->superAdmin(), 'sanctum')
+            ->postJson('/api/super-admin/schools/'.$school->id.'/approve')
+            ->assertStatus(409);
+
+        $this->assertSame(1, Subscription::where('school_id', $school->id)->count());
+    }
+}
