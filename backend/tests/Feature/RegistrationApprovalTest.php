@@ -205,6 +205,37 @@ class RegistrationApprovalTest extends TestCase
     }
 
 
+    public function test_super_admin_suspension_notifies_school_admin(): void
+    {
+        Notification::fake();
+
+        $school = School::create([
+            'name' => 'Suspended School', 'slug' => 'suspended-school', 'email' => 'suspended@example.test',
+            'country_code' => 'BD', 'currency' => 'BDT', 'locale' => 'en', 'timezone' => 'Asia/Dhaka', 'status' => 'active',
+        ]);
+        $schoolAdmin = User::create([
+            'school_id' => $school->id, 'name' => 'Suspended Owner', 'email' => 'suspended-owner@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'school_admin', 'is_active' => true,
+        ]);
+        Subscription::create([
+            'school_id' => $school->id, 'plan_id' => Plan::firstOrFail()->id, 'status' => 'active',
+            'starts_at' => now(), 'ends_at' => now()->addDays(30),
+        ]);
+        $superAdmin = User::create([
+            'school_id' => null, 'name' => 'Platform Admin', 'email' => 'platform-suspend@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'super_admin', 'is_active' => true,
+        ]);
+
+        $this->actingAs($superAdmin, 'sanctum')
+            ->postJson('/api/super-admin/schools/'.$school->id.'/suspend')
+            ->assertOk();
+
+        $this->assertSame('suspended', $school->fresh()->status);
+        Notification::assertSentTo($schoolAdmin, SchoolStatusChanged::class, function (SchoolStatusChanged $notification): bool {
+            return $notification->status === 'suspended' && $notification->schoolName === 'Suspended School';
+        });
+    }
+
     public function test_super_admin_payment_approval_renews_suspended_school_for_thirty_days(): void
     {
         $plan = Plan::firstOrFail();
