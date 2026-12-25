@@ -8,6 +8,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class SchoolApprovalFlowTest extends TestCase
@@ -101,4 +102,27 @@ class SchoolApprovalFlowTest extends TestCase
 
         $this->assertSame(1, Subscription::where('school_id', $school->id)->count());
     }
+
+    public function test_school_approval_sends_sms_when_gateway_is_enabled(): void
+    {
+        config([
+            'school_sms.enabled' => true,
+            'school_sms.endpoint' => 'https://sms.example.test/messages',
+            'school_sms.token' => 'test-token',
+            'school_sms.from' => 'SchoolSaaS',
+        ]);
+        Http::fake(['sms.example.test/*' => Http::response(['accepted' => true], 202)]);
+
+        $school = $this->pendingSchool();
+        $school->update(['phone' => '+8801700000000']);
+
+        $this->actingAs($this->superAdmin(), 'sanctum')
+            ->postJson('/api/super-admin/schools/'.$school->id.'/approve')
+            ->assertOk();
+
+        Http::assertSent(fn ($request) => $request['to'] === '+8801700000000'
+            && str_contains($request['message'], 'Test School')
+            && str_contains($request['message'], '30-day trial'));
+    }
+
 }

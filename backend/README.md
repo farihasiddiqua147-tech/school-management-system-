@@ -88,6 +88,8 @@ For Render, configure a Cron Job service that runs cd backend && php artisan sch
 
 ## Deployment preparation (not deployed yet)
 
+Follow the DEPLOYMENT_CHECKLIST.md file before and after deploying the Laravel service. The existing Node.js service and database must remain separate until the migration has passed staging verification.
+
 The root Render Blueprint currently belongs to the existing Node.js service. Do not replace it with the Laravel configuration. Create a **separate** Render Docker web service with root directory backend, Dockerfile path ./Dockerfile, with the build context set to the backend folder. Create a separate managed PostgreSQL database for this service.
 
 Configure these environment variables in the new service:

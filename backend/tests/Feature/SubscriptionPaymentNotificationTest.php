@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Notifications\SubscriptionPaymentReviewed;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -27,7 +28,7 @@ class SubscriptionPaymentNotificationTest extends TestCase
         $school = School::create([
             'name' => 'Notification School', 'slug' => 'notification-school-'.$suffix,
             'email' => 'notification-school-'.$suffix.'@example.test',
-            'country_code' => 'BD', 'currency' => 'BDT', 'locale' => 'en',
+            'phone' => '+8801800000000', 'country_code' => 'BD', 'currency' => 'BDT', 'locale' => 'en',
             'timezone' => 'Asia/Dhaka', 'status' => 'suspended',
         ]);
         Subscription::create([
@@ -95,6 +96,53 @@ class SubscriptionPaymentNotificationTest extends TestCase
         \Illuminate\Support\Facades\Notification::shouldReceive('send')
             ->once()
             ->andThrow(new \RuntimeException('SMTP unavailable'));
+
+        $this->actingAs($superAdmin, 'sanctum')
+            ->postJson('/api/super-admin/subscription-payments/'.$payment->id.'/review', [
+                'decision' => 'approve', 'review_note' => 'Reference verified',
+            ])->assertOk();
+
+        $this->assertSame('approved', $payment->fresh()->status);
+        $this->assertSame('active', $school->fresh()->status);
+        $this->assertSame('active', $school->fresh()->subscription->status);
+    }
+
+
+    public function test_payment_review_sends_sms_when_gateway_is_enabled(): void
+    {
+        Notification::fake();
+        config([
+            'school_sms.enabled' => true,
+            'school_sms.endpoint' => 'https://sms.example.test/messages',
+            'school_sms.token' => 'test-token',
+            'school_sms.from' => 'SchoolSaaS',
+        ]);
+        Http::fake(['sms.example.test/*' => Http::response(['accepted' => true], 202)]);
+        [$school, $admin, $superAdmin, $payment] = $this->paymentReviewFixture('sms-approved');
+
+        $this->actingAs($superAdmin, 'sanctum')
+            ->postJson('/api/super-admin/subscription-payments/'.$payment->id.'/review', [
+                'decision' => 'approve', 'review_note' => 'Reference verified',
+            ])->assertOk();
+
+        Http::assertSent(fn ($request) => $request['to'] === '+8801800000000'
+            && str_contains($request['message'], 'approved')
+            && str_contains($request['message'], 'BDT 799.00'));
+        $this->assertSame('approved', $payment->fresh()->status);
+        $this->assertSame('active', $school->fresh()->subscription->status);
+    }
+
+    public function test_sms_provider_failure_does_not_reverse_payment_review(): void
+    {
+        Notification::fake();
+        config([
+            'school_sms.enabled' => true,
+            'school_sms.endpoint' => 'https://sms.example.test/messages',
+            'school_sms.token' => 'test-token',
+            'school_sms.from' => 'SchoolSaaS',
+        ]);
+        Http::fake(['sms.example.test/*' => Http::response(['error' => 'temporary failure'], 500)]);
+        [$school, $admin, $superAdmin, $payment] = $this->paymentReviewFixture('sms-failure');
 
         $this->actingAs($superAdmin, 'sanctum')
             ->postJson('/api/super-admin/subscription-payments/'.$payment->id.'/review', [

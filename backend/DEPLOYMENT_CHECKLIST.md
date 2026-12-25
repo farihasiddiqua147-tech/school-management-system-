@@ -1,0 +1,73 @@
+# Laravel School SaaS deployment checklist
+
+This checklist is for the separate Laravel migration service. It does not deploy the app and must not be used to replace the existing Node.js service or its database.
+
+## Before creating the service
+
+- [ ] Confirm the saas-laravel-migration branch CI and browser-smoke jobs are green; do not treat queued/running jobs as success.
+- [ ] Create a new managed PostgreSQL database for Laravel. Never point the Laravel app and existing Node.js app at the same production database.
+- [ ] Take a backup of any existing data that will be imported. Restore it into a disposable database and verify tables and representative records before relying on it.
+- [ ] Decide the final service hostname and configure a real SMTP provider. Password reset and account notifications cannot be verified with the local log mail driver.
+- [ ] Generate a unique Laravel APP_KEY and a unique Super Admin password of at least 16 characters. Store secrets only in the hosting provider's environment settings.
+
+## Render web service settings
+
+- [ ] Create a new Docker web service for the Laravel app.
+- [ ] Root directory: backend.
+- [ ] Dockerfile path: ./Dockerfile relative to the backend root.
+- [ ] Build/deploy from saas-laravel-migration only after reviewing the CI results.
+- [ ] Attach a persistent disk at /var/www/html/storage/app/public for school logos, covers, and uploaded branding.
+- [ ] Keep the existing Node.js service and root Render Blueprint unchanged until rollback has been reviewed.
+
+Configure these environment variables in the new service:
+
+- [ ] APP_ENV=production
+- [ ] APP_DEBUG=false
+- [ ] APP_URL=https://<your-laravel-service-host>
+- [ ] APP_KEY=<unique-generated-key>
+- [ ] DB_CONNECTION=pgsql
+- [ ] DB_URL=<new-laravel-postgresql-connection-string>
+- [ ] SUPER_ADMIN_NAME, SUPER_ADMIN_EMAIL, and SUPER_ADMIN_PASSWORD (unique password, at least 16 characters)
+- [ ] MAIL_MAILER=smtp, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS, and MAIL_FROM_NAME
+- [ ] LOG_LEVEL=info, FILESYSTEM_DISK=public, and SANCTUM_EXPIRATION=10080
+- [ ] Keep SCHOOL_SMS_ENABLED=false until a real provider's HTTPS endpoint and JSON contract have been verified. If enabled, configure SCHOOL_SMS_ENDPOINT, SCHOOL_SMS_TOKEN, and optionally SCHOOL_SMS_FROM.
+
+The container entrypoint runs migrations and seeds plans/Super Admin on startup. Review the hosting logs for migration/seed errors. After the service is available, run php artisan app:production-preflight in the service shell; it must pass. This command is a configuration check, not a full acceptance test.
+
+## Scheduler
+
+- [ ] Create a separate Render Cron Job with the same Laravel environment and database.
+- [ ] Run cd backend && php artisan schedule:run every minute, or configure the cron service root directory to backend and command php artisan schedule:run.
+- [ ] Verify the scheduler invokes schools:expire-subscriptions and inspect logs after an expiry test in staging.
+
+## Staging acceptance checks
+
+- [ ] Register a school and verify it stays pending until Super Admin approval.
+- [ ] Approve it and verify the 30-day trial begins only on approval.
+- [ ] Verify login/logout and role permissions for school admin, teacher, accountant, student, and guardian.
+- [ ] Confirm tenant isolation: one school's users cannot access another school's records.
+- [ ] Create/edit students, classes, routines, attendance, homework, exams, results, notices, guardians, and users.
+- [ ] Verify fees, partial payments, balance calculations, and printable receipts.
+- [ ] Verify library loans/returns, inventory quantity updates, and school logo/cover uploads survive a service restart.
+- [ ] Verify subscription renewal invoices and manually review payment references; do not assume a submitted bKash/Nagad/bank reference is automatically verified.
+- [ ] Verify password reset and school status/payment emails through the real SMTP provider.
+- [ ] Test SMS only after a provider is configured; confirm delivery to a test number and verify provider failure does not reverse approval/payment state.
+- [ ] Test public and portal pages on desktop and a real mobile browser, including English/Bangla switching and horizontal overflow.
+- [ ] Verify final domain, HTTPS, branding, payment-method settings, country prices, VAT overrides, support contacts, and default locale/currency.
+
+## Backup and rollback
+
+- [ ] Take a fresh PostgreSQL backup before importing or modifying real school data.
+- [ ] Restore it to a separate database and verify the restore before cutover.
+- [ ] Keep uploaded-file backups separate from the database backup.
+- [ ] Keep the old Node.js service and its database available during staging and initial rollout.
+- [ ] Roll back by routing users back to the old service. Do not run destructive rollback migrations against the old/shared database.
+- [ ] Do not merge the migration branch or replace the existing service until all checks above pass and the migration/data-mapping plan is approved.
+
+## Known scope limitations
+
+- The current Laravel academic API still uses tenant-scoped generic school_records for several modules; dedicated normalized relational tables and a legacy-data import/mapping process are not complete.
+- The Laravel browser portal is a separate frontend for the migration service; the old Node.js frontend/API has not been switched over or replaced.
+- Subscription payment submission is a manual reference-review workflow, not a live bKash/Nagad/bank gateway integration.
+- Country-specific prices and VAT must be configured by the platform administrator; no foreign-exchange or tax-law engine is included.
+- Browser smoke tests cover page rendering, basic language switching, and layout overflow; they do not replace the full staging acceptance checks above.
