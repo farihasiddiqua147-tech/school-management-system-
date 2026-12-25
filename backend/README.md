@@ -27,43 +27,45 @@ This folder contains the new Laravel 12 + Sanctum backend and the first browser 
 
 Never commit .env, secrets, tokens, real student records, or production database files. Do not use APP_DEBUG=true in production.
 
-## Initial feature set
+## Platform and school features
 
-- Public school registration, selectable Basic/Standard/Premium plan, country/currency preferences and English/Bangla UI preference.
-- Super Admin overview, searchable school directory, school approval and suspension.
-- A 30-day trial begins when a school is approved. Daily schools:expire-subscriptions command suspends expired trials and paid subscriptions while retaining school records.
-- Plan price, student limit and active/inactive management from Super Admin.
-- School portal with student create/edit/soft-deactivate, module-specific forms for classes, routines, attendance, homework, exams, results, fees, payments, notices and guardian records, role-based user accounts, printable student reports/marksheet summaries, and school settings/branding.
-- School-scoped student and generic module records. All tenant-owned reads and writes are scoped to the authenticated user's school_id.
-- Roles: super_admin, school_admin, teacher, student, guardian, accountant. Disabled accounts are rejected by protected API middleware, and Sanctum tokens expire after seven days by default. Student accounts must be linked to a student record; guardian accounts can link to multiple students; student/guardian access to attendance/homework/results is filtered to linked students.
-- School logo and cover upload (images only; logo up to 2 MB, cover up to 5 MB).
-- Manual subscription payment-reference flow for bKash/bank transfer, including school renewal and Super Admin approval/rejection. This does not move money or verify transactions automatically. A Super Admin must independently verify the reference before approving it. Do not enter a PIN, password, or OTP into the reference field.
-- Plan-based module access and student-count limit checks. Result entry calculates percentage, grade and GPA using a school-configurable grading scheme. Full fee payments are linked to fee records, and deleting a payment reopens its fee record; partial payments are not supported yet.
+- Public school registration, plan selection, country/currency selection and English/Bangla language preference. School accounts remain pending until platform approval; the 30-day trial starts only after approval.
+- Super Admin overview and searchable school registry, approve/reject/suspend controls, school subscription overrides, trial/expiry monitoring, plan creation/editing/availability and student limits.
+- Platform branding settings: product and company names, logo, favicon, homepage banner, brand color, tagline, footer, support email, WhatsApp contact, maintenance mode, default language/currency, payment-method toggles, bKash payment number, bank instructions and VAT rate.
+- Per-country subscription price overrides on each plan. Example JSON: `{"US":{"monthly_price":9.99,"currency":"USD"},"GB":{"monthly_price":7.99,"currency":"GBP"}}`. A country without an override falls back to that plan's base price and currency; configure all intended markets before charging international schools.
+- Subscription coupon management with percentage/fixed discounts, validity windows, currency restriction, redemption limits and redemption counting after payment approval.
+- Manual subscription payment-reference flow for bKash, bank transfer and optional Nagad. The final amount is validated against the school's country-specific plan price, coupon discount and configured VAT. This does not move money or automatically verify transactions; an administrator must independently verify the reference before approval. Never enter a PIN, password or OTP.
+- School support tickets with school-scoped visibility, platform replies, priorities, assignment, internal notes and statuses.
+- School identity-verification requests and manual review; these store reference codes only, not uploaded identity documents.
+- Platform security alerts, failed platform-admin sign-in alerts, payment rejection alerts, audit logs and platform reports, including approved revenue grouped by currency and upcoming subscription expiries.
+- Responsive school portal with students, classes, routines, attendance, homework, exams, results, fees, payments, notices, guardians, users, reports and school settings/branding. Student reports are printable; grading bands are school-configurable.
+- School-scoped student and generic module records. Tenant-owned reads/writes are scoped to the authenticated user's school. Roles include super_admin, school_admin, teacher, student, guardian and accountant. Student accounts link to a student record; guardian access is filtered to linked students.
+- Disabled accounts and maintenance-mode restrictions are enforced by protected API middleware. Sanctum tokens expire after seven days by default. Full fee payments link to fee records; partial payments are not supported.
 
 ## Important endpoints
 
 Public:
-- GET /api/health
-- GET /api/plans
-- POST /api/register-school
-- POST /api/login
+- GET `/api/health`, GET `/api/plans?country_code=BD`, GET `/api/platform-info`
+- POST `/api/register-school`, POST `/api/login`
 
 Authenticated school account:
-- GET /api/me, POST /api/logout, GET /api/dashboard
-- GET/POST/PATCH/DELETE /api/students (delete is a soft status change)
-- GET/POST /api/users, PATCH /api/users/{id}/status
-- GET/PATCH /api/school, POST /api/school/branding
-- GET/POST /api/records/{module}, PATCH/DELETE /api/records/{module}/{id}
-- GET/POST /api/subscription-payments
+- GET `/api/me`, POST `/api/logout`, GET `/api/dashboard`
+- GET/POST/PATCH `/api/support-tickets`, PATCH `/api/support-tickets/{id}`
+- GET/POST `/api/identity-verification`, POST `/api/coupons/validate`
+- GET/POST `/api/subscription-payments`
+- School data endpoints: `/api/students`, `/api/users`, `/api/school`, `/api/records/{module}`, `/api/reports/students/{student}`
 
 Authenticated Super Admin:
-- GET /api/super-admin/overview
-- GET /api/super-admin/schools, GET /api/super-admin/schools/pending
-- POST /api/super-admin/schools/{id}/approve, POST /api/super-admin/schools/{id}/suspend
-- GET/POST /api/super-admin/plans, PATCH /api/super-admin/plans/{id}
-- GET /api/super-admin/subscription-payments, POST /api/super-admin/subscription-payments/{id}/review
+- GET `/api/super-admin/overview`, GET `/api/super-admin/schools`
+- POST `/api/super-admin/schools/{id}/approve`, POST `/api/super-admin/schools/{id}/suspend`, PATCH `/api/super-admin/schools/{id}/subscription`
+- GET/POST `/api/super-admin/plans`, PATCH `/api/super-admin/plans/{id}`
+- GET `/api/super-admin/settings`, PATCH `/api/super-admin/settings`, POST `/api/super-admin/settings/branding`
+- GET/POST/PATCH/DELETE `/api/super-admin/coupons`
+- GET/PATCH `/api/super-admin/support-tickets`, GET/PATCH `/api/super-admin/security-alerts`
+- GET/PATCH `/api/super-admin/identity-verification`, GET `/api/super-admin/reports`, GET `/api/super-admin/audit-logs`
+- GET `/api/super-admin/subscription-payments`, POST `/api/super-admin/subscription-payments/{id}/review`
 
-Use Authorization: Bearer <token> for protected APIs. Set Content-Type: application/json for JSON bodies; branding uses multipart form data.
+Use `Authorization: Bearer <token>` for protected APIs. JSON bodies use `Content-Type: application/json`; branding uploads use multipart form data.
 
 ## Scheduling
 
@@ -88,6 +90,14 @@ Configure these environment variables in the new service:
 
 The Docker entrypoint runs migrations and seeds the plans/Super Admin on container startup. The Docker image requires a persistent disk mounted at /var/www/html/storage/app/public for uploaded school logos and covers. Also configure a Render Cron Job using the same database and environment that runs php artisan schedule:run every minute. Keep the Node service and its database intact until the Laravel service has been tested and a rollback plan is ready.
 
-## Production limitations — do not deploy blindly
+## Production readiness and known gaps
 
-This is a growing migration branch, not yet a verified production replacement. Automated tests and CI must pass before deployment. Payment verification is manual; there is no live bKash/payment gateway integration. Plan prices are currently seeded in BDT, so country-specific currency selection does not yet convert plan prices or enable international settlement. The modules use a generic tenant-scoped record schema for several school workflows; dedicated relational workflows, GPA/grading calculations, receipt printing, guardian-to-multiple-student linking, email/SMS providers, audit trail, backups, and comprehensive end-to-end/browser tests still need further work. The legacy Node.js frontend has not been removed or merged into this Laravel app. The Laravel portal pages are the first replacement UI, and must be browser-tested on desktop and mobile before production. Keep the existing live service unchanged until a migration and rollback plan is tested.
+This branch is still a migration candidate, not a verified production replacement. Do not merge or deploy until the CI suite passes and the browser UI is tested on desktop and mobile.
+
+- The Laravel app has not been deployed, and its migrations have not been run against the production PostgreSQL database.
+- bKash/bank/Nagad processing remains manual reference submission. No live gateway API, settlement, refunds or webhook verification is configured.
+- Country-specific prices are supported, but an administrator must enter accurate plan overrides for each supported market; this code does not perform foreign-exchange conversion or determine country tax law.
+- VAT is currently a single platform-wide percentage, not a country-specific tax engine. Confirm applicable tax treatment before charging customers.
+- Email/SMS provider delivery, dedicated printable fee receipts, partial fee payments, full relational schemas for every school module, end-to-end browser tests, backup/restore drills and full Bangla translation of every label/error remain to be completed.
+- Uploaded files require `php artisan storage:link` and a persistent storage disk in production. The Docker entrypoint/migrations, scheduler, storage persistence and PostgreSQL behaviour must be verified in the target environment.
+- The existing live Node.js app and root Render Blueprint are separate and remain unchanged. The Laravel portal has not been integrated with or substituted for the Node frontend. Keep PR #15 as draft and do not merge/deploy until migration and rollback steps are reviewed.
