@@ -21,6 +21,7 @@ class AuthController extends Controller
 {
     public function registerSchool(Request $request): JsonResponse
     {
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'school_name' => ['required', 'string', 'max:160'],
             'owner_name' => ['required', 'string', 'max:120'],
@@ -31,6 +32,10 @@ class AuthController extends Controller
             'locale' => ['sometimes', Rule::in(['en', 'bn'])],
             'plan_code' => ['sometimes', 'string', 'exists:plans,code'],
         ]);
+
+        if (User::whereRaw('LOWER(email) = ?', [$data['email']])->exists()) {
+            throw ValidationException::withMessages(['email' => 'An account with this email already exists.']);
+        }
 
         $school = DB::transaction(function () use ($data): School {
             $base = Str::slug($data['school_name']) ?: 'school';
@@ -76,11 +81,12 @@ class AuthController extends Controller
 
     public function login(Request $request): JsonResponse
     {
-        $data = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
-        $user = User::where('email', strtolower($data['email']))->where('is_active', true)->first();
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $data = $request->validate(['email' => ['required', 'email', 'max:190'], 'password' => ['required', 'string']]);
+        $user = User::whereRaw('LOWER(email) = ?', [$data['email']])->where('is_active', true)->first();
 
         if (!$user || !Hash::check($data['password'], $user->password)) {
-            if (User::where('email', strtolower($data['email']))->where('role', 'super_admin')->exists()) {
+            if (User::whereRaw('LOWER(email) = ?', [$data['email']])->where('role', 'super_admin')->exists()) {
                 PlatformSecurityAlert::create([
                     'alert_type' => 'failed_super_admin_login',
                     'severity' => 'high',
