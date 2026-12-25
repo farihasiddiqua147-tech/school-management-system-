@@ -61,6 +61,7 @@ class ReportController extends Controller
             }
             $records[$module] = SchoolRecord::where('school_id', $user->school_id)
                 ->where('module', $module)
+                ->when($module === 'payments', fn ($query) => $query->where('status', 'paid'))
                 ->where('payload->student_id', $student->id)
                 ->orderByDesc('record_date')
                 ->orderByDesc('id')
@@ -78,6 +79,7 @@ class ReportController extends Controller
         // balance shown to students, guardians and school staff alike.
         $paymentsForBalance = SchoolRecord::where('school_id', $user->school_id)
             ->where('module', 'payments')
+            ->where('status', 'paid')
             ->where('payload->student_id', $student->id)
             ->get(['amount', 'payload']);
         $paidByFee = $paymentsForBalance
