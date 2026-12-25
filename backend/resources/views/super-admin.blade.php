@@ -23,6 +23,12 @@
 <div class="card stat"><div class="muted">Pending schools</div><div id="pending-count" class="number">—</div></div>
 <div class="card stat"><div class="muted">Active schools</div><div id="active-count" class="number">—</div><small class="muted">Currently approved</small></div>
 <div class="card stat"><div class="muted">Suspended schools</div><div id="suspended-count" class="number">—</div><small class="muted">Records are retained</small></div>
+<div class="card stat"><div class="muted">Trial subscriptions</div><div id="trial-count" class="number">—</div></div>
+<div class="card stat"><div class="muted">Expiring in 7 days</div><div id="expiring-count" class="number">—</div></div>
+<div class="card stat"><div class="muted">Pending payments</div><div id="pending-payment-count" class="number">—</div></div>
+<div class="card stat"><div class="muted">Open support tickets</div><div id="open-ticket-count" class="number">—</div></div>
+<div class="card stat"><div class="muted">Security alerts</div><div id="open-alert-count" class="number">—</div></div>
+<div class="card stat"><div class="muted">Verification pending</div><div id="pending-verification-count" class="number">—</div></div>
 </div>
 <section class="card"><div class="section-head"><div><h2 style="margin-bottom:3px">School registrations & access</h2><div class="muted">Approve pending schools, or suspend active access without deleting records.</div></div><div class="actions"><input id="school-search" placeholder="Search school or email"><select id="school-status-filter"><option value="">All statuses</option><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option></select><button id="search-schools" class="secondary">Search</button></div></div><div id="message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>School</th><th>Owner / Email</th><th>Plan</th><th>Requested</th><th>Actions</th></tr></thead><tbody id="school-rows"></tbody></table></div><div id="empty" class="empty hidden">No pending registrations found.</div></section>
 <section class="card" style="margin-top:16px"><div class="section-head"><div><h2 style="margin-bottom:3px">Subscription plans</h2><div class="muted">Create plans, edit module limits and set country-specific prices.</div></div></div>
@@ -125,7 +131,7 @@ const params=new URLSearchParams();const search=document.getElementById('school-
 const schools=data.data?.data||[];
 document.getElementById('pending-count').textContent=overview.schools?.pending??0;
 document.getElementById('active-count').textContent=overview.schools?.active??0;
-document.getElementById('suspended-count').textContent=overview.schools?.suspended??0;
+document.getElementById('suspended-count').textContent=overview.schools?.suspended??0;document.getElementById('trial-count').textContent=overview.subscriptions?.trial??0;document.getElementById('expiring-count').textContent=overview.subscriptions?.expiring_7_days??0;document.getElementById('pending-payment-count').textContent=overview.subscriptions?.pending_payments??0;document.getElementById('open-ticket-count').textContent=overview.subscriptions?.open_support_tickets??0;document.getElementById('open-alert-count').textContent=overview.subscriptions?.open_security_alerts??0;document.getElementById('pending-verification-count').textContent=overview.subscriptions?.pending_identity_verifications??0;
 document.getElementById('school-rows').innerHTML=schools.map(s=>{
 const sub=s.subscription||{};
 const actions=s.status==='pending'?'<button class="primary" data-action="approve" data-id="'+s.id+'">Approve</button><button class="danger" data-action="suspend" data-id="'+s.id+'">Reject / suspend</button>':'<button class="secondary" data-action="manage-subscription" data-id="'+s.id+'" data-plan-id="'+(sub.plan?.id||'')+'" data-sub-status="'+(sub.status||s.status)+'">Manage subscription</button>'+(s.status==='active'?'<button class="danger" data-action="suspend" data-id="'+s.id+'">Suspend</button>':'');
