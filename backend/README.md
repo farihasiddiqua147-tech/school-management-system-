@@ -43,6 +43,10 @@ Never commit .env, secrets, tokens, real student records, or production database
 - School-scoped student and generic module records. Tenant-owned reads/writes are scoped to the authenticated user's school. Roles include super_admin, school_admin, teacher, student, guardian and accountant. Student accounts link to a student record; guardian access is filtered to linked students.
 - Disabled accounts and maintenance-mode restrictions are enforced by protected API middleware. Sanctum tokens expire after seven days by default. Fee payments link to fee records and support instalments; outstanding balances are reconciled after each payment or payment deletion.
 
+## Automated checks
+
+GitHub Actions runs the Node.js test suite and the Laravel feature/unit suite. These checks must pass on the migration branch before staging verification or deployment; a queued run is not a passing result.
+
 ## Important endpoints
 
 Public:
