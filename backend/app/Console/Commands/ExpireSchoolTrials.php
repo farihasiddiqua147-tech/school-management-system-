@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 class ExpireSchoolTrials extends Command
 {
-    protected $signature = 'schools:expire-trials';
+    protected $signature = 'schools:expire-subscriptions';
     protected $description = 'Suspend schools whose free trials or paid subscriptions have expired, retaining all school records.';
 
     public function handle(): int
