@@ -126,4 +126,38 @@ class LibraryInventoryTest extends TestCase
         $this->getJson('/api/inventory')->assertForbidden();
     }
 
+
+    public function test_guardian_library_history_is_limited_to_linked_students(): void
+    {
+        [$school, $admin] = $this->makeSchool('guardian-library');
+        $linkedId = DB::table('students')->insertGetId([
+            'school_id' => $school->id, 'admission_number' => 'GL-1', 'name' => 'Linked Library Student',
+            'class_name' => 'Class 1', 'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $unlinkedId = DB::table('students')->insertGetId([
+            'school_id' => $school->id, 'admission_number' => 'GL-2', 'name' => 'Unlinked Library Student',
+            'class_name' => 'Class 1', 'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $guardian = User::create([
+            'school_id' => $school->id, 'name' => 'Library Guardian', 'email' => 'guardian-library@example.test',
+            'password' => Hash::make('StrongPassword123!'), 'role' => 'guardian', 'is_active' => true,
+        ]);
+        $guardian->linkedStudents()->attach($linkedId);
+
+        $book = $this->actingAs($admin, 'sanctum')->postJson('/api/library/books', [
+            'title' => 'Shared Catalogue Book', 'copies_total' => 2,
+        ])->assertCreated()->json('book');
+        foreach ([$linkedId, $unlinkedId] as $studentId) {
+            $this->postJson('/api/library/loans', [
+                'book_id' => $book['id'], 'student_id' => $studentId,
+                'issued_on' => today()->toDateString(), 'due_on' => today()->addDays(7)->toDateString(),
+            ])->assertCreated();
+        }
+
+        $this->actingAs($guardian, 'sanctum')->getJson('/api/library/loans')
+            ->assertOk()
+            ->assertJsonFragment(['student_name' => 'Linked Library Student'])
+            ->assertJsonMissing(['student_name' => 'Unlinked Library Student']);
+    }
+
 }
