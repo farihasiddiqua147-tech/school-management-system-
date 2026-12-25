@@ -15,6 +15,12 @@ class LibraryController extends Controller
         $user = $request->user();
         abort_unless($user && $user->school_id && in_array($user->role, ['school_admin', 'teacher', 'student', 'guardian'], true), 403, 'A school account is required.');
         abort_unless($user->school && $user->school->status === 'active' && $user->school->subscription?->isAccessible(), 403, 'School access is inactive.');
+        $features = $user->school->subscription->plan?->features ?? [];
+        abort_unless(
+            in_array('all_modules', $features, true) || in_array('library', $features, true),
+            403,
+            'The library module is not included in the current subscription plan.'
+        );
         return (int) $user->school_id;
     }
 
