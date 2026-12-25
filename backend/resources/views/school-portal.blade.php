@@ -67,7 +67,25 @@ const viewPhrases={
 'Submitted':'জমা দেওয়া হয়েছে','No verification requests yet.':'এখনো কোনো যাচাইয়ের অনুরোধ নেই.',
 'Submit a school reference for manual platform review. Do not upload private identity documents here.':'প্ল্যাটফর্মে ম্যানুয়াল যাচাইয়ের জন্য স্কুলের রেফারেন্স দিন। এখানে ব্যক্তিগত পরিচয়পত্র আপলোড করবেন না।',
 'School account':'স্কুল অ্যাকাউন্ট','Sign in with your school account.':'আপনার স্কুল অ্যাকাউন্ট দিয়ে লগইন করুন।',
-'Use the Super Admin dashboard for this account.':'এই অ্যাকাউন্টের জন্য Super Admin ড্যাশবোর্ড ব্যবহার করুন।'
+'Use the Super Admin dashboard for this account.':'এই অ্যাকাউন্টের জন্য Super Admin ড্যাশবোর্ড ব্যবহার করুন।',
+'Dashboard':'ড্যাশবোর্ড','Students':'শিক্ষার্থীরা','Classes':'শ্রেণি','Class':'শ্রেণি','Routines':'রুটিন',
+'Reports':'প্রতিবেদন','Notices':'নোটিশ','Guardians':'অভিভাবক','Users':'ব্যবহারকারী','Staff':'কর্মী',
+'Overview':'সারসংক্ষেপ','Create':'তৈরি করুন','Save':'সংরক্ষণ করুন','Delete':'মুছে ফেলুন',
+'Edit':'সম্পাদনা','Add':'যোগ করুন','Search':'খুঁজুন','Filter':'ফিল্টার','Loading…':'লোড হচ্ছে…',
+'No records found.':'কোনো রেকর্ড পাওয়া যায়নি।','No students found.':'কোনো শিক্ষার্থী পাওয়া যায়নি।',
+'Add record':'রেকর্ড যোগ করুন','Add student':'শিক্ষার্থী যোগ করুন','Edit record':'রেকর্ড সম্পাদনা করুন',
+'New record':'নতুন রেকর্ড','Record saved.':'রেকর্ড সংরক্ষণ করা হয়েছে।','Record updated.':'রেকর্ড হালনাগাদ হয়েছে।',
+'Record deleted.':'রেকর্ড মুছে ফেলা হয়েছে।','Are you sure you want to delete this record?':'আপনি কি এই রেকর্ডটি মুছে ফেলতে চান?',
+'Name':'নাম','Email':'ইমেইল','Phone':'ফোন','Address':'ঠিকানা','Section':'শাখা','Roll number':'রোল নম্বর',
+'Admission number':'ভর্তি নম্বর','Guardian name':'অভিভাবকের নাম','Guardian phone':'অভিভাবকের ফোন',
+'Present':'উপস্থিত','Absent':'অনুপস্থিত','Late':'দেরি','Excused':'অনুমোদিত ছুটি',
+'Paid':'পরিশোধিত','Unpaid':'বকেয়া','Pending':'অপেক্ষমাণ','Approved':'অনুমোদিত','Rejected':'প্রত্যাখ্যাত',
+'Inactive':'নিষ্ক্রিয়','Trial':'ট্রায়াল','Expired':'মেয়াদ শেষ',
+'Title':'শিরোনাম','Time':'সময়','Teacher':'শিক্ষক','Section name':'শাখার নাম',
+'Save changes':'পরিবর্তন সংরক্ষণ করুন','Back':'ফিরে যান','Close':'বন্ধ করুন','Confirm':'নিশ্চিত করুন',
+'Print':'প্রিন্ট','Download':'ডাউনলোড','Refresh':'রিফ্রেশ','Try again':'আবার চেষ্টা করুন',
+'You do not have permission to perform this action.':'এই কাজটি করার অনুমতি আপনার নেই।',
+'Something went wrong. Please try again.':'সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
 };
 function translateVisibleView(){
  const root=$('view');if(!root)return;
