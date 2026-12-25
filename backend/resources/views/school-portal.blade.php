@@ -16,6 +16,7 @@ const names={en:{dashboard:'Overview',students:'Students',classes:'Classes',rout
 const t=k=>(names[lang]&&names[lang][k])||names.en[k]||k;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const viewPhrases={
+'Available copies':'উপলভ্য কপি','Reorder level':'পুনরায় অর্ডারের সীমা','Supplier':'সরবরাহকারী',
 'School-specific accounts and roles':'স্কুলভিত্তিক অ্যাকাউন্ট ও ভূমিকা',
 'Only school administrators can manage accounts.':'শুধু স্কুল অ্যাডমিন অ্যাকাউন্ট পরিচালনা করতে পারবেন।',
 'Linked student (required for student role)':'সংযুক্ত শিক্ষার্থী (শিক্ষার্থী অ্যাকাউন্টের জন্য আবশ্যক)',
