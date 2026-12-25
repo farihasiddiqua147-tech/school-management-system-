@@ -89,6 +89,52 @@ class SchoolRecordController extends Controller
         };
     }
 
+    private function moduleUpdateRules(string $module, int $schoolId): array
+    {
+        return match ($module) {
+            'attendance' => [
+                'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+                'status' => ['sometimes', 'required', Rule::in(['present', 'absent', 'late'])],
+            ],
+            'homework' => [
+                'payload.description' => ['sometimes', 'required', 'string', 'max:5000'],
+                'payload.due_date' => ['sometimes', 'nullable', 'date'],
+            ],
+            'exams' => [
+                'payload.subject' => ['sometimes', 'required', 'string', 'max:120'],
+                'payload.total_marks' => ['sometimes', 'required', 'numeric', 'min:0.01'],
+                'payload.exam_date' => ['sometimes', 'nullable', 'date'],
+            ],
+            'results' => [
+                'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+                'payload.subject' => ['sometimes', 'required', 'string', 'max:120'],
+                'payload.marks_obtained' => ['sometimes', 'required', 'numeric', 'min:0'],
+                'payload.total_marks' => ['sometimes', 'required', 'numeric', 'min:0.01'],
+                'payload.grade' => ['sometimes', 'nullable', 'string', 'max:8'],
+                'payload.gpa' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:5'],
+            ],
+            'fees' => [
+                'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+                'payload.fee_type' => ['sometimes', 'required', 'string', 'max:120'],
+                'amount' => ['sometimes', 'required', 'numeric', 'min:0.01', 'max:9999999999.99'],
+                'status' => ['sometimes', 'required', Rule::in(['unpaid', 'active', 'paid'])],
+            ],
+            'payments' => [],
+            'notices' => ['payload.body' => ['sometimes', 'required', 'string', 'max:5000']],
+            'classes' => ['payload.class_name' => ['sometimes', 'required', 'string', 'max:100']],
+            'routines' => [
+                'payload.class_name' => ['sometimes', 'required', 'string', 'max:100'],
+                'payload.subject' => ['sometimes', 'required', 'string', 'max:120'],
+                'payload.start_time' => ['sometimes', 'required', 'date_format:H:i'],
+                'payload.end_time' => ['sometimes', 'required', 'date_format:H:i', 'after:payload.start_time'],
+            ],
+            'guardians' => [
+                'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+            ],
+            default => [],
+        };
+    }
+
     private function authorizeModule(Request $request, string $module): int
     {
         abort_unless(in_array($module, self::MODULES, true), 404, 'Unknown school module.');
@@ -189,7 +235,15 @@ class SchoolRecordController extends Controller
             'amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
         ]);
+        $request->validate($this->moduleUpdateRules($module, $schoolId));
         $this->applyResultGrade($request, $module, $data);
+
+        if ($module === 'results') {
+            $payload = array_merge((array) $record->payload, (array) ($data['payload'] ?? []));
+            if (isset($payload['marks_obtained'], $payload['total_marks'])) {
+                abort_unless((float) $payload['total_marks'] > 0 && (float) $payload['marks_obtained'] <= (float) $payload['total_marks'], 422, 'Marks obtained must not exceed total marks.');
+            }
+        }
 
         // Fee payment status is derived from payment records. Do not allow an
         // ordinary fee edit to mark an unpaid fee as paid or reopen a fee that
