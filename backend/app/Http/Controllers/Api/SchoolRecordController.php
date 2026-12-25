@@ -240,7 +240,19 @@ class SchoolRecordController extends Controller
         // PATCH requests may update only one payload field. Merge with the
         // stored payload so unrelated student IDs, dates and module data survive.
         if (array_key_exists('payload', $data)) {
-            $data['payload'] = array_merge((array) $record->payload, (array) $data['payload']);
+            $incomingPayload = (array) $data['payload'];
+            $data['payload'] = array_merge((array) $record->payload, $incomingPayload);
+
+            if ($module === 'results') {
+                $marksChanged = array_key_exists('marks_obtained', $incomingPayload)
+                    && (float) $incomingPayload['marks_obtained'] !== (float) data_get($record->payload, 'marks_obtained', -1);
+                $totalChanged = array_key_exists('total_marks', $incomingPayload)
+                    && (float) $incomingPayload['total_marks'] !== (float) data_get($record->payload, 'total_marks', -1);
+                if ($marksChanged || $totalChanged) {
+                    if (!array_key_exists('grade', $incomingPayload)) unset($data['payload']['grade']);
+                    if (!array_key_exists('gpa', $incomingPayload)) unset($data['payload']['gpa']);
+                }
+            }
         }
 
         $this->applyResultGrade($request, $module, $data);
