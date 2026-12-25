@@ -39,6 +39,29 @@ class PlatformManagementController extends Controller
         ]);
     }
 
+    public function publicInfo(): JsonResponse
+    {
+        $settings = PlatformSetting::first();
+        return response()->json([
+            'product_name' => $settings?->product_name ?? 'School SaaS',
+            'company_name' => $settings?->company_name ?? 'SF-Core',
+            'support_email' => $settings?->support_email,
+            'whatsapp_support_phone' => $settings?->whatsapp_support_phone,
+            'default_locale' => $settings?->default_locale ?? 'en',
+            'default_currency' => $settings?->default_currency ?? 'BDT',
+            'payment_methods' => $settings?->payment_methods ?? ['bkash' => true, 'bank_transfer' => true, 'nagad' => false],
+            'vat_rate' => (float) ($settings?->vat_rate ?? 0),
+            'bkash_merchant_number' => $settings?->bkash_merchant_number,
+            'bank_payment_instructions' => $settings?->bank_payment_instructions,
+            'logo_path' => $settings?->logo_path,
+            'favicon_path' => $settings?->favicon_path,
+            'banner_path' => $settings?->banner_path,
+            'primary_color' => $settings?->primary_color ?? '#3659d9',
+            'tagline' => $settings?->tagline,
+            'footer_text' => $settings?->footer_text,
+        ], 200, ['Cache-Control' => 'no-store']);
+    }
+
     public function settings(Request $request): JsonResponse
     {
         $this->admin($request);
@@ -75,6 +98,9 @@ class PlatformManagementController extends Controller
             'primary_color' => ['sometimes','required','regex:/^#[0-9a-fA-F]{6}$/'],
             'tagline' => ['sometimes','nullable','string','max:160'],
             'footer_text' => ['sometimes','nullable','string','max:300'],
+            'vat_rate' => ['sometimes','numeric','min:0','max:100'],
+            'bkash_merchant_number' => ['sometimes','nullable','string','max:32'],
+            'bank_payment_instructions' => ['sometimes','nullable','string','max:2000'],
         ]);
         if (isset($data['payment_methods']) && !in_array(true, $data['payment_methods'], true)) {
             return response()->json(['message' => 'At least one subscription payment method must remain enabled.'], 422);
@@ -120,11 +146,15 @@ class PlatformManagementController extends Controller
         $coupon = PlatformCoupon::where('code', strtoupper(trim($data['coupon_code'])))->first();
         abort_unless($coupon && $coupon->isRedeemable($pricing['currency']), 422, 'This coupon is invalid, inactive, expired, or unavailable for this currency.');
         $discount = $coupon->discountFor((float) $pricing['monthly_price']);
+        $vatRate = (float) (PlatformSetting::first()?->vat_rate ?? 0);
+        $vatAmount = round(((float) $pricing['monthly_price'] - $discount) * $vatRate / 100, 2);
         return response()->json(['data' => [
             'coupon_code' => $coupon->code,
             'original_amount' => (float) $pricing['monthly_price'],
             'discount_amount' => $discount,
-            'amount' => round((float) $pricing['monthly_price'] - $discount, 2),
+            'vat_rate' => $vatRate,
+            'vat_amount' => $vatAmount,
+            'amount' => round((float) $pricing['monthly_price'] - $discount + $vatAmount, 2),
             'currency' => $pricing['currency'],
         ]]);
     }
