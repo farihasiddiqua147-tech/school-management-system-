@@ -12,14 +12,14 @@ use Illuminate\Validation\Rule;
 
 class SchoolRecordController extends Controller
 {
-    private const MODULES = ['classes', 'routines', 'attendance', 'homework', 'exams', 'results', 'fees', 'payments', 'notices', 'guardians'];
+    private const MODULES = ['classes', 'routines', 'attendance', 'homework', 'exams', 'results', 'fees', 'payments', 'notices', 'guardians', 'library', 'inventory'];
 
     private const ROLE_MODULES = [
         'school_admin' => self::MODULES,
         'teacher' => ['classes', 'routines', 'attendance', 'homework', 'exams', 'results', 'notices'],
-        'accountant' => ['fees', 'payments', 'notices'],
-        'student' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices'],
-        'guardian' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices'],
+        'accountant' => ['fees', 'payments', 'notices', 'inventory'],
+        'student' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices', 'library'],
+        'guardian' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices', 'library'],
     ];
 
 
@@ -86,6 +86,19 @@ class SchoolRecordController extends Controller
             'guardians' => [
                 'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
             ],
+            'library' => [
+                'payload.author' => ['required', 'string', 'max:180'],
+                'payload.isbn' => ['nullable', 'string', 'max:40'],
+                'payload.copies_total' => ['required', 'integer', 'min:1', 'max:100000'],
+                'payload.copies_available' => ['sometimes', 'integer', 'min:0', 'max:100000'],
+            ],
+            'inventory' => [
+                'payload.category' => ['required', 'string', 'max:100'],
+                'payload.quantity' => ['required', 'numeric', 'min:0', 'max:999999999.99'],
+                'payload.unit' => ['required', 'string', 'max:40'],
+                'payload.reorder_level' => ['sometimes', 'numeric', 'min:0', 'max:999999999.99'],
+                'payload.supplier' => ['sometimes', 'nullable', 'string', 'max:180'],
+            ],
             default => [],
         };
     }
@@ -131,6 +144,19 @@ class SchoolRecordController extends Controller
             ],
             'guardians' => [
                 'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+            ],
+            'library' => [
+                'payload.author' => ['sometimes', 'required', 'string', 'max:180'],
+                'payload.isbn' => ['sometimes', 'nullable', 'string', 'max:40'],
+                'payload.copies_total' => ['sometimes', 'required', 'integer', 'min:1', 'max:100000'],
+                'payload.copies_available' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
+            ],
+            'inventory' => [
+                'payload.category' => ['sometimes', 'required', 'string', 'max:100'],
+                'payload.quantity' => ['sometimes', 'required', 'numeric', 'min:0', 'max:999999999.99'],
+                'payload.unit' => ['sometimes', 'required', 'string', 'max:40'],
+                'payload.reorder_level' => ['sometimes', 'numeric', 'min:0', 'max:999999999.99'],
+                'payload.supplier' => ['sometimes', 'nullable', 'string', 'max:180'],
             ],
             default => [],
         };
@@ -248,6 +274,8 @@ class SchoolRecordController extends Controller
     {
         $schoolId = $this->authorizeModule($request, $module);
         abort_unless(in_array($request->user()->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'This role is read-only for school records.');
+        if ($module === 'library') abort_unless($request->user()->role === 'school_admin', 403, 'Only school administrators can manage the library catalogue.');
+        if ($module === 'inventory') abort_unless(in_array($request->user()->role, ['school_admin', 'accountant'], true), 403, 'Only school administrators and accountants can manage inventory.');
         $data = $request->validate([
             'title' => ['required', 'string', 'max:180'],
             'payload' => ['nullable', 'array'],
@@ -262,6 +290,12 @@ class SchoolRecordController extends Controller
             'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'partial', 'present', 'absent', 'late', 'cancelled'])],
         ]);
         $request->validate($this->moduleStoreRules($module, $schoolId));
+        if ($module === 'library') {
+            $total = (int) data_get($data, 'payload.copies_total');
+            $available = (int) data_get($data, 'payload.copies_available', $total);
+            abort_unless($available <= $total, 422, 'Available copies cannot exceed total copies.');
+            $data['payload']['copies_available'] = $available;
+        }
         $this->applyResultGrade($request, $module, $data);
         if ($module === 'fees') $request->validate(['amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99']]);
         $record = DB::transaction(function () use ($data, $module, $schoolId, $request): SchoolRecord {
