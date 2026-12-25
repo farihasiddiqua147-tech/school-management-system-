@@ -300,13 +300,21 @@ class SchoolRecordController extends Controller
         abort_unless($request->user()->role === 'school_admin', 403, 'Only a school administrator can delete records.');
         DB::transaction(function () use ($module, $record, $schoolId): void {
             if ($module === 'fees') {
-                // Check the ledger regardless of the fee's current status; this
-                // also protects older/inconsistent data from orphaning receipts.
+                // Serialize fee deletion with payment creation/deletion. Without
+                // this lock, a payment and fee deletion could race and leave an
+                // orphaned receipt pointing to a missing fee.
+                $lockedFee = SchoolRecord::where('school_id', $schoolId)
+                    ->where('module', 'fees')
+                    ->lockForUpdate()
+                    ->findOrFail($record->id);
+                // Check the ledger regardless of status to protect legacy data.
                 $hasPayment = SchoolRecord::where('school_id', $schoolId)
                     ->where('module', 'payments')
-                    ->where('payload->fee_record_id', $record->id)
+                    ->where('payload->fee_record_id', $lockedFee->id)
                     ->exists();
                 abort_if($hasPayment, 409, 'A fee with a payment record cannot be deleted.');
+                $lockedFee->delete();
+                return;
             }
 
             if ($module === 'payments' && !empty($record->payload['fee_record_id'])) {
