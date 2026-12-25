@@ -242,6 +242,10 @@ class TenantIsolationTest extends TestCase
         ])->assertCreated();
         $firstId = $first->json('data.id');
         $this->assertSame('partial', $fee->fresh()->status);
+        $this->getJson('/api/records/fees')
+            ->assertOk()
+            ->assertJsonPath('data.0.paid_amount', '100.00')
+            ->assertJsonPath('data.0.balance_due', '150.00');
         $this->patchJson('/api/records/fees/'.$fee->id, ['status' => 'paid'])->assertStatus(409);
         $this->assertSame('partial', $fee->fresh()->status);
 
