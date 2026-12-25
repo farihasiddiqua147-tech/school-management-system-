@@ -52,7 +52,8 @@ class SuperAdminController extends Controller
         }
         if (!empty($filters['search'])) {
             $term = $filters['search'];
-            $query->where(fn ($q) => $q->where('name', 'ilike', '%'.$term.'%')->orWhere('email', 'ilike', '%'.$term.'%'));
+            $like = '%'.mb_strtolower($term).'%';
+            $query->where(fn ($q) => $q->whereRaw('LOWER(name) LIKE ?', [$like])->orWhereRaw('LOWER(email) LIKE ?', [$like]));
         }
 
         return response()->json(['data' => $query->paginate(25)]);
