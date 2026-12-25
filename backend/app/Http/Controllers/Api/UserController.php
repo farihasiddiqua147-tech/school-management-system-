@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+
+class UserController extends Controller
+{
+    private function schoolAdmin(Request $request): int
+    {
+        $user = $request->user();
+        abort_unless($user && $user->role === 'school_admin' && $user->school_id, 403, 'Only a school administrator can manage accounts.');
+        abort_unless($user->school && $user->school->status === 'active' && $user->school->subscription?->isAccessible(), 403, 'School access is inactive.');
+        return (int) $user->school_id;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $schoolId = $this->schoolAdmin($request);
+        $query = User::where('school_id', $schoolId)->where('id', '<>', $request->user()->id)
+            ->select('id', 'school_id', 'student_id', 'name', 'email', 'role', 'is_active', 'created_at')
+            ->with('student:id,name,admission_number');
+        if ($request->filled('role')) $query->where('role', $request->query('role'));
+        return response()->json($query->orderBy('name')->paginate(50));
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $schoolId = $this->schoolAdmin($request);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'max:190', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'role' => ['required', Rule::in(['school_admin', 'teacher', 'student', 'guardian', 'accountant'])],
+            'student_id' => ['nullable', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+        ]);
+        if ($data['role'] === 'student' && empty($data['student_id'])) {
+            return response()->json(['message' => 'Link a student account to an existing student record.', 'errors' => ['student_id' => ['Student record is required for student accounts.']]], 422);
+        }
+        if ($data['role'] !== 'student') $data['student_id'] = null;
+        if (!empty($data['student_id']) && User::where('student_id', $data['student_id'])->exists()) {
+            return response()->json(['message' => 'This student already has a login account.'], 422);
+        }
+        $account = User::create([
+            'school_id' => $schoolId,
+            'student_id' => $data['student_id'] ?? null,
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'password' => Hash::make($data['password']),
+            'role' => $data['role'],
+            'is_active' => true,
+        ]);
+        return response()->json(['data' => $account->only(['id', 'name', 'email', 'role', 'is_active', 'student_id'])], 201);
+    }
+
+    public function updateStatus(Request $request, User $user): JsonResponse
+    {
+        $schoolId = $this->schoolAdmin($request);
+        abort_unless($user->school_id === $schoolId && $user->id !== $request->user()->id, 404);
+        $data = $request->validate(['is_active' => ['required', 'boolean']]);
+        $user->update(['is_active' => $data['is_active']]);
+        return response()->json(['message' => 'Account status updated.', 'data' => $user->only(['id', 'name', 'email', 'role', 'is_active'])]);
+    }
+}

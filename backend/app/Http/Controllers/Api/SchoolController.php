@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\SchoolRecord;
+use App\Models\Student;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class SchoolController extends Controller
+{
+    private function school(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user && $user->school_id && $user->school, 403, 'A school account is required.');
+        abort_unless(in_array($user->role, ['school_admin', 'teacher', 'accountant', 'student', 'guardian'], true), 403, 'Your role cannot access this school.');
+        abort_unless($user->school->status === 'active' && $user->school->subscription?->isAccessible(), 403, 'School access is inactive.');
+        return $user->school;
+    }
+
+    public function show(Request $request): JsonResponse
+    {
+        return response()->json(['school' => $this->school($request)->load('subscription.plan')]);
+    }
+
+    public function dashboard(Request $request): JsonResponse
+    {
+        $school = $this->school($request)->load('subscription.plan');
+        $schoolId = $school->id;
+        return response()->json([
+            'school' => $school,
+            'counts' => [
+                'students' => Student::where('school_id', $schoolId)->where('status', 'active')->count(),
+                'staff' => User::where('school_id', $schoolId)->whereIn('role', ['teacher', 'accountant', 'guardian'])->where('is_active', true)->count(),
+                'attendance_today' => SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today())->count(),
+                'unpaid_fees' => SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->sum('amount'),
+                'notices' => SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
+            ],
+        ]);
+    }
+
+    public function update(Request $request): JsonResponse
+    {
+        $school = $this->school($request);
+        abort_unless($request->user()->role === 'school_admin', 403, 'Only school administrators can update settings.');
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:160'],
+            'email' => ['sometimes', 'required', 'email', 'max:190'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'country_code' => ['sometimes', 'required', 'string', 'size:2'],
+            'currency' => ['sometimes', 'required', 'string', 'size:3'],
+            'locale' => ['sometimes', 'required', Rule::in(['en', 'bn'])],
+            'timezone' => ['sometimes', 'required', 'timezone'],
+        ]);
+        $school->update(array_map(fn ($value) => is_string($value) ? trim($value) : $value, $data));
+        return response()->json(['message' => 'School settings saved.', 'school' => $school->fresh()]);
+    }
+
+    public function uploadBranding(Request $request): JsonResponse
+    {
+        $school = $this->school($request);
+        abort_unless($request->user()->role === 'school_admin', 403, 'Only school administrators can update branding.');
+        $data = $request->validate([
+            'logo' => ['sometimes', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'cover' => ['sometimes', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+        if (isset($data['logo'])) $school->logo_path = $data['logo']->store('schools/'.$school->id.'/branding', 'public');
+        if (isset($data['cover'])) $school->cover_path = $data['cover']->store('schools/'.$school->id.'/branding', 'public');
+        $school->save();
+        return response()->json([
+            'message' => 'School branding saved.',
+            'school' => $school->fresh(),
+            'logo_url' => $school->logo_path ? asset('storage/'.$school->logo_path) : null,
+            'cover_url' => $school->cover_path ? asset('storage/'.$school->cover_path) : null,
+        ]);
+    }
+}

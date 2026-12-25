@@ -1,0 +1,3 @@
+<?php
+use Illuminate\Database\Migrations\Migration; use Illuminate\Database\Schema\Blueprint; use Illuminate\Support\Facades\Schema;
+return new class extends Migration { public function up(): void { Schema::create('schools',function(Blueprint $t): void { $t->id(); $t->string('name',160); $t->string('slug',180)->unique(); $t->string('email')->index(); $t->string('phone',40)->nullable(); $t->char('country_code',2)->default('BD'); $t->char('currency',3)->default('BDT'); $t->string('locale',5)->default('en'); $t->string('timezone',80)->default('Asia/Dhaka'); $t->string('logo_path')->nullable(); $t->string('cover_path')->nullable(); $t->string('status')->default('pending')->index(); $t->timestamps(); }); } public function down(): void { Schema::dropIfExists('schools'); } };

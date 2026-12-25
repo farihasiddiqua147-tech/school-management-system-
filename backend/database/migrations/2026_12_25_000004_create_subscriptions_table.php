@@ -1,0 +1,3 @@
+<?php
+use Illuminate\Database\Migrations\Migration; use Illuminate\Database\Schema\Blueprint; use Illuminate\Support\Facades\Schema;
+return new class extends Migration { public function up(): void { Schema::create('subscriptions',function(Blueprint $t): void { $t->id(); $t->foreignId('school_id')->unique()->constrained()->cascadeOnDelete(); $t->foreignId('plan_id')->constrained()->restrictOnDelete(); $t->string('status',32)->default('pending_approval')->index(); $t->timestamp('trial_ends_at')->nullable(); $t->timestamp('starts_at')->nullable(); $t->timestamp('ends_at')->nullable(); $t->timestamp('approved_at')->nullable(); $t->timestamps(); }); } public function down(): void { Schema::dropIfExists('subscriptions'); } };

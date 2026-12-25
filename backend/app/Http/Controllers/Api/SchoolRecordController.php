@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\SchoolRecord;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class SchoolRecordController extends Controller
+{
+    private const MODULES = ['classes', 'routines', 'attendance', 'homework', 'exams', 'results', 'fees', 'payments', 'notices', 'guardians'];
+
+    private const ROLE_MODULES = [
+        'school_admin' => self::MODULES,
+        'teacher' => ['classes', 'routines', 'attendance', 'homework', 'exams', 'results', 'notices'],
+        'accountant' => ['fees', 'payments', 'notices'],
+        'student' => ['classes', 'routines', 'attendance', 'homework', 'results', 'notices'],
+        'guardian' => ['classes', 'routines', 'notices'],
+    ];
+
+    private function authorizeModule(Request $request, string $module): int
+    {
+        abort_unless(in_array($module, self::MODULES, true), 404, 'Unknown school module.');
+        $user = $request->user();
+        abort_unless($user && $user->school_id && in_array($module, self::ROLE_MODULES[$user->role] ?? [], true), 403, 'Your role cannot access this module.');
+        $school = $user->school;
+        abort_unless($school && $school->status === 'active', 403, 'School is not active.');
+        abort_unless($school->subscription && $school->subscription->isAccessible(), 403, 'School subscription is inactive or expired.');
+        $features = $school->subscription->plan?->features ?? [];
+        $feature = match ($module) {
+            'routines' => 'classes',
+            'payments' => 'fees',
+            default => $module,
+        };
+        abort_unless(in_array('all_modules', $features, true) || in_array($feature, $features, true), 403, 'This module is not included in the current subscription plan.');
+        return (int) $user->school_id;
+    }
+
+    public function index(Request $request, string $module): JsonResponse
+    {
+        $schoolId = $this->authorizeModule($request, $module);
+        $query = SchoolRecord::where('school_id', $schoolId)->where('module', $module)->orderByDesc('record_date')->orderByDesc('id');
+        if ($request->filled('search')) {
+            $term = '%'.mb_strtolower((string) $request->query('search')).'%';
+            $query->where(fn ($q) => $q->whereRaw('LOWER(title) LIKE ?', [$term]));
+        }
+        if ($request->user()->role === 'student' && in_array($module, ['attendance', 'homework', 'results'], true)) {
+            abort_unless($request->user()->student_id, 403, 'This account is not linked to a student record.');
+            $query->where('payload->student_id', $request->user()->student_id);
+        }
+        if ($request->filled('status')) $query->where('status', $request->query('status'));
+        return response()->json($query->paginate(min(max((int) $request->query('per_page', 25), 1), 100)));
+    }
+
+    public function store(Request $request, string $module): JsonResponse
+    {
+        $schoolId = $this->authorizeModule($request, $module);
+        abort_unless(in_array($request->user()->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'This role is read-only for school records.');
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:180'],
+            'payload' => ['nullable', 'array'],
+            'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+            'record_date' => ['nullable', 'date'],
+            'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
+        ]);
+        $record = SchoolRecord::create($data + [
+            'school_id' => $schoolId,
+            'created_by' => $request->user()->id,
+            'module' => $module,
+            'status' => $data['status'] ?? 'active',
+        ]);
+        return response()->json(['data' => $record], 201);
+    }
+
+    public function update(Request $request, string $module, SchoolRecord $record): JsonResponse
+    {
+        $schoolId = $this->authorizeModule($request, $module);
+        abort_unless($record->school_id === $schoolId && $record->module === $module, 404);
+        abort_unless(in_array($request->user()->role, ['school_admin', 'teacher', 'accountant'], true), 403, 'This role is read-only for school records.');
+        abort_unless($request->user()->role === 'school_admin' || $record->created_by === $request->user()->id, 403, 'You may only edit your own records.');
+        $data = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:180'],
+            'payload' => ['sometimes', 'nullable', 'array'],
+            'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+            'record_date' => ['sometimes', 'nullable', 'date'],
+            'amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'status' => ['sometimes', Rule::in(['active', 'draft', 'paid', 'unpaid', 'present', 'absent', 'late', 'cancelled'])],
+        ]);
+        $record->update($data);
+        return response()->json(['data' => $record->fresh()]);
+    }
+
+    public function destroy(Request $request, string $module, SchoolRecord $record): JsonResponse
+    {
+        $schoolId = $this->authorizeModule($request, $module);
+        abort_unless($record->school_id === $schoolId && $record->module === $module, 404);
+        abort_unless($request->user()->role === 'school_admin', 403, 'Only a school administrator can delete records.');
+        $record->delete();
+        return response()->json(['message' => 'Record deleted.']);
+    }
+}
