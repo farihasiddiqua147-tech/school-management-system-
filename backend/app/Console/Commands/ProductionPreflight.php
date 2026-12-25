@@ -11,14 +11,14 @@ class ProductionPreflight extends Command
 
     public function handle(): int
     {
-        $failures = 0;
+        $this->failures = 0;
         $this->check('APP_ENV is production', config('app.env') === 'production', 'Set APP_ENV=production.');
         $this->check('APP_DEBUG is disabled', config('app.debug') === false, 'Set APP_DEBUG=false.');
         $this->check('APP_KEY is configured', filled(config('app.key')), 'Generate and configure a unique APP_KEY.');
         $this->check('APP_URL uses HTTPS', str_starts_with((string) config('app.url'), 'https://'), 'Set APP_URL to the final HTTPS domain.');
         $this->check('Database driver is PostgreSQL', config('database.default') === 'pgsql', 'Configure DB_CONNECTION=pgsql for production.');
-        $this->check('Super Admin email is configured', filter_var((string) env('SUPER_ADMIN_EMAIL'), FILTER_VALIDATE_EMAIL) !== false, 'Set SUPER_ADMIN_EMAIL to the intended platform administrator.');
-        $this->check('Super Admin password is strong enough', mb_strlen((string) env('SUPER_ADMIN_PASSWORD')) >= 16, 'Set a unique SUPER_ADMIN_PASSWORD with at least 16 characters.');
+        $this->check('Super Admin email is configured', filter_var((string) config('school_platform.admin_email'), FILTER_VALIDATE_EMAIL) !== false, 'Set SUPER_ADMIN_EMAIL to the intended platform administrator.');
+        $this->check('Super Admin password is strong enough', mb_strlen((string) config('school_platform.admin_password')) >= 16, 'Set a unique SUPER_ADMIN_PASSWORD with at least 16 characters.');
         $this->check('Mail is not using the log driver', config('mail.default') !== 'log', 'Configure a real mail provider before relying on password reset and email notifications.');
 
         $smsEnabled = (bool) config('school_sms.enabled', false);
@@ -31,8 +31,8 @@ class ProductionPreflight extends Command
         }
 
         $this->line('');
-        if ($failures > 0) {
-            $this->error("Preflight failed with {$failures} critical configuration issue(s). Do not deploy until they are resolved.");
+        if ($this->failures > 0) {
+            $this->error("Preflight failed with {$this->failures} critical configuration issue(s). Do not deploy until they are resolved.");
             return self::FAILURE;
         }
 
