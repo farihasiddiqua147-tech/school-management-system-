@@ -23,6 +23,22 @@ class SchoolController extends Controller
         return response()->json(['school' => $this->school($request)]);
     }
 
+    public function dashboard(Request $request): JsonResponse
+    {
+        $school = $this->school($request);
+        $schoolId = $school->id;
+        return response()->json([
+            'school' => $school,
+            'counts' => [
+                'students' => \\App\\Models\\Student::where('school_id', $schoolId)->where('status', 'active')->count(),
+                'staff' => \\App\\Models\\User::where('school_id', $schoolId)->whereIn('role', ['teacher', 'accountant', 'guardian'])->where('is_active', true)->count(),
+                'attendance_today' => \\App\\Models\\SchoolRecord::where('school_id', $schoolId)->where('module', 'attendance')->whereDate('record_date', today())->count(),
+                'unpaid_fees' => \\App\\Models\\SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->whereIn('status', ['unpaid', 'active'])->sum('amount'),
+                'notices' => \\App\\Models\\SchoolRecord::where('school_id', $schoolId)->where('module', 'notices')->where('status', 'active')->count(),
+            ],
+        ]);
+    }
+
     public function update(Request $request): JsonResponse
     {
         $school = $this->school($request);
