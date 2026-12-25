@@ -16,5 +16,5 @@ class SubscriptionPaymentRequest extends Model
 
     public function school(): BelongsTo { return $this->belongsTo(School::class); }
     public function plan(): BelongsTo { return $this->belongsTo(Plan::class); }
-    public function reviewer(): BelongsTo { return $this->belongsTo(User::class, 'reviewed_by'); }
+    public function reviewer(): BelongsTo { return $this->belongsTo(User::class, 'reviewed_by'); }\n    public function coupon(): BelongsTo { return $this->belongsTo(PlatformCoupon::class, 'coupon_id'); }
 }
