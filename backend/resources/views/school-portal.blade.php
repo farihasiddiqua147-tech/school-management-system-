@@ -129,7 +129,7 @@ const moduleFields={
  routines:[['class_name','Class name','text','',true],['subject','Subject','text','',true],['start_time','Start time','time','',true],['end_time','End time','time','',true],['room','Room','text','',false]],
  guardians:[['student_id','Student','student','',true],['phone','Phone','tel','',false],['relation','Relation','text','',false]]
 };
-const d=await api('/records/'+module+'?per_page=100');const rows=d.data||[];const canWrite=(['school_admin','teacher','accountant'].includes(user.role)&&module!=='guardians')||user.role==='school_admin';
+const d=await api('/records/'+module+'?per_page=100');const rows=d.data||[];const writableModules={school_admin:['classes','routines','attendance','homework','exams','results','fees','payments','notices','guardians'],teacher:['classes','routines','attendance','homework','exams','results','notices'],accountant:['fees','payments','notices']};const canWrite=(writableModules[user.role]||[]).includes(module);
 let studentRows=[],feeRows=[];
 if(canWrite&&(moduleFields[module]||[]).some(f=>f[2]==='student')){const sd=await api('/students?per_page=100');studentRows=sd.data||[]}
 if(canWrite&&module==='payments'){const fd=await api('/records/fees?per_page=100');feeRows=(fd.data||[]).filter(f=>f.status!=='paid')}
