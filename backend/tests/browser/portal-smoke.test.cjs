@@ -29,6 +29,12 @@ for (const viewport of [
       assert.ok((await page.locator('body').innerText()).trim().length > 0, `${route} rendered an empty body`);
     }
 
+    await page.goto(baseURL + '/', { waitUntil: 'domcontentloaded' });
+    await page.locator('#public-language').selectOption('bn');
+    assert.equal(await page.locator('h1').first().innerText(), 'স্কুল পরিচালনার সবকিছু এক জায়গায়।');
+    await page.locator('#public-language').selectOption('en');
+    assert.equal(await page.locator('h1').first().innerText(), 'School administration, in one place.');
+
     await page.goto(baseURL + '/school-portal', { waitUntil: 'domcontentloaded' });
     await page.locator('#login-form').waitFor();
     await page.locator('#email').waitFor();
