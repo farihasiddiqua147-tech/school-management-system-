@@ -142,6 +142,11 @@ defaultPlans.forEach(p=>seedPlan.run(...p));
 const defaultConfig={freeTrialEnabled:'true',trialDays:'30',approvalRequired:'true',paymentAfterTrial:'true',maintenanceMode:'false',defaultCurrency:'BDT',defaultLanguage:'bn',supportEmail:'',supportPhone:'',whatsappNumber:'',companyName:'',siteName:'School Manager',siteTagline:'',footerText:'',vatPercent:'0'};
 const seedConfig=db.prepare('INSERT OR IGNORE INTO platform_system_config(key,value) VALUES(?,?)');
 Object.entries(defaultConfig).forEach(([k,v])=>seedConfig.run(k,v));
+const platformInvoiceColumns=db.prepare('PRAGMA table_info(platform_invoices)').all().map(x=>x.name);
+if(!platformInvoiceColumns.includes('subtotal'))db.exec('ALTER TABLE platform_invoices ADD COLUMN subtotal REAL NOT NULL DEFAULT 0');
+if(!platformInvoiceColumns.includes('vat_amount'))db.exec('ALTER TABLE platform_invoices ADD COLUMN vat_amount REAL NOT NULL DEFAULT 0');
+if(!platformInvoiceColumns.includes('discount_amount'))db.exec('ALTER TABLE platform_invoices ADD COLUMN discount_amount REAL NOT NULL DEFAULT 0');
+if(!platformInvoiceColumns.includes('coupon_code'))db.exec('ALTER TABLE platform_invoices ADD COLUMN coupon_code TEXT');
 
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : true }));
@@ -471,13 +476,30 @@ app.get('/api/platform/invoices',auth,allow('admin'),requirePlatformOwner,(req,r
   res.json({invoices});
 });
 app.post('/api/platform/invoices',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
-  const schoolId=parseId(req.body.schoolId),amount=Number(req.body.amount),currency=String(req.body.currency||'BDT').toUpperCase(),dueDate=String(req.body.dueDate||'').trim()||null;
-  if(!schoolId||!Number.isFinite(amount)||amount<0||amount>1e9||!/^[A-Z]{3}$/.test(currency))return fail(res,400,'Valid school, amount and currency required');
+  const schoolId=parseId(req.body.schoolId),subtotal=Number(req.body.amount),currency=String(req.body.currency||'BDT').toUpperCase(),dueDate=String(req.body.dueDate||'').trim()||null,couponCode=String(req.body.couponCode||'').trim().toUpperCase();
+  if(!schoolId||!Number.isFinite(subtotal)||subtotal<0||subtotal>1e9||!/^[A-Z]{3}$/.test(currency))return fail(res,400,'Valid school, amount and currency required');
   if(!db.prepare('SELECT id FROM schools WHERE id=?').get(schoolId))return fail(res,404,'School not found');
+  let discount=0,coupon=null;
+  if(couponCode){
+    coupon=db.prepare('SELECT * FROM platform_coupons WHERE code=? COLLATE NOCASE AND active=1').get(couponCode);
+    if(!coupon)return fail(res,400,'Coupon not found or inactive');
+    if(coupon.currency!==currency)return fail(res,400,'Coupon currency does not match invoice currency');
+    if(coupon.max_redemptions>0&&coupon.redeemed_count>=coupon.max_redemptions)return fail(res,409,'Coupon usage limit reached');
+    if(coupon.expires_at&&Date.parse(coupon.expires_at+'T23:59:59Z')<Date.now())return fail(res,409,'Coupon has expired');
+    discount=coupon.discount_type==='percent'?subtotal*coupon.discount_value/100:coupon.discount_value;
+    discount=Math.min(subtotal,Math.max(0,discount));
+  }
+  const vatRate=Number(db.prepare('SELECT value FROM platform_system_config WHERE key=?').get('vatPercent')?.value||0);
+  const taxable=Math.max(0,subtotal-discount),vat=Math.round(taxable*vatRate)/100,total=Math.round((taxable+vat)*100)/100;
   const invoiceNo='SCH-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(3).toString('hex').toUpperCase();
-  const result=db.prepare('INSERT INTO platform_invoices(school_id,invoice_no,amount,currency,due_date) VALUES(?,?,?,?,?)').run(schoolId,invoiceNo,amount,currency,dueDate);
-  writePlatformAudit(req,'invoice_created','invoice',result.lastInsertRowid,{schoolId,amount,currency,invoiceNo});
-  res.status(201).json({ok:true,invoiceId:Number(result.lastInsertRowid),invoiceNo});
+  const tx=db.transaction(()=>{
+    const result=db.prepare('INSERT INTO platform_invoices(school_id,invoice_no,amount,currency,due_date,subtotal,vat_amount,discount_amount,coupon_code) VALUES(?,?,?,?,?,?,?,?,?)').run(schoolId,invoiceNo,total,currency,dueDate,subtotal,vat,discount,couponCode||null);
+    if(coupon)db.prepare('UPDATE platform_coupons SET redeemed_count=redeemed_count+1 WHERE id=?').run(coupon.id);
+    return result;
+  });
+  const result=tx();
+  writePlatformAudit(req,'invoice_created','invoice',result.lastInsertRowid,{schoolId,subtotal,discount,vat,total,currency,invoiceNo,couponCode});
+  res.status(201).json({ok:true,invoiceId:Number(result.lastInsertRowid),invoiceNo,subtotal,discount,vat,total,currency});
 });
 app.patch('/api/platform/invoices/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
   const id=parseId(req.params.id),status=String(req.body.status||''),method=String(req.body.paymentMethod||'').slice(0,40),reference=String(req.body.paymentReference||'').slice(0,120);
