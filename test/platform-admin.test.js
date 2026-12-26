@@ -87,10 +87,14 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(config.body.config.trialDays, '30');
   const savedConfig = await request('/api/platform/config', {
     method: 'PUT',
-    body: JSON.stringify({ trialDays: '14', vatPercent: '10', freeTrialEnabled: 'true' })
+    body: JSON.stringify({ trialDays: '14', vatPercent: '10', freeTrialEnabled: 'true', siteName: 'Test School Platform', supportEmail: 'help@example.test' })
   });
   assert.equal(savedConfig.response.status, 200);
   assert.equal(savedConfig.body.config.trialDays, '14');
+  const branding = await request('/api/public/branding');
+  assert.equal(branding.response.status, 200);
+  assert.equal(branding.body.branding.siteName, 'Test School Platform');
+  assert.equal(branding.body.branding.siteContactEmail, 'help@example.test');
 
   const plans = await request('/api/platform/plans');
   assert.equal(plans.response.status, 200);
@@ -138,6 +142,19 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(invoice.body.discount, 100);
   assert.equal(invoice.body.vat, 90);
   assert.equal(invoice.body.total, 990);
+
+  const countryPrice = await request('/api/platform/country-pricing', {
+    method: 'PUT',
+    body: JSON.stringify({ country: 'Bangladesh', planCode: 'Basic', monthlyPrice: 700, currency: 'BDT', active: true })
+  });
+  assert.equal(countryPrice.response.status, 200);
+  const autoPricedInvoice = await request('/api/platform/invoices', {
+    method: 'POST',
+    body: JSON.stringify({ schoolId, amount: '', currency: 'BDT' })
+  });
+  assert.equal(autoPricedInvoice.response.status, 201);
+  assert.equal(autoPricedInvoice.body.subtotal, 700);
+  assert.equal(autoPricedInvoice.body.total, 770);
 
   const tickets = await request('/api/platform/support-tickets', {
     method: 'POST',
