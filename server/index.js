@@ -230,7 +230,7 @@ app.put('/api/school-admin/settings',auth,validateBody,(req,res)=>{
   const contactEmail=String(b.contact_email??'').trim().toLowerCase(),contactPhone=String(b.contact_phone??'').trim();
   const country=String(b.country??'').trim();
   const address=String(b.address??'').trim(),academicYear=String(b.academic_year??'').trim(),logoUrl=String(b.logo_url??'').trim();
-  if(!name||name.length>180||!contactName||contactName.length>120||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail)||contactEmail.length>254||!contactPhone||contactPhone.length>40||!country||country.length>80||address.length>300||academicYear.length>40||logoUrl.length>2048) return fail(res,400,'স্কুলের নাম, যোগাযোগকারীর নাম, সঠিক ইমেইল, ফোন ও দেশ দিন');
+  if(!name||name.length>180||!contactName||contactName.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)||contactEmail.length>254||!contactPhone||contactPhone.length>40||!country||country.length>80||address.length>300||academicYear.length>40||logoUrl.length>2048) return fail(res,400,'স্কুলের নাম, যোগাযোগকারীর নাম, সঠিক ইমেইল, ফোন ও দেশ দিন');
   if(logoUrl&&!/^https:\/\//i.test(logoUrl))return fail(res,400,'লোগোর জন্য HTTPS image URL ব্যবহার করুন');
   const tx=db.transaction(()=>{
     const changed=db.prepare('UPDATE schools SET name=?,contact_name=?,contact_email=?,contact_phone=?,country=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(name,contactName,contactEmail,contactPhone,country,req.user.school_id);
