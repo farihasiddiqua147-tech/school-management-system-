@@ -143,6 +143,16 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal(otherList.data.students.length,1);
   assert.equal(otherList.data.students[0].name,'Student Two');
   assert.equal((await request('/api/school-admin/students?status=all',{token:schoolToken})).data.students[0].name,'Student One','each school must only see its own student records');
+  const staffA=await request('/api/school-admin/staff',{token:schoolToken,method:'POST',body:{name:'Teacher A',designation:'Teacher',phone:'01700000001'}});
+  assert.equal(staffA.status,201);
+  const staffB=await request('/api/school-admin/staff',{token:otherLogin.data.token,method:'POST',body:{name:'Teacher B',designation:'Teacher',phone:'01700000002'}});
+  assert.equal(staffB.status,201);
+  const staffListA=await request('/api/school-admin/staff',{token:schoolToken});
+  const staffListB=await request('/api/school-admin/staff',{token:otherLogin.data.token});
+  assert.equal(staffListA.data.staff.length,1);
+  assert.equal(staffListA.data.staff[0].name,'Teacher A');
+  assert.equal(staffListB.data.staff.length,1);
+  assert.equal(staffListB.data.staff[0].name,'Teacher B');
   const duplicateAdmin=await request('/api/platform/schools/'+approved.data.school.id+'/admin',{
     token,method:'POST',body:{name:'Second Admin',email:'second-admin@example.test',password:'Second-Admin-Password-123!'}
   });
