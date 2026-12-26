@@ -1,0 +1,160 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const net = require('node:net');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+test('platform super-admin SaaS controls: config, plans, invoices, support and security', { timeout: 30000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'school-platform-admin-'));
+  const port = await freePort();
+  const email = 'platform-owner@example.test';
+  const password = 'test-only-strong-password-123';
+  const child = spawn(process.execPath, [path.resolve(__dirname, '../server/index.js')], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      PORT: String(port),
+      NODE_ENV: 'test',
+      JWT_SECRET: crypto.randomBytes(48).toString('hex'),
+      ADMIN_EMAIL: email,
+      PLATFORM_ADMIN_EMAIL: email,
+      ADMIN_PASSWORD: password,
+      ADMIN_NAME: 'Test Platform Owner',
+      DATABASE_FILE: path.join(temp, 'school.sqlite')
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let stderr = '';
+  child.stderr.on('data', chunk => { stderr += chunk.toString(); });
+  const base = 'http://127.0.0.1:' + port;
+  let token = '';
+  async function waitForServer() {
+    const deadline = Date.now() + 12000;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) throw new Error('Server exited before ready: ' + stderr);
+      try {
+        const r = await fetch(base + '/api/health');
+        if (r.ok) return;
+      } catch {}
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    throw new Error('Server did not start: ' + stderr);
+  }
+  async function request(url, options = {}) {
+    const response = await fetch(base + url, {
+      ...options,
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(options.headers || {})
+      }
+    });
+    const body = await response.json();
+    return { response, body };
+  }
+  t.after(async () => {
+    child.kill('SIGTERM');
+    await new Promise(resolve => {
+      if (child.exitCode !== null) return resolve();
+      child.once('exit', resolve);
+      setTimeout(resolve, 2000);
+    });
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
+
+  await waitForServer();
+  const login = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+  assert.equal(login.response.status, 200);
+  assert.equal(login.body.user.isPlatformOwner, true);
+  token = login.body.token;
+
+  const denied = await fetch(base + '/api/platform/config');
+  assert.equal(denied.status, 401);
+
+  const config = await request('/api/platform/config');
+  assert.equal(config.response.status, 200);
+  assert.equal(config.body.config.trialDays, '30');
+  const savedConfig = await request('/api/platform/config', {
+    method: 'PUT',
+    body: JSON.stringify({ trialDays: '14', vatPercent: '10', freeTrialEnabled: 'true' })
+  });
+  assert.equal(savedConfig.response.status, 200);
+  assert.equal(savedConfig.body.config.trialDays, '14');
+
+  const plans = await request('/api/platform/plans');
+  assert.equal(plans.response.status, 200);
+  assert.ok(plans.body.plans.some(plan => plan.code === 'Premium'));
+
+  const registration = await request('/api/public/school-registration', {
+    method: 'POST',
+    body: JSON.stringify({
+      schoolName: 'Test School',
+      contactName: 'School Contact',
+      email: 'school@example.test',
+      phone: '+8801700000000',
+      country: 'Bangladesh',
+      requestedPlan: 'Basic'
+    })
+  });
+  assert.equal(registration.response.status, 201);
+  const approved = await request('/api/platform/school-registration-requests/' + registration.body.requestId, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'approved', adminNote: 'Automated test approval' })
+  });
+  assert.equal(approved.response.status, 200);
+  const schoolId = approved.body.school.id;
+
+  const coupon = await request('/api/platform/coupons', {
+    method: 'POST',
+    body: JSON.stringify({ code: 'SAVE10', discountType: 'percent', discountValue: 10, currency: 'BDT', maxRedemptions: 5 })
+  });
+  assert.equal(coupon.response.status, 201);
+
+  const invoice = await request('/api/platform/invoices', {
+    method: 'POST',
+    body: JSON.stringify({ schoolId, amount: 1000, currency: 'BDT', couponCode: 'SAVE10' })
+  });
+  assert.equal(invoice.response.status, 201);
+  assert.equal(invoice.body.subtotal, 1000);
+  assert.equal(invoice.body.discount, 100);
+  assert.equal(invoice.body.vat, 90);
+  assert.equal(invoice.body.total, 990);
+
+  const tickets = await request('/api/platform/support-tickets', {
+    method: 'POST',
+    body: JSON.stringify({ schoolId, subject: 'Need help', message: 'Test support ticket', priority: 'high' })
+  });
+  assert.equal(tickets.response.status, 201);
+  const reply = await request('/api/platform/support-tickets/' + tickets.body.id + '/replies', {
+    method: 'POST',
+    body: JSON.stringify({ message: 'Internal test note', internal: true })
+  });
+  assert.equal(reply.response.status, 201);
+  const replies = await request('/api/platform/support-tickets/' + tickets.body.id + '/replies');
+  assert.equal(replies.response.status, 200);
+  assert.equal(replies.body.replies[0].internal, true);
+
+  const badLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'nobody@example.test', password: 'wrong-password' })
+  });
+  assert.equal(badLogin.response.status, 401);
+  const events = await request('/api/platform/security-events');
+  assert.equal(events.response.status, 200);
+  assert.ok(events.body.events.some(event => event.event_type === 'failed_login'));
+
+  const reports = await request('/api/platform/reports');
+  assert.equal(reports.response.status, 200);
+  assert.equal(reports.body.schoolCounts.total, 1);
+});
