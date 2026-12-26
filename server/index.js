@@ -500,6 +500,20 @@ app.post('/api/platform/support-tickets',auth,allow('admin'),requirePlatformOwne
   const x=db.prepare('INSERT INTO platform_support_tickets(school_id,subject,message,priority) VALUES(?,?,?,?)').run(schoolId,subject,message,priority);
   writePlatformAudit(req,'support_ticket_created','ticket',x.lastInsertRowid,{schoolId,priority});res.status(201).json({ok:true,id:Number(x.lastInsertRowid)});
 });
+app.get('/api/platform/support-tickets/:id/replies',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const id=parseId(req.params.id);if(!id)return fail(res,400,'Invalid ticket id');
+  if(!db.prepare('SELECT id FROM platform_support_tickets WHERE id=?').get(id))return fail(res,404,'Ticket not found');
+  res.json({replies:db.prepare('SELECT id,ticket_id,author_email,message,internal,created_at FROM platform_support_replies WHERE ticket_id=? ORDER BY id LIMIT 500').all(id).map(x=>({...x,internal:!!x.internal}))});
+});
+app.post('/api/platform/support-tickets/:id/replies',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const id=parseId(req.params.id),message=String(req.body.message||'').trim(),internal=req.body.internal===true?1:0;
+  if(!id||!message||message.length>10000)return fail(res,400,'Ticket id and reply message are required');
+  if(!db.prepare('SELECT id FROM platform_support_tickets WHERE id=?').get(id))return fail(res,404,'Ticket not found');
+  const result=db.prepare('INSERT INTO platform_support_replies(ticket_id,author_email,message,internal) VALUES(?,?,?,?)').run(id,req.user.email,message,internal);
+  db.prepare('UPDATE platform_support_tickets SET updated_at=CURRENT_TIMESTAMP WHERE id=?').run(id);
+  writePlatformAudit(req,'support_reply_added','ticket',id,{internal:!!internal});
+  res.status(201).json({ok:true,replyId:Number(result.lastInsertRowid)});
+});
 app.patch('/api/platform/support-tickets/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
   const id=parseId(req.params.id),status=String(req.body.status||'open'),priority=String(req.body.priority||'normal'),note=String(req.body.adminNote||'').slice(0,4000),assigned=String(req.body.assignedTo||'').slice(0,254);
   if(!id||!['open','in_progress','waiting','resolved','closed'].includes(status)||!['low','normal','high','urgent'].includes(priority))return fail(res,400,'Ticket status or priority invalid');
