@@ -122,6 +122,27 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal((await request('/api/students',{token:schoolToken})).status,403,'school admin must not access unscoped legacy school data');
   assert.equal((await request('/api/dashboard',{token:schoolToken})).status,403,'school admin must not access global dashboard totals');
   assert.equal((await request('/api/settings',{token:schoolToken})).status,403,'school admin must not access global school settings');
+  const schoolStudent=await request('/api/school-admin/students',{token:schoolToken,method:'POST',body:{name:'Student One',class_name:'Class 6',roll:'01',student_code:'RIVER-001'}});
+  assert.equal(schoolStudent.status,201);
+  assert.equal(schoolStudent.data.student.name,'Student One');
+  const schoolStudentList=await request('/api/school-admin/students?status=all',{token:schoolToken});
+  assert.equal(schoolStudentList.status,200);
+  assert.equal(schoolStudentList.data.students.length,1);
+  const otherApplication=await request('/api/public/school-registration',{method:'POST',body:{schoolName:'Hilltop School',contactName:'Second Contact',email:'hilltop@example.test',phone:'+8801900000000',country:'Bangladesh',requestedPlan:'Trial'}});
+  assert.equal(otherApplication.status,201);
+  const otherApproval=await request('/api/platform/school-registration-requests/'+otherApplication.data.requestId,{token,method:'PATCH',body:{status:'approved',adminNote:''}});
+  assert.equal(otherApproval.status,200);
+  const otherAdmin=await request('/api/platform/schools/'+otherApproval.data.school.id+'/admin',{token,method:'POST',body:{name:'Second School Admin',email:'hilltop-admin@example.test',password:'Hilltop-Admin-Password-123!'}});
+  assert.equal(otherAdmin.status,201);
+  const otherLogin=await request('/api/auth/login',{method:'POST',body:{email:'hilltop-admin@example.test',password:'Hilltop-Admin-Password-123!'}});
+  assert.equal(otherLogin.status,200);
+  const otherStudent=await request('/api/school-admin/students',{token:otherLogin.data.token,method:'POST',body:{name:'Student Two',class_name:'Class 4',roll:'02',student_code:'HILL-001'}});
+  assert.equal(otherStudent.status,201);
+  const otherList=await request('/api/school-admin/students?status=all',{token:otherLogin.data.token});
+  assert.equal(otherList.status,200);
+  assert.equal(otherList.data.students.length,1);
+  assert.equal(otherList.data.students[0].name,'Student Two');
+  assert.equal((await request('/api/school-admin/students?status=all',{token:schoolToken})).data.students[0].name,'Student One','each school must only see its own student records');
   const duplicateAdmin=await request('/api/platform/schools/'+approved.data.school.id+'/admin',{
     token,method:'POST',body:{name:'Second Admin',email:'second-admin@example.test',password:'Second-Admin-Password-123!'}
   });
