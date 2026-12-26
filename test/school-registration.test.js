@@ -78,4 +78,28 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal(changed.status,200);
   assert.equal(changed.data.request.status,'contacted');
   assert.equal((await request('/api/platform/school-registration-requests?status=not-a-status',{token})).status,400);
+  const approvedApplication=await request('/api/public/school-registration',{method:'POST',body:{
+    schoolName:'Riverbank Academy',contactName:'Academy Contact',
+    email:'riverbank@example.test',phone:'+8801800000000',country:'Bangladesh',requestedPlan:'Standard'
+  }});
+  assert.equal(approvedApplication.status,201);
+  const approved=await request('/api/platform/school-registration-requests/'+approvedApplication.data.requestId,{
+    token,method:'PATCH',body:{status:'approved',adminNote:'Approved for trial'}
+  });
+  assert.equal(approved.status,200);
+  assert.ok(approved.data.request.approved_school_id);
+  assert.equal(approved.data.school.name,'Riverbank Academy');
+  assert.equal(approved.data.school.plan,'Standard');
+  assert.equal(approved.data.school.status,'trial');
+  assert.ok(approved.data.school.trial_ends_at);
+  const schools=await request('/api/platform/schools',{token});
+  assert.equal(schools.status,200);
+  assert.equal(schools.data.schools.length,1);
+  assert.equal(schools.data.schools[0].name,'Riverbank Academy');
+  const schoolUpdate=await request('/api/platform/schools/'+approved.data.school.id,{
+    token,method:'PATCH',body:{status:'active',plan:'Premium'}
+  });
+  assert.equal(schoolUpdate.status,200);
+  assert.equal(schoolUpdate.data.school.status,'active');
+  assert.equal(schoolUpdate.data.school.plan,'Premium');
 });
