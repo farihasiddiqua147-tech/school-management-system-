@@ -92,7 +92,7 @@ function auth(req,res,next) {
       user=db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -207,6 +207,36 @@ app.post('/api/school-admin/staff',auth,validateBody,(req,res)=>{
   if(!name||name.length>180||!designation||designation.length>120||phone.length>40||joinedOn.length>20)return fail(res,400,'শিক্ষকের নাম ও পদবি সঠিকভাবে দিন');
   const result=db.prepare('INSERT INTO staff(school_id,name,designation,phone,joined_on) VALUES(?,?,?,?,?)').run(req.user.school_id,name,designation,phone||null,joinedOn||null);
   res.status(201).json({staff:db.prepare('SELECT id,name,designation,phone,joined_on,active,created_at FROM staff WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
+});
+
+app.get('/api/school-admin/attendance',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const date=String(req.query.date||new Date().toISOString().slice(0,10));
+  const className=String(req.query.className||'').trim();
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||Number.isNaN(Date.parse(date+'T00:00:00Z')))return fail(res,400,'তারিখ YYYY-MM-DD ফরম্যাটে দিন');
+  let sql="SELECT s.id AS student_id,s.name,s.class_name,s.roll,a.status,a.note FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.attendance_date=? WHERE s.school_id=? AND s.status='active'";
+  const args=[date,req.user.school_id];
+  if(className){sql+=' AND s.class_name=?';args.push(className);}
+  const attendance=db.prepare(sql+' ORDER BY s.class_name,CAST(s.roll AS INTEGER),s.roll,s.name LIMIT 1000').all(...args);
+  res.json({date,attendance});
+});
+app.post('/api/school-admin/attendance/bulk',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const date=String(req.body.date||'').trim(),records=req.body.records;
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||Number.isNaN(Date.parse(date+'T00:00:00Z')))return fail(res,400,'তারিখ YYYY-MM-DD ফরম্যাটে দিন');
+  if(!Array.isArray(records)||records.length<1||records.length>500)return fail(res,400,'১ থেকে ৫০০টি উপস্থিতির রেকর্ড দিন');
+  const normalized=[];
+  for(const r of records){
+    const studentId=parseId(r.student_id),status=String(r.status||'');
+    if(!studentId||!['present','absent','late','leave'].includes(status))return fail(res,400,'শিক্ষার্থী বা উপস্থিতির অবস্থা সঠিক নয়');
+    const student=db.prepare("SELECT id FROM students WHERE id=? AND school_id=? AND status='active'").get(studentId,req.user.school_id);
+    if(!student)return fail(res,403,'অন্য স্কুলের বা নিষ্ক্রিয় শিক্ষার্থীর উপস্থিতি পরিবর্তন করা যাবে না');
+    normalized.push({studentId,status,note:String(r.note||'').trim().slice(0,500)||null});
+  }
+  const save=db.prepare("INSERT INTO attendance(student_id,attendance_date,status,note,marked_by) VALUES(?,?,?,?,NULL) ON CONFLICT(student_id,attendance_date) DO UPDATE SET status=excluded.status,note=excluded.note,marked_by=NULL");
+  const tx=db.transaction(()=>normalized.forEach(r=>save.run(r.studentId,date,r.status,r.note)));
+  tx();
+  res.json({ok:true,date,saved:normalized.length});
 });
 
 app.get('/api/school-admin/classes',auth,(req,res)=>{
