@@ -84,6 +84,7 @@
           <label style="display:grid;gap:7px;font-size:12px;font-weight:700">ইমেইল<input name="email" type="email" required maxlength="254" placeholder="school@example.com" style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit"></label>
           <label style="display:grid;gap:7px;font-size:12px;font-weight:700">ফোন নম্বর<input name="phone" type="tel" required maxlength="40" placeholder="+880..." style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit"></label>
           <label style="display:grid;gap:7px;font-size:12px;font-weight:700">দেশ<input name="country" maxlength="80" value="Bangladesh" style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit"></label>
+          <label style="display:grid;gap:7px;font-size:12px;font-weight:700">স্কুল অ্যাডমিন পাসওয়ার্ড (কমপক্ষে ১২ অক্ষর)<input name="adminPassword" type="password" minlength="12" maxlength="200" autocomplete="new-password" placeholder="নিরাপদ পাসওয়ার্ড" style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit"><small style="font-weight:400;color:var(--muted)">অনুমোদনের পর এই পাসওয়ার্ড দিয়ে লগইন করবেন।</small></label>
           <label style="display:grid;gap:7px;font-size:12px;font-weight:700">পছন্দের প্ল্যান<select name="requestedPlan" style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff"><option>Trial</option><option>Basic</option><option>Standard</option><option>Premium</option></select></label>
           <div style="grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn" id="registrationSubmit" type="submit">আবেদন জমা দিন →</button><span id="registrationMessage" role="status" aria-live="polite" style="font-size:12px;color:var(--muted)"></span></div>
         </form>
@@ -105,7 +106,7 @@
         const response=await fetch('/api/public/school-registration',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
         const result=await response.json();
         if(!response.ok) throw new Error(result.error||'আবেদন জমা দেওয়া যায়নি।');
-        message.textContent='আবেদন জমা হয়েছে। রেফারেন্স নম্বর: '+result.requestId;
+        message.textContent=(result.message||'আবেদন জমা হয়েছে।')+(result.autoApproved?'':' রেফারেন্স নম্বর: '+result.requestId);
         message.style.color='#087f73';regForm.reset();regForm.elements.country.value='Bangladesh';
       } catch(error) {message.textContent=error.message||'সংযোগে সমস্যা হয়েছে।';message.style.color='#b42318';}
       finally {button.disabled=false;button.style.opacity='1';}
