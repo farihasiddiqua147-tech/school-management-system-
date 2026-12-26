@@ -144,6 +144,21 @@ CREATE TABLE IF NOT EXISTS audit_logs (
  details TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS school_registration_requests (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ school_name TEXT NOT NULL,
+ contact_name TEXT NOT NULL,
+ email TEXT NOT NULL,
+ phone TEXT NOT NULL,
+ country TEXT NOT NULL DEFAULT 'Bangladesh',
+ requested_plan TEXT NOT NULL DEFAULT 'Trial',
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','contacted','approved','rejected')),
+ admin_note TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_school_registration_status ON school_registration_requests(status,created_at);
+
 CREATE INDEX IF NOT EXISTS idx_loans_student ON library_loans(student_id,returned_on);
 CREATE INDEX IF NOT EXISTS idx_timetable_class ON timetable(class_name,weekday);
 

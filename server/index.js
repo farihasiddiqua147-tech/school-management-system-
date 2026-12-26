@@ -83,6 +83,40 @@ function validateBody(req,res,next) {
 }
 app.get('/api/health',(req,res)=>res.json({ok:true,service:'school-management-api'}));
 
+app.use('/api/public/school-registration', rateLimit({ windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false }));
+app.post('/api/public/school-registration', validateBody, (req,res)=>{
+  const schoolName=String(req.body.schoolName||'').trim();
+  const contactName=String(req.body.contactName||'').trim();
+  const email=String(req.body.email||'').trim().toLowerCase();
+  const phone=String(req.body.phone||'').trim();
+  const country=String(req.body.country||'Bangladesh').trim();
+  const requestedPlan=String(req.body.requestedPlan||'Trial').trim();
+  if(!schoolName||schoolName.length>180||!contactName||contactName.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!phone||phone.length>40||country.length>80||!['Trial','Basic','Standard','Premium'].includes(requestedPlan)) {
+    return fail(res,400,'স্কুলের নাম, যোগাযোগকারীর নাম, সঠিক ইমেইল ও ফোন নম্বর দিন।');
+  }
+  const info=db.prepare('INSERT INTO school_registration_requests(school_name,contact_name,email,phone,country,requested_plan) VALUES(?,?,?,?,?,?)').run(schoolName,contactName,email,phone,country,requestedPlan);
+  res.status(201).json({ok:true,requestId:info.lastInsertRowid,message:'আপনার স্কুলের আবেদন জমা হয়েছে। প্ল্যাটফর্ম অ্যাডমিন যোগাযোগ করবেন।'});
+});
+function requirePlatformOwner(req,res,next) {
+  const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
+  if(!ownerEmail||req.user.email.toLowerCase()!==ownerEmail) return fail(res,403,'শুধু প্ল্যাটফর্ম অ্যাডমিন এই আবেদনগুলো দেখতে পারবেন');
+  next();
+}
+app.get('/api/platform/school-registration-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const status=String(req.query.status||'').trim();
+  if(status&&!['pending','contacted','approved','rejected'].includes(status)) return fail(res,400,'Invalid status');
+  const requests=status?db.prepare('SELECT * FROM school_registration_requests WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT * FROM school_registration_requests ORDER BY created_at DESC LIMIT 500').all();
+  res.json({requests});
+});
+app.patch('/api/platform/school-registration-requests/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const id=parseId(req.params.id),status=String(req.body.status||'').trim(),adminNote=String(req.body.adminNote||'').trim();
+  if(!id||!['pending','contacted','approved','rejected'].includes(status)||adminNote.length>2000) return fail(res,400,'Valid request id, status and note are required');
+  const result=db.prepare('UPDATE school_registration_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,id);
+  if(!result.changes) return fail(res,404,'Registration request not found');
+  res.json({ok:true,request:db.prepare('SELECT * FROM school_registration_requests WHERE id=?').get(id)});
+});
+
+
 app.post('/api/auth/login', validateBody, (req,res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');

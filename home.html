@@ -26,7 +26,7 @@
     .cta{padding:38px;border-radius:24px;background:#103e40;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:25px}.cta h2{font-size:clamp(23px,3vw,32px);margin:0 0 8px;letter-spacing:-.7px}.cta p{font-size:13px;color:#c2ddda;line-height:1.7;margin:0}.cta .btn{background:#fff;color:#103e40;border-color:#fff;box-shadow:none;white-space:nowrap}
     footer{padding:26px 0;border-top:1px solid #edf3f1;color:#809294;font-size:11px}.footer-row{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
     @media(max-width:800px){.hero{padding:48px 0}.hero-grid{grid-template-columns:1fr;gap:34px}.preview{transform:none}.features{grid-template-columns:repeat(2,1fr)}.steps{grid-template-columns:1fr}.nav-links a:not(.btn){display:none}.cta{padding:27px;align-items:flex-start;flex-direction:column}}
-    @media(max-width:520px){.wrap{width:min(100% - 28px,1120px)}.nav{height:68px}.nav-links{gap:8px}.nav-links .btn{padding:10px 12px;font-size:11px}.brand{font-size:13px}.brand-icon{width:37px;height:37px}.hero-grid{gap:28px}h1{letter-spacing:-1.3px}.features{grid-template-columns:1fr}.preview{padding:12px}.mini-stat{padding:10px}.mini-stat b{font-size:18px}}
+    @media(max-width:520px){#schoolRegistrationForm{grid-template-columns:1fr!important}.wrap{width:min(100% - 28px,1120px)}.nav{height:68px}.nav-links{gap:8px}.nav-links .btn{padding:10px 12px;font-size:11px}.brand{font-size:13px}.brand-icon{width:37px;height:37px}.hero-grid{gap:28px}h1{letter-spacing:-1.3px}.features{grid-template-columns:1fr}.preview{padding:12px}.mini-stat{padding:10px}.mini-stat b{font-size:18px}}
   </style>
 </head>
 <body>
@@ -75,9 +75,41 @@
         <div class="steps"><article class="step"><span class="num">STEP 01</span><h3>লগইন পেজ খুলুন</h3><p>আপনার সার্ভারে কনফিগার করা প্রশাসনিক অ্যাকাউন্ট থাকলে সেটি দিয়ে প্রবেশ করুন।</p></article><article class="step"><span class="num">STEP 02</span><h3>স্কুলের সেটিংস দেখুন</h3><p>স্কুলের নাম ও প্রোফাইল সেটিংস পরীক্ষা করুন এবং ডেমো তথ্য দিয়ে মডিউল যাচাই করুন।</p></article><article class="step"><span class="num">STEP 03</span><h3>ফিচারগুলো পরীক্ষা করুন</h3><p>API, ডেটা সংরক্ষণ, ভূমিকা-অনুমতি এবং ব্যাকআপ যাচাই না করে বাস্তব ডেটা দেবেন না।</p></article></div>
       </div>
     </section>
-    <section class="content"><div class="wrap"><div class="cta"><div><h2>আপনার স্কুলের কাজ ডিজিটালভাবে সাজান</h2><p>বর্তমান সিস্টেমের লগইন পেজ থেকে বিদ্যমান ফিচার পরীক্ষা করুন।<br>স্কুল সাইনআপ ও মাল্টি-স্কুল SaaS এখনও সম্পূর্ণ হয়নি।</p></div><a class="btn" href="/login.html">লগইন পেজে যান →</a></div></div></section>
+    <section class="content" id="school-register"><div class="wrap">
+      <div class="section-head"><span class="eyebrow">SCHOOL ONBOARDING</span><h2>আপনার স্কুলের আগ্রহ জানান</h2><p>ফর্ম জমা দিলে আবেদনটি প্ল্যাটফর্মের ডেটাবেসে সংরক্ষিত হবে। এটি এখনো স্বয়ংক্রিয় অ্যাকাউন্ট তৈরি বা মাল্টি-স্কুল চালু করে না; অ্যাডমিনের পর্যালোচনা প্রয়োজন।</p></div>
+      <div style="max-width:720px;margin:auto;border:1px solid var(--line);border-radius:22px;padding:clamp(20px,4vw,34px);background:#fff">
+        <form id="schoolRegistrationForm" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px">
+          <label style="display:grid;gap:7px;font-size:12px;font-weight:700">স্কুলের নাম<input name="schoolName" required maxlength="180" placeholder="আপনার স্কুলের নাম" style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit"></label>
+          <label style="display:grid;gap:7px;font-size:12px;font-weight:700">যোগাযোগকারীর নাম<input name="contactName" required maxlength="120" placeholder="প্রধান শিক্ষক / প্রতিনিধি" style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit"></label>
+          <label style="display:grid;gap:7px;font-size:12px;font-weight:700">ইমেইল<input name="email" type="email" required maxlength="254" placeholder="school@example.com" style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit"></label>
+          <label style="display:grid;gap:7px;font-size:12px;font-weight:700">ফোন নম্বর<input name="phone" type="tel" required maxlength="40" placeholder="+880..." style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit"></label>
+          <label style="display:grid;gap:7px;font-size:12px;font-weight:700">দেশ<input name="country" maxlength="80" value="Bangladesh" style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit"></label>
+          <label style="display:grid;gap:7px;font-size:12px;font-weight:700">পছন্দের প্ল্যান<select name="requestedPlan" style="padding:13px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff"><option>Trial</option><option>Basic</option><option>Standard</option><option>Premium</option></select></label>
+          <div style="grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn" id="registrationSubmit" type="submit">আবেদন জমা দিন →</button><span id="registrationMessage" role="status" aria-live="polite" style="font-size:12px;color:var(--muted)"></span></div>
+        </form>
+      </div>
+    </div></section>
+    <section class="content" style="padding-top:0"><div class="wrap"><div class="cta"><div><h2>আগে থেকে অ্যাকাউন্ট আছে?</h2><p>আপনার কনফিগার করা অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।</p></div><a class="btn" href="/login.html">লগইন পেজে যান →</a></div></div></section>
   </main>
   <footer><div class="wrap footer-row"><span>© <span id="year"></span> School Manager</span><span>School Management System · Development Preview</span></div></footer>
-  <script>document.getElementById('year').textContent=new Date().getFullYear();</script>
+  <script>
+    document.getElementById('year').textContent=new Date().getFullYear();
+    const regForm=document.getElementById('schoolRegistrationForm');
+    regForm.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const button=document.getElementById('registrationSubmit'),message=document.getElementById('registrationMessage');
+      button.disabled=true;button.style.opacity='.65';message.textContent='আবেদন জমা হচ্ছে…';
+      const form=new FormData(regForm);
+      const payload=Object.fromEntries(form.entries());
+      try {
+        const response=await fetch('/api/public/school-registration',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+        const result=await response.json();
+        if(!response.ok) throw new Error(result.error||'আবেদন জমা দেওয়া যায়নি।');
+        message.textContent='আবেদন জমা হয়েছে। রেফারেন্স নম্বর: '+result.requestId;
+        message.style.color='#087f73';regForm.reset();regForm.elements.country.value='Bangladesh';
+      } catch(error) {message.textContent=error.message||'সংযোগে সমস্যা হয়েছে।';message.style.color='#b42318';}
+      finally {button.disabled=false;button.style.opacity='1';}
+    });
+  </script>
 </body>
 </html>
