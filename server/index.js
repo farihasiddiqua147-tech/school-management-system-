@@ -241,6 +241,7 @@ app.patch('/api/platform/school-registration-requests/:id',auth,allow('admin'),r
   }else{
     db.prepare('UPDATE school_registration_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,id);
   }
+  writePlatformAudit(req,'school_registration_status_changed','registration_request',id,{status,approvedSchoolId});
   res.json({ok:true,request:db.prepare('SELECT * FROM school_registration_requests WHERE id=?').get(id),school:approvedSchoolId?db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at FROM schools WHERE id=?').get(approvedSchoolId):null,message:status==='approved'?'স্কুল রেজিস্ট্রি তৈরি হয়েছে। লগইন অ্যাকাউন্ট ও আলাদা ডেটা-আইসোলেশন এখনো পরবর্তী ধাপ।':'আবেদনের স্ট্যাটাস আপডেট হয়েছে।'});
 });
 app.post('/api/platform/schools/:id/admin',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
@@ -253,7 +254,8 @@ app.post('/api/platform/schools/:id/admin',auth,allow('admin'),requirePlatformOw
   if(existing)return fail(res,409,'এই স্কুলের অ্যাডমিন অ্যাকাউন্ট ইতিমধ্যে আছে');
   try{
     const created=db.prepare('INSERT INTO school_admin_accounts(school_id,name,email,password_hash) VALUES(?,?,?,?)').run(schoolId,name,email,bcrypt.hashSync(password,12));
-    res.status(201).json({ok:true,schoolAdmin:{id:Number(created.lastInsertRowid),schoolId,name,email,role:'school_admin'},message:'স্কুল অ্যাডমিন অ্যাকাউন্ট তৈরি হয়েছে। নিরাপদে পাসওয়ার্ডটি স্কুল কর্তৃপক্ষকে দিন।'});
+    writePlatformAudit(req,'school_admin_created','school',schoolId,{adminEmail:email});
+   res.status(201).json({ok:true,schoolAdmin:{id:Number(created.lastInsertRowid),schoolId,name,email,role:'school_admin'},message:'স্কুল অ্যাডমিন অ্যাকাউন্ট তৈরি হয়েছে। নিরাপদে পাসওয়ার্ডটি স্কুল কর্তৃপক্ষকে দিন।'});
   }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই ইমেইল বা স্কুলের অ্যাডমিন অ্যাকাউন্ট আগে থেকেই আছে');throw e;}
 });
 app.get('/api/school-admin/students',auth,(req,res)=>{
@@ -421,6 +423,7 @@ app.patch('/api/platform/schools/:id',auth,allow('admin'),requirePlatformOwner,v
   if(planConfig&&planConfig.active===0)return fail(res,409,'এই প্ল্যানটি বর্তমানে বন্ধ আছে');
   const result=db.prepare('UPDATE schools SET status=?,plan=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,plan,id);
   if(!result.changes) return fail(res,404,'School not found');
+  writePlatformAudit(req,'school_subscription_updated','school',id,{status,plan});
   res.json({ok:true,school:db.prepare('SELECT id,name,slug,contact_name,contact_email,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(id)});
 });
 
