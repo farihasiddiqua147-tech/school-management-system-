@@ -206,11 +206,35 @@ app.post('/api/public/school-registration', validateBody, (req,res)=>{
   const phone=String(req.body.phone||'').trim();
   const country=String(req.body.country||'Bangladesh').trim();
   const requestedPlan=String(req.body.requestedPlan||'Trial').trim();
-  if(!schoolName||schoolName.length>180||!contactName||contactName.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!phone||phone.length>40||country.length>80||!['Trial','Basic','Standard','Premium'].includes(requestedPlan)) {
-    return fail(res,400,'স্কুলের নাম, যোগাযোগকারীর নাম, সঠিক ইমেইল ও ফোন নম্বর দিন।');
+  const adminPassword=String(req.body.adminPassword||'');
+  const approvalRequired=db.prepare("SELECT value FROM platform_system_config WHERE key=?").get('approvalRequired')?.value!=='false';
+  if(!schoolName||schoolName.length>180||!contactName||contactName.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!phone||phone.length>40||country.length>80||!['Trial','Basic','Standard','Premium'].includes(requestedPlan)|| (adminPassword.length>0&&(adminPassword.length<12||adminPassword.length>200))) {
+    return fail(res,400,'স্কুলের নাম, যোগাযোগকারীর নাম, সঠিক ইমেইল ও ফোন নম্বর দিন। পাসওয়ার্ড দিলে কমপক্ষে ১২ অক্ষরের হতে হবে।');
   }
-  const info=db.prepare('INSERT INTO school_registration_requests(school_name,contact_name,email,phone,country,requested_plan) VALUES(?,?,?,?,?,?)').run(schoolName,contactName,email,phone,country,requestedPlan);
-  res.status(201).json({ok:true,requestId:info.lastInsertRowid,message:'আপনার স্কুলের আবেদন জমা হয়েছে। প্ল্যাটফর্ম অ্যাডমিন যোগাযোগ করবেন।'});
+  if(!approvalRequired&&!adminPassword)return fail(res,400,'স্বয়ংক্রিয় অনুমোদন চালু আছে—অন্তত ১২ অক্ষরের স্কুল অ্যাডমিন পাসওয়ার্ড দিন।');
+  if(adminPassword&&(db.prepare('SELECT id FROM users WHERE email=?').get(email)||db.prepare('SELECT id FROM school_admin_accounts WHERE email=?').get(email)))return fail(res,409,'এই ইমেইলটি আগে থেকেই ব্যবহৃত হচ্ছে।');
+  const adminPasswordHash=adminPassword?bcrypt.hashSync(adminPassword,12):null;
+  if(approvalRequired){
+    const info=db.prepare('INSERT INTO school_registration_requests(school_name,contact_name,email,phone,country,requested_plan,admin_password_hash) VALUES(?,?,?,?,?,?,?)').run(schoolName,contactName,email,phone,country,requestedPlan,adminPasswordHash);
+    return res.status(201).json({ok:true,requestId:Number(info.lastInsertRowid),message:'আবেদন জমা হয়েছে। অনুমোদনের পর স্কুল অ্যাডমিন অ্যাকাউন্ট সক্রিয় হবে।'});
+  }
+  const base=schoolName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,45)||'school';
+  const slug=base+'-'+crypto.randomBytes(4).toString('hex');
+  const trialDays=Math.max(0,Math.min(90,Number(db.prepare("SELECT value FROM platform_system_config WHERE key=?").get('trialDays')?.value??30)||0));
+  const trialEnabled=db.prepare("SELECT value FROM platform_system_config WHERE key=?").get('freeTrialEnabled')?.value!=='false';
+  const schoolStatus=trialEnabled&&trialDays>0?'trial':'active';
+  const tx=db.transaction(()=>{
+    const request=db.prepare("INSERT INTO school_registration_requests(school_name,contact_name,email,phone,country,requested_plan,status,admin_password_hash,admin_note) VALUES(?,?,?,?,?,?,'approved',?,'Auto-approved by platform policy')").run(schoolName,contactName,email,phone,country,requestedPlan,adminPasswordHash);
+    const school=db.prepare("INSERT INTO schools(name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,datetime('now',?))").run(schoolName,slug,contactName,email,phone,country,requestedPlan,schoolStatus,'+'+trialDays+' days');
+    const schoolId=Number(school.lastInsertRowid);
+    db.prepare('INSERT INTO school_admin_accounts(school_id,name,email,password_hash) VALUES(?,?,?,?)').run(schoolId,contactName,email,adminPasswordHash);
+    db.prepare('UPDATE school_registration_requests SET approved_school_id=? WHERE id=?').run(schoolId,request.lastInsertRowid);
+    return {requestId:Number(request.lastInsertRowid),schoolId};
+  });
+  try{
+    const result=tx();
+    res.status(201).json({ok:true,requestId:result.requestId,schoolId:result.schoolId,autoApproved:true,message:'স্কুল অনুমোদিত হয়েছে। এখন লগইন পেজ থেকে আপনার ইমেইল ও তৈরি করা পাসওয়ার্ড দিয়ে প্রবেশ করুন।'});
+  }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই ইমেইল বা স্কুলের স্লাগ আগে থেকেই ব্যবহৃত হচ্ছে।');throw e;}
 });
 function requirePlatformOwner(req,res,next) {
   const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
