@@ -480,7 +480,7 @@ function writePlatformAudit(req,action,entityType,entityId,details={}) {
 const platformConfigKeys=['freeTrialEnabled','trialDays','approvalRequired','paymentAfterTrial','maintenanceMode','defaultCurrency','defaultLanguage','supportEmail','supportPhone','whatsappNumber','companyName','siteName','siteTagline','footerText','vatPercent'];
 app.get('/api/platform/config',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const config=Object.fromEntries(db.prepare('SELECT key,value FROM platform_system_config').all().map(x=>[x.key,x.value]));
-  const branding=Object.fromEntries(db.prepare("SELECT key,value FROM settings WHERE key IN ('siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteContactEmail')").all().map(x=>[x.key,x.value]));
+  const branding=Object.fromEntries(db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?,?,?,?)').all(...platformBrandingKeys).map(x=>[x.key,x.value]));
   res.json({config,branding});
 });
 app.put('/api/platform/config',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
@@ -711,7 +711,7 @@ app.put('/api/platform-branding',auth,allow('admin'),express.json({limit:'10mb'}
   }
   const save=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
   const tx=db.transaction(()=>{ for(const key of platformBrandingKeys) if(req.body[key]!==undefined) save.run(key,String(req.body[key]).slice(0,2_100_000)); }); tx();
-  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
+  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?,?,?,?)').all(...platformBrandingKeys);
   res.json({ok:true,settings:Object.fromEntries(rows.map(r=>[r.key,r.value]))});
 });
   
