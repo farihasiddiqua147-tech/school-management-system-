@@ -460,7 +460,7 @@ app.put('/api/platform/config',auth,allow('admin'),requirePlatformOwner,validate
   res.json({ok:true,config:Object.fromEntries(db.prepare('SELECT key,value FROM platform_system_config').all().map(x=>[x.key,x.value]))});
 });
 app.get('/api/platform/plans',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
-  const plans=db.prepare('SELECT code,name,monthly_price,currency,max_students,max_staff,features_json,active,updated_at FROM platform_plans ORDER BY CASE code WHEN "Trial" THEN 0 WHEN "Basic" THEN 1 WHEN "Standard" THEN 2 ELSE 3 END').all().map(p=>({...p,active:!!p.active,features:JSON.parse(p.features_json||'[]')}));
+  const plans=db.prepare('SELECT code,name,monthly_price,currency,max_students,max_staff,features_json,active,updated_at FROM platform_plans ORDER BY CASE code WHEN 'Trial' THEN 0 WHEN 'Basic' THEN 1 WHEN 'Standard' THEN 2 ELSE 3 END').all().map(p=>({...p,active:!!p.active,features:JSON.parse(p.features_json||'[]')}));
   res.json({plans});
 });
 app.put('/api/platform/plans/:code',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
@@ -525,7 +525,7 @@ app.patch('/api/platform/invoices/:id',auth,allow('admin'),requirePlatformOwner,
 });
 app.get('/api/platform/support-tickets',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();if(status&&!['open','in_progress','waiting','resolved','closed'].includes(status))return fail(res,400,'Invalid ticket status');
-  const tickets=db.prepare('SELECT t.*,s.name AS school_name FROM platform_support_tickets t LEFT JOIN schools s ON s.id=t.school_id '+(status?'WHERE t.status=? ':'')+'ORDER BY CASE t.priority WHEN "urgent" THEN 0 WHEN "high" THEN 1 ELSE 2 END,t.updated_at DESC LIMIT 500').all(...(status?[status]:[]));
+  const tickets=db.prepare('SELECT t.*,s.name AS school_name FROM platform_support_tickets t LEFT JOIN schools s ON s.id=t.school_id '+(status?'WHERE t.status=? ':'')+'ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,t.updated_at DESC LIMIT 500').all(...(status?[status]:[]));
   res.json({tickets});
 });
 app.post('/api/platform/support-tickets',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
