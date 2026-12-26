@@ -171,6 +171,31 @@ CREATE TABLE IF NOT EXISTS school_settings (
  PRIMARY KEY(school_id,key)
 );
 
+CREATE TABLE IF NOT EXISTS school_classes (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+ class_name TEXT NOT NULL,
+ section TEXT,
+ academic_year TEXT,
+ active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(school_id,class_name,section,academic_year)
+);
+CREATE INDEX IF NOT EXISTS idx_school_classes_tenant ON school_classes(school_id,active,class_name);
+
+CREATE TABLE IF NOT EXISTS school_subjects (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+ class_id INTEGER,
+ subject_name TEXT NOT NULL,
+ subject_code TEXT,
+ active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(class_id) REFERENCES school_classes(id) ON DELETE SET NULL,
+ UNIQUE(school_id,subject_code)
+);
+CREATE INDEX IF NOT EXISTS idx_school_subjects_tenant ON school_subjects(school_id,active,subject_name);
+
 CREATE TABLE IF NOT EXISTS school_admin_accounts (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  school_id INTEGER NOT NULL UNIQUE REFERENCES schools(id) ON DELETE CASCADE,
