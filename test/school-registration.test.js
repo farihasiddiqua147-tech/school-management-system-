@@ -91,6 +91,11 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal(approved.data.school.name,'Riverbank Academy');
   assert.equal(approved.data.school.plan,'Standard');
   assert.equal(approved.data.school.status,'trial');
+  const reapproved=await request('/api/platform/school-registration-requests/'+approvedApplication.data.requestId,{
+    token,method:'PATCH',body:{status:'approved',adminNote:'Approval reconfirmed'}
+  });
+  assert.equal(reapproved.status,200);
+  assert.equal(reapproved.data.school.id,approved.data.school.id,'re-approval must not create duplicate school records');
   assert.ok(approved.data.school.trial_ends_at);
   const schools=await request('/api/platform/schools',{token});
   assert.equal(schools.status,200);
