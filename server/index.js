@@ -73,14 +73,16 @@ function auth(req,res,next) {
   if (!header.startsWith('Bearer ')) return fail(res,401,'Login required');
   try {
     const payload = jwt.verify(header.slice(7), JWT_SECRET);
-    let user = db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
-    if (!user && payload.kind === 'school_admin') {
+    let user;
+    if (payload.kind === 'school_admin') {
       const schoolAdmin=db.prepare("SELECT a.id,a.name,a.email,'school_admin' AS role,a.active,a.school_id,s.status AS school_status,s.trial_ends_at FROM school_admin_accounts a JOIN schools s ON s.id=a.school_id WHERE a.id=?").get(payload.sub);
       if (schoolAdmin) {
         const trialValid=schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now();
         if (!schoolAdmin.active || !trialValid || !['trial','active'].includes(schoolAdmin.school_status)) return fail(res,403,'এই স্কুলের অ্যাকাউন্ট বর্তমানে স্থগিত বা মেয়াদোত্তীর্ণ');
         user=schoolAdmin;
       }
+    } else {
+      user=db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
     req.user = user; next();
