@@ -120,6 +120,8 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal(schoolProfile.status,200);
   assert.equal(schoolProfile.data.school.id,approved.data.school.id);
   assert.equal((await request('/api/students',{token:schoolToken})).status,403,'school admin must not access unscoped legacy school data');
+  assert.equal((await request('/api/dashboard',{token:schoolToken})).status,403,'school admin must not access global dashboard totals');
+  assert.equal((await request('/api/settings',{token:schoolToken})).status,403,'school admin must not access global school settings');
   const duplicateAdmin=await request('/api/platform/schools/'+approved.data.school.id+'/admin',{
     token,method:'POST',body:{name:'Second Admin',email:'second-admin@example.test',password:'Second-Admin-Password-123!'}
   });
