@@ -67,7 +67,15 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal((await request('/api/platform/school-registration-requests')).status,401);
   const login=await request('/api/auth/login',{method:'POST',body:{email:adminEmail,password:adminPassword}});
   assert.equal(login.status,200);
+  assert.equal(login.data.user.isPlatformOwner,true,'configured platform owner must be identified for a separate admin entry');
   const token=login.data.token;
+  const platformControl=await fetch(base+'/platform-control');
+  assert.equal(platformControl.status,200);
+  assert.match(await platformControl.text(),/স্কুল রেজিস্ট্রেশন আবেদন/);
+  const publicHome=await fetch(base+'/');
+  const homeHtml=await publicHome.text();
+  assert.doesNotMatch(homeHtml,/অ্যাডমিন লগইন/,'public website must not advertise the platform admin login');
+  assert.match(homeHtml,/স্কুল পোর্টালে প্রবেশ/);
   const list=await request('/api/platform/school-registration-requests',{token});
   assert.equal(list.status,200);
   assert.equal(list.data.requests.length,1);
@@ -115,6 +123,7 @@ test('school registration requests are validated, stored, and restricted to plat
   const schoolLogin=await request('/api/auth/login',{method:'POST',body:{email:'school-admin@example.test',password:'School-Admin-Password-123!'}});
   assert.equal(schoolLogin.status,200);
   assert.equal(schoolLogin.data.user.role,'school_admin');
+  assert.equal(schoolLogin.data.user.isPlatformOwner,undefined,'school admins must not be identified as platform owners');
   const schoolToken=schoolLogin.data.token;
   const schoolProfile=await request('/api/school-admin/me',{token:schoolToken});
   assert.equal(schoolProfile.status,200);
