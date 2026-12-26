@@ -164,6 +164,14 @@ app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split('
 // Branding images are stored as validated data URLs until a persistent object-storage adapter is configured.
 app.use(express.json({ limit: '100kb', type: req => !['/api/settings','/api/platform-branding'].includes(req.path) }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
+app.use((req,res,next)=>{
+  const enabled=db.prepare("SELECT value FROM platform_system_config WHERE key=?").get('maintenanceMode')?.value==='true';
+  if(!enabled)return next();
+  const allowed=req.path==='/api/health'||req.path==='/api/auth/login'||req.path==='/platform-control'||req.path==='/platform-control/'||req.path==='/platform-admin.html'||req.path==='/login.html'||req.path==='/api/platform-branding'||req.path==='/api/payment-gateways'||req.path.startsWith('/api/platform/')||req.path.startsWith('/src/');
+  if(allowed)return next();
+  if(req.path.startsWith('/api/'))return res.status(503).json({error:'সিস্টেম রক্ষণাবেক্ষণে আছে। কিছুক্ষণ পর আবার চেষ্টা করুন।',maintenanceMode:true});
+  return res.status(503).send('<!doctype html><html lang="bn"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Maintenance</title><body style="font-family:system-ui;padding:32px"><h1>সিস্টেম রক্ষণাবেক্ষণে আছে</h1><p>কিছুক্ষণ পর আবার চেষ্টা করুন।</p><a href="/platform-control">Platform admin</a></body></html>');
+});
 
 const roles = ['admin','teacher','student','guardian','accountant'];
 const safeUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role });
@@ -177,7 +185,7 @@ function auth(req,res,next) {
     if (payload.kind === 'school_admin') {
       const schoolAdmin=db.prepare("SELECT a.id,a.name,a.email,'school_admin' AS role,a.active,a.school_id,s.status AS school_status,s.trial_ends_at FROM school_admin_accounts a JOIN schools s ON s.id=a.school_id WHERE a.id=?").get(payload.sub);
       if (schoolAdmin) {
-        const trialValid=schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now();
+        const paymentAfterTrialRequired=db.prepare('SELECT value FROM platform_system_config WHERE key=?').get('paymentAfterTrial')?.value!=='false'; const trialValid=!paymentAfterTrialRequired||schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now();
         if (!schoolAdmin.active || !trialValid || !['trial','active'].includes(schoolAdmin.school_status)) return fail(res,403,'এই স্কুলের অ্যাকাউন্ট বর্তমানে স্থগিত বা মেয়াদোত্তীর্ণ');
         user=schoolAdmin;
       }
@@ -618,7 +626,7 @@ app.post('/api/auth/login', validateBody, (req,res) => {
     return res.json({token,expiresIn:28800,user:publicUser});
   }
   const schoolAdmin=db.prepare("SELECT a.*,s.status AS school_status,s.trial_ends_at FROM school_admin_accounts a JOIN schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1").get(email);
-  const trialValid=schoolAdmin&& (schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now());
+  const paymentAfterTrialRequired=db.prepare('SELECT value FROM platform_system_config WHERE key=?').get('paymentAfterTrial')?.value!=='false'; const trialValid=schoolAdmin&&(!paymentAfterTrialRequired||schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now());
   if(!schoolAdmin||!bcrypt.compareSync(password,schoolAdmin.password_hash)||!trialValid||!['trial','active'].includes(schoolAdmin.school_status)) {
      db.prepare('INSERT INTO platform_security_events(event_type,email,ip_address,user_agent,details) VALUES(?,?,?,?,?)').run('failed_login',email.slice(0,254),String(req.ip||'').slice(0,100),String(req.get('user-agent')||'').slice(0,300),'Invalid credentials or inactive account');
      return fail(res,401,'ইমেইল/পাসওয়ার্ড ভুল অথবা স্কুলের অ্যাকাউন্ট সক্রিয় নেই');
