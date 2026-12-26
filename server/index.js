@@ -441,7 +441,7 @@ app.put('/api/school-admin/settings',auth,validateBody,(req,res)=>{
 app.get('/api/platform/schools',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();
   if(status&&!['trial','active','suspended','expired'].includes(status)) return fail(res,400,'Invalid school status');
-  const schools=status?db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at FROM schools WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at FROM schools ORDER BY created_at DESC LIMIT 500').all();
+  const schoolColumns='id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at,(SELECT email FROM school_admin_accounts a WHERE a.school_id=schools.id LIMIT 1) AS admin_email,EXISTS(SELECT 1 FROM school_admin_accounts a WHERE a.school_id=schools.id) AS has_admin'; const schools=status?db.prepare('SELECT '+schoolColumns+' FROM schools WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT '+schoolColumns+' FROM schools ORDER BY created_at DESC LIMIT 500').all();
   res.json({schools});
 });
 app.patch('/api/platform/schools/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
