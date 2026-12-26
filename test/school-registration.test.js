@@ -107,4 +107,23 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal(schoolUpdate.status,200);
   assert.equal(schoolUpdate.data.school.status,'active');
   assert.equal(schoolUpdate.data.school.plan,'Premium');
+  const adminCreated=await request('/api/platform/schools/'+approved.data.school.id+'/admin',{
+    token,method:'POST',body:{name:'School Administrator',email:'school-admin@example.test',password:'School-Admin-Password-123!'}
+  });
+  assert.equal(adminCreated.status,201);
+  assert.equal(adminCreated.data.schoolAdmin.role,'school_admin');
+  const schoolLogin=await request('/api/auth/login',{method:'POST',body:{email:'school-admin@example.test',password:'School-Admin-Password-123!'}});
+  assert.equal(schoolLogin.status,200);
+  assert.equal(schoolLogin.data.user.role,'school_admin');
+  const schoolToken=schoolLogin.data.token;
+  const schoolProfile=await request('/api/school-admin/me',{token:schoolToken});
+  assert.equal(schoolProfile.status,200);
+  assert.equal(schoolProfile.data.school.id,approved.data.school.id);
+  assert.equal((await request('/api/students',{token:schoolToken})).status,403,'school admin must not access unscoped legacy school data');
+  const duplicateAdmin=await request('/api/platform/schools/'+approved.data.school.id+'/admin',{
+    token,method:'POST',body:{name:'Second Admin',email:'second-admin@example.test',password:'Second-Admin-Password-123!'}
+  });
+  assert.equal(duplicateAdmin.status,409);
+  await request('/api/platform/schools/'+approved.data.school.id,{token,method:'PATCH',body:{status:'suspended',plan:'Premium'}});
+  assert.equal((await request('/api/school-admin/me',{token:schoolToken})).status,403,'suspended school admin sessions must be rejected');
 });
