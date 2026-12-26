@@ -27,6 +27,7 @@ db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 // Idempotent school tenant-registry migrations.
 const registrationColumns = db.prepare("PRAGMA table_info(school_registration_requests)").all().map(c => c.name);
 if (!registrationColumns.includes('approved_school_id')) db.exec("ALTER TABLE school_registration_requests ADD COLUMN approved_school_id INTEGER REFERENCES schools(id)");
+if (!registrationColumns.includes('admin_password_hash')) db.exec("ALTER TABLE school_registration_requests ADD COLUMN admin_password_hash TEXT");
 
 // Link student records to individual login accounts.
 const studentColumns = db.prepare("PRAGMA table_info(students)").all().map(c => c.name);
