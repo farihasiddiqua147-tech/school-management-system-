@@ -545,9 +545,17 @@ app.get('/api/platform/invoices',auth,allow('admin'),requirePlatformOwner,(req,r
   res.json({invoices});
 });
 app.post('/api/platform/invoices',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
-  const schoolId=parseId(req.body.schoolId),subtotal=Number(req.body.amount),currency=String(req.body.currency||'BDT').toUpperCase(),dueDate=String(req.body.dueDate||'').trim()||null,couponCode=String(req.body.couponCode||'').trim().toUpperCase();
-  if(!schoolId||!Number.isFinite(subtotal)||subtotal<0||subtotal>1e9||!/^[A-Z]{3}$/.test(currency))return fail(res,400,'Valid school, amount and currency required');
-  if(!db.prepare('SELECT id FROM schools WHERE id=?').get(schoolId))return fail(res,404,'School not found');
+  const schoolId=parseId(req.body.schoolId),amountRaw=String(req.body.amount??'').trim(),dueDate=String(req.body.dueDate||'').trim()||null,couponCode=String(req.body.couponCode||'').trim().toUpperCase();
+  let subtotal=amountRaw===''?null:Number(amountRaw),currency=String(req.body.currency||'BDT').toUpperCase();
+  if(!schoolId|| (amountRaw!==''&&(!Number.isFinite(subtotal)||subtotal<0||subtotal>1e9)))return fail(res,400,'Valid school and amount required');
+  const school=db.prepare('SELECT id,country,plan FROM schools WHERE id=?').get(schoolId);
+  if(!school)return fail(res,404,'School not found');
+  if(amountRaw===''){
+    const price=db.prepare('SELECT monthly_price,currency FROM platform_country_prices WHERE country=? AND plan_code=? AND active=1').get(school.country,school.plan)||db.prepare('SELECT monthly_price,currency FROM platform_plans WHERE code=? AND active=1').get(school.plan);
+    if(!price)return fail(res,409,'এই স্কুলের জন্য কোনো সক্রিয় প্ল্যান মূল্য পাওয়া যায়নি');
+    subtotal=price.monthly_price;currency=price.currency;
+  }
+  if(!Number.isFinite(subtotal)||subtotal<0||subtotal>1e9||!/^[A-Z]{3}$/.test(currency))return fail(res,400,'Valid amount and currency required');
   let discount=0,coupon=null;
   if(couponCode){
     coupon=db.prepare('SELECT * FROM platform_coupons WHERE code=? COLLATE NOCASE AND active=1').get(couponCode);
