@@ -32,6 +32,9 @@ if (!registrationColumns.includes('approved_school_id')) db.exec("ALTER TABLE sc
 const studentColumns = db.prepare("PRAGMA table_info(students)").all().map(c => c.name);
 if (!studentColumns.includes('user_id')) db.exec("ALTER TABLE students ADD COLUMN user_id INTEGER REFERENCES users(id)");
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_students_user_id ON students(user_id) WHERE user_id IS NOT NULL");
+const studentsSchoolColumns=db.prepare('PRAGMA table_info(students)').all().map(c=>c.name);
+if(!studentsSchoolColumns.includes('school_id')) db.exec('ALTER TABLE students ADD COLUMN school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE');
+db.exec('CREATE INDEX IF NOT EXISTS idx_students_school_class ON students(school_id,class_name,status)');
 // Idempotent fee-module migrations for existing SQLite databases.
 const feeColumns = db.prepare("PRAGMA table_info(fees)").all().map(c => c.name);
 if (!feeColumns.includes('fee_type')) db.exec("ALTER TABLE fees ADD COLUMN fee_type TEXT NOT NULL DEFAULT 'other'");
@@ -85,7 +88,7 @@ function auth(req,res,next) {
       user=db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me'].includes(req.path) && !req.path.startsWith('/api/school-admin/students')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -157,6 +160,39 @@ app.post('/api/platform/schools/:id/admin',auth,allow('admin'),requirePlatformOw
     res.status(201).json({ok:true,schoolAdmin:{id:Number(created.lastInsertRowid),schoolId,name,email,role:'school_admin'},message:'স্কুল অ্যাডমিন অ্যাকাউন্ট তৈরি হয়েছে। নিরাপদে পাসওয়ার্ডটি স্কুল কর্তৃপক্ষকে দিন।'});
   }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই ইমেইল বা স্কুলের অ্যাডমিন অ্যাকাউন্ট আগে থেকেই আছে');throw e;}
 });
+app.get('/api/school-admin/students',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const q=String(req.query.q||'').trim(),className=String(req.query.className||'').trim(),status=String(req.query.status||'active').trim();
+  if(!['active','inactive','all'].includes(status))return fail(res,400,'Invalid student status');
+  let sql='SELECT id,student_code,name,class_name,roll,guardian_name,guardian_phone,status,created_at FROM students WHERE school_id=?',args=[req.user.school_id];
+  if(status!=='all'){sql+=' AND status=?';args.push(status);}
+  if(className){sql+=' AND class_name=?';args.push(className);}
+  if(q){sql+=' AND (name LIKE ? OR student_code LIKE ? OR roll LIKE ?)';args.push('%'+q+'%','%'+q+'%','%'+q+'%');}
+  res.json({students:db.prepare(sql+' ORDER BY class_name,roll LIMIT 500').all(...args)});
+});
+app.post('/api/school-admin/students',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const b=req.body,name=String(b.name||'').trim(),className=String(b.class_name||'').trim(),roll=String(b.roll||'').trim(),code=String(b.student_code||'').trim();
+  const guardianName=String(b.guardian_name||'').trim(),guardianPhone=String(b.guardian_phone||'').trim();
+  if(!name||name.length>180||!className||className.length>80||!roll||roll.length>40||code.length>60||guardianName.length>120||guardianPhone.length>40)return fail(res,400,'শিক্ষার্থীর নাম, শ্রেণি ও রোল সঠিকভাবে দিন');
+  try{
+    const result=db.prepare('INSERT INTO students(school_id,student_code,name,class_name,roll,guardian_name,guardian_phone) VALUES(?,?,?,?,?,?,?)').run(req.user.school_id,code||null,name,className,roll,guardianName||null,guardianPhone||null);
+    res.status(201).json({student:db.prepare('SELECT id,student_code,name,class_name,roll,guardian_name,guardian_phone,status,created_at FROM students WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
+  }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই শিক্ষার্থী কোড আগে থেকেই ব্যবহৃত হয়েছে');throw e;}
+});
+app.patch('/api/school-admin/students/:id',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const id=parseId(req.params.id);if(!id)return fail(res,400,'Invalid student id');
+  const keys=['student_code','name','class_name','roll','guardian_name','guardian_phone','status'];
+  const updates=keys.filter(k=>req.body[k]!==undefined);
+  if(!updates.length)return fail(res,400,'No editable fields supplied');
+  const values=updates.map(k=>req.body[k]);
+  if(updates.includes('status')&&!['active','inactive'].includes(String(req.body.status)))return fail(res,400,'Invalid student status');
+  const result=db.prepare('UPDATE students SET '+updates.map(k=>k+'=?').join(',')+' WHERE id=? AND school_id=?').run(...values,id,req.user.school_id);
+  if(!result.changes)return fail(res,404,'Student not found for this school');
+  res.json({student:db.prepare('SELECT id,student_code,name,class_name,roll,guardian_name,guardian_phone,status,created_at FROM students WHERE id=? AND school_id=?').get(id,req.user.school_id)});
+});
+
 app.get('/api/school-admin/me',auth,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
   const school=db.prepare('SELECT id,name,slug,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
