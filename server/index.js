@@ -73,7 +73,17 @@ function auth(req,res,next) {
   if (!header.startsWith('Bearer ')) return fail(res,401,'Login required');
   try {
     const payload = jwt.verify(header.slice(7), JWT_SECRET);
-    const user = db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
+    let user;
+    if (payload.kind === 'school_admin') {
+      const schoolAdmin=db.prepare("SELECT a.id,a.name,a.email,'school_admin' AS role,a.active,a.school_id,s.status AS school_status,s.trial_ends_at FROM school_admin_accounts a JOIN schools s ON s.id=a.school_id WHERE a.id=?").get(payload.sub);
+      if (schoolAdmin) {
+        const trialValid=schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now();
+        if (!schoolAdmin.active || !trialValid || !['trial','active'].includes(schoolAdmin.school_status)) return fail(res,403,'এই স্কুলের অ্যাকাউন্ট বর্তমানে স্থগিত বা মেয়াদোত্তীর্ণ');
+        user=schoolAdmin;
+      }
+    } else {
+      user=db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
+    }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
@@ -133,6 +143,26 @@ app.patch('/api/platform/school-registration-requests/:id',auth,allow('admin'),r
   }
   res.json({ok:true,request:db.prepare('SELECT * FROM school_registration_requests WHERE id=?').get(id),school:approvedSchoolId?db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at FROM schools WHERE id=?').get(approvedSchoolId):null,message:status==='approved'?'স্কুল রেজিস্ট্রি তৈরি হয়েছে। লগইন অ্যাকাউন্ট ও আলাদা ডেটা-আইসোলেশন এখনো পরবর্তী ধাপ।':'আবেদনের স্ট্যাটাস আপডেট হয়েছে।'});
 });
+app.post('/api/platform/schools/:id/admin',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const schoolId=parseId(req.params.id),name=String(req.body.name||'').trim(),email=String(req.body.email||'').trim().toLowerCase(),password=String(req.body.password||'');
+  if(!schoolId||!name||name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||password.length<12||password.length>200) return fail(res,400,'স্কুল অ্যাডমিনের নাম, সঠিক ইমেইল ও কমপক্ষে ১২ অক্ষরের পাসওয়ার্ড দিন');
+  const school=db.prepare('SELECT id,name,status,trial_ends_at FROM schools WHERE id=?').get(schoolId);
+  if(!school)return fail(res,404,'School not found');
+  if(!['trial','active'].includes(school.status)||(school.status==='trial'&&Date.parse(school.trial_ends_at+'Z')<Date.now()))return fail(res,409,'এই স্কুলের ট্রায়াল/সাবস্ক্রিপশন সক্রিয় নয়');
+  const existing=db.prepare('SELECT id FROM school_admin_accounts WHERE school_id=?').get(schoolId);
+  if(existing)return fail(res,409,'এই স্কুলের অ্যাডমিন অ্যাকাউন্ট ইতিমধ্যে আছে');
+  try{
+    const created=db.prepare('INSERT INTO school_admin_accounts(school_id,name,email,password_hash) VALUES(?,?,?,?)').run(schoolId,name,email,bcrypt.hashSync(password,12));
+    res.status(201).json({ok:true,schoolAdmin:{id:Number(created.lastInsertRowid),schoolId,name,email,role:'school_admin'},message:'স্কুল অ্যাডমিন অ্যাকাউন্ট তৈরি হয়েছে। নিরাপদে পাসওয়ার্ডটি স্কুল কর্তৃপক্ষকে দিন।'});
+  }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই ইমেইল বা স্কুলের অ্যাডমিন অ্যাকাউন্ট আগে থেকেই আছে');throw e;}
+});
+app.get('/api/school-admin/me',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const school=db.prepare('SELECT id,name,slug,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
+  if(!school)return fail(res,404,'School not found');
+  res.json({user:{id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,schoolId:req.user.school_id},school});
+});
+
 app.get('/api/platform/schools',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();
   if(status&&!['trial','active','suspended','expired'].includes(status)) return fail(res,400,'Invalid school status');
@@ -153,9 +183,15 @@ app.post('/api/auth/login', validateBody, (req,res) => {
   const password = String(req.body.password || '');
   if (!email || !password) return fail(res,400,'Email and password required');
   const user = db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);
-  if (!user || !bcrypt.compareSync(password,user.password_hash)) return fail(res,401,'Invalid email or password');
-  const token = jwt.sign({sub:user.id,role:user.role},JWT_SECRET,{expiresIn:'8h'});
-  res.json({token,expiresIn:28800,user:safeUser(user)});
+  if (user && bcrypt.compareSync(password,user.password_hash)) {
+    const token = jwt.sign({sub:user.id,role:user.role},JWT_SECRET,{expiresIn:'8h'});
+    return res.json({token,expiresIn:28800,user:safeUser(user)});
+  }
+  const schoolAdmin=db.prepare("SELECT a.*,s.status AS school_status,s.trial_ends_at FROM school_admin_accounts a JOIN schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1").get(email);
+  const trialValid=schoolAdmin&& (schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now());
+  if(!schoolAdmin||!bcrypt.compareSync(password,schoolAdmin.password_hash)||!trialValid||!['trial','active'].includes(schoolAdmin.school_status)) return fail(res,401,'ইমেইল/পাসওয়ার্ড ভুল অথবা স্কুলের অ্যাকাউন্ট সক্রিয় নেই');
+  const token=jwt.sign({sub:schoolAdmin.id,role:'school_admin',kind:'school_admin'},JWT_SECRET,{expiresIn:'8h'});
+  res.json({token,expiresIn:28800,user:{id:schoolAdmin.id,name:schoolAdmin.name,email:schoolAdmin.email,role:'school_admin',schoolId:schoolAdmin.school_id,schoolStatus:schoolAdmin.school_status}});
 });
 app.get('/api/auth/me',auth,(req,res)=>res.json({user:safeUser(req.user)}));
 app.post('/api/users',auth,allow('admin'),validateBody,(req,res)=>{
@@ -675,6 +711,7 @@ app.get('/api/reports/fee-ledger',auth,allow('admin','accountant'),(req,res)=>{
 const publicRoot = path.resolve(__dirname, '..');
 app.get('/', (req,res) => res.sendFile(path.join(publicRoot, 'home.html')));
 app.get('/index.html', (req,res) => res.sendFile(path.join(publicRoot, 'index.html')));
+app.get('/school-admin.html', (req,res) => res.sendFile(path.join(publicRoot, 'school-admin.html')));
 app.get('/login.html', (req,res) => res.sendFile(path.join(publicRoot, 'login.html')));
 app.get('/platform-admin.html', (req,res) => res.sendFile(path.join(publicRoot, 'platform-admin.html')));
 app.use('/src', express.static(path.join(publicRoot, 'src'), { dotfiles: 'deny', index: false }));

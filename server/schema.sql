@@ -161,6 +161,18 @@ CREATE TABLE IF NOT EXISTS schools (
 );
 CREATE INDEX IF NOT EXISTS idx_schools_status_created ON schools(status,created_at);
 
+CREATE TABLE IF NOT EXISTS school_admin_accounts (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ school_id INTEGER NOT NULL UNIQUE REFERENCES schools(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ email TEXT NOT NULL UNIQUE,
+ password_hash TEXT NOT NULL,
+ active INTEGER NOT NULL DEFAULT 1,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_school_admin_accounts_school ON school_admin_accounts(school_id,active);
+
 CREATE TABLE IF NOT EXISTS school_registration_requests (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  school_name TEXT NOT NULL,
