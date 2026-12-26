@@ -85,6 +85,7 @@ function auth(req,res,next) {
       user=db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
