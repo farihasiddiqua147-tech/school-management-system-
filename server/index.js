@@ -92,7 +92,7 @@ function auth(req,res,next) {
       user=db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -207,6 +207,38 @@ app.post('/api/school-admin/staff',auth,validateBody,(req,res)=>{
   if(!name||name.length>180||!designation||designation.length>120||phone.length>40||joinedOn.length>20)return fail(res,400,'শিক্ষকের নাম ও পদবি সঠিকভাবে দিন');
   const result=db.prepare('INSERT INTO staff(school_id,name,designation,phone,joined_on) VALUES(?,?,?,?,?)').run(req.user.school_id,name,designation,phone||null,joinedOn||null);
   res.status(201).json({staff:db.prepare('SELECT id,name,designation,phone,joined_on,active,created_at FROM staff WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
+});
+
+app.get('/api/school-admin/classes',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  res.json({classes:db.prepare('SELECT id,class_name,section,academic_year,active,created_at FROM school_classes WHERE school_id=? ORDER BY class_name,section LIMIT 500').all(req.user.school_id)});
+});
+app.post('/api/school-admin/classes',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const className=String(req.body.class_name||'').trim(),section=String(req.body.section||'').trim(),year=String(req.body.academic_year||'').trim();
+  if(!className||className.length>80||section.length>40||year.length>40)return fail(res,400,'শ্রেণির নাম সঠিকভাবে দিন');
+  try{
+    const result=db.prepare('INSERT INTO school_classes(school_id,class_name,section,academic_year) VALUES(?,?,?,?)').run(req.user.school_id,className,section||null,year||null);
+    res.status(201).json({class:db.prepare('SELECT id,class_name,section,academic_year,active,created_at FROM school_classes WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
+  }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই শ্রেণি, সেকশন ও শিক্ষাবর্ষ আগে থেকেই আছে');throw e;}
+});
+app.get('/api/school-admin/subjects',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  res.json({subjects:db.prepare('SELECT s.id,s.subject_name,s.subject_code,s.class_id,c.class_name,c.section,s.active,s.created_at FROM school_subjects s LEFT JOIN school_classes c ON c.id=s.class_id AND c.school_id=s.school_id WHERE s.school_id=? ORDER BY s.subject_name LIMIT 500').all(req.user.school_id)});
+});
+app.post('/api/school-admin/subjects',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const subjectName=String(req.body.subject_name||'').trim(),subjectCode=String(req.body.subject_code||'').trim(),rawClassId=req.body.class_id;
+  if(!subjectName||subjectName.length>120||subjectCode.length>40)return fail(res,400,'বিষয়ের নাম সঠিকভাবে দিন');
+  let classId=null;
+  if(rawClassId!==undefined&&rawClassId!==null&&String(rawClassId).trim()!==''){
+    classId=parseId(rawClassId);
+    if(!classId||!db.prepare('SELECT id FROM school_classes WHERE id=? AND school_id=?').get(classId,req.user.school_id))return fail(res,400,'নির্বাচিত শ্রেণি এই স্কুলের নয়');
+  }
+  try{
+    const result=db.prepare('INSERT INTO school_subjects(school_id,class_id,subject_name,subject_code) VALUES(?,?,?,?)').run(req.user.school_id,classId,subjectName,subjectCode||null);
+    res.status(201).json({subject:db.prepare('SELECT id,class_id,subject_name,subject_code,active,created_at FROM school_subjects WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
+  }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই বিষয় কোড আগে থেকেই ব্যবহৃত হয়েছে');throw e;}
 });
 
 app.get('/api/school-admin/me',auth,(req,res)=>{
