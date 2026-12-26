@@ -122,6 +122,16 @@ db.exec(`
    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
  );
+ CREATE TABLE IF NOT EXISTS platform_security_events (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   event_type TEXT NOT NULL,
+   email TEXT NOT NULL DEFAULT '',
+   ip_address TEXT NOT NULL DEFAULT '',
+   user_agent TEXT NOT NULL DEFAULT '',
+   details TEXT NOT NULL DEFAULT '',
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE INDEX IF NOT EXISTS idx_platform_security_events_created ON platform_security_events(created_at);
  CREATE TABLE IF NOT EXISTS platform_support_replies (
    id INTEGER PRIMARY KEY AUTOINCREMENT,
    ticket_id INTEGER NOT NULL REFERENCES platform_support_tickets(id) ON DELETE CASCADE,
@@ -549,6 +559,10 @@ app.get('/api/platform/reports',auth,allow('admin'),requirePlatformOwner,(req,re
   const expiring=db.prepare("SELECT id,name,contact_email,plan,status,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at<=datetime('now','+7 days') ORDER BY trial_ends_at LIMIT 100").all();
   res.json({schoolCounts,invoices,registrations,expiring});
 });
+app.get('/api/platform/security-events',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const events=db.prepare('SELECT id,event_type,email,ip_address,user_agent,details,created_at FROM platform_security_events ORDER BY id DESC LIMIT 300').all();
+  res.json({events});
+});
 app.get('/api/platform/audit-logs',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const logs=db.prepare('SELECT l.id,l.actor_user_id,u.email AS actor_email,l.action,l.entity_type,l.entity_id,l.details,l.created_at FROM audit_logs l LEFT JOIN users u ON u.id=l.actor_user_id ORDER BY l.id DESC LIMIT 300').all();
   res.json({logs});
@@ -574,7 +588,10 @@ app.post('/api/auth/login', validateBody, (req,res) => {
   }
   const schoolAdmin=db.prepare("SELECT a.*,s.status AS school_status,s.trial_ends_at FROM school_admin_accounts a JOIN schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1").get(email);
   const trialValid=schoolAdmin&& (schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now());
-  if(!schoolAdmin||!bcrypt.compareSync(password,schoolAdmin.password_hash)||!trialValid||!['trial','active'].includes(schoolAdmin.school_status)) return fail(res,401,'ইমেইল/পাসওয়ার্ড ভুল অথবা স্কুলের অ্যাকাউন্ট সক্রিয় নেই');
+  if(!schoolAdmin||!bcrypt.compareSync(password,schoolAdmin.password_hash)||!trialValid||!['trial','active'].includes(schoolAdmin.school_status)) {
+     db.prepare('INSERT INTO platform_security_events(event_type,email,ip_address,user_agent,details) VALUES(?,?,?,?,?)').run('failed_login',email.slice(0,254),String(req.ip||'').slice(0,100),String(req.get('user-agent')||'').slice(0,300),'Invalid credentials or inactive account');
+     return fail(res,401,'ইমেইল/পাসওয়ার্ড ভুল অথবা স্কুলের অ্যাকাউন্ট সক্রিয় নেই');
+   }
   const token=jwt.sign({sub:schoolAdmin.id,role:'school_admin',kind:'school_admin'},JWT_SECRET,{expiresIn:'8h'});
   res.json({token,expiresIn:28800,user:{id:schoolAdmin.id,name:schoolAdmin.name,email:schoolAdmin.email,role:'school_admin',schoolId:schoolAdmin.school_id,schoolStatus:schoolAdmin.school_status}});
 });
