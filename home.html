@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0c766e">
+  <meta name="description" content="শিক্ষার্থী, শিক্ষক, উপস্থিতি, পরীক্ষা ও ফি ব্যবস্থাপনার জন্য স্কুল ম্যানেজমেন্ট প্ল্যাটফর্ম।">
+  <title>School Manager | School Management Platform</title>
+  <link rel="icon" href="/icons/app-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/src/styles.css">
+  <style>
+    :root{--ink:#15343b;--muted:#647b80;--teal:#087f73;--line:#e0ecea;--soft:#f3f9f7}
+    *{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+    a{color:inherit;text-decoration:none}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}
+    .nav{height:78px;display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid #edf3f1}
+    .brand{display:flex;align-items:center;gap:11px;font-weight:800;letter-spacing:-.4px}.brand-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:#d9f4ed;color:#087f73;font-size:21px}
+    .nav-links{display:flex;align-items:center;gap:25px;color:#50696d;font-size:13px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 18px;border-radius:12px;background:var(--teal);color:#fff;font-size:13px;font-weight:750;border:1px solid var(--teal);box-shadow:0 8px 22px #087f731c}.btn.secondary{background:#fff;color:var(--ink);border-color:var(--line);box-shadow:none}
+    .hero{padding:76px 0 66px;background:radial-gradient(ellipse at 85% 5%,#d9f6ed 0,transparent 37%),linear-gradient(180deg,#fbfefd,#fff)}
+    .hero-grid{display:grid;grid-template-columns:1.03fr .97fr;align-items:center;gap:54px}.eyebrow{display:inline-flex;align-items:center;gap:8px;color:var(--teal);font-size:11px;font-weight:850;letter-spacing:1.4px;text-transform:uppercase}.dot{width:7px;height:7px;border-radius:50%;background:#0ba58e}
+    h1{font-size:clamp(36px,5vw,58px);line-height:1.13;letter-spacing:-2px;margin:18px 0}.hero p{max-width:520px;color:var(--muted);font-size:15px;line-height:1.9}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:27px}.note{font-size:11px!important;color:#849799!important;margin-top:17px}
+    .preview{position:relative;padding:18px;border:1px solid #d9eae5;border-radius:25px;background:#fff;box-shadow:0 30px 80px #174b3b16;transform:rotate(1deg)}.preview-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #edf2f0;padding:3px 3px 15px}.preview-title{font-size:13px;font-weight:800}.pill{font-size:10px;color:#087f73;background:#e4f7f1;border-radius:20px;padding:7px 10px}.preview-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:18px 0}.mini-stat{padding:13px;border:1px solid #edf2f0;border-radius:13px}.mini-stat small{display:block;color:#7c9292;font-size:10px}.mini-stat b{display:block;font-size:22px;margin-top:8px}.bars{height:120px;border:1px solid #edf2f0;border-radius:14px;padding:15px;display:flex;align-items:end;gap:9px;background:linear-gradient(180deg,#fff,#f7fbfa)}.bar{flex:1;border-radius:6px 6px 2px 2px;background:#8ddac8}.bar:nth-child(2n){background:#178f80}.preview-foot{display:flex;justify-content:space-between;color:#829594;font-size:10px;padding:13px 2px 0}
+    .trust{border-block:1px solid #edf3f1;padding:23px 0}.trust-row{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;color:#657d80;font-size:12px}.trust strong{color:#27484a}
+    section.content{padding:76px 0}.section-head{text-align:center;max-width:650px;margin:0 auto 35px}.section-head h2{font-size:clamp(27px,4vw,38px);letter-spacing:-1.1px;margin:12px 0}.section-head p{font-size:14px;line-height:1.8;color:var(--muted)}
+    .features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.feature{border:1px solid var(--line);border-radius:18px;padding:24px;background:#fff}.feature-icon{width:43px;height:43px;border-radius:13px;background:#e5f7f1;color:#087f73;display:grid;place-items:center;font-size:20px}.feature h3{font-size:16px;margin:18px 0 8px}.feature p{font-size:13px;line-height:1.8;color:var(--muted);margin:0}
+    .workflow{background:var(--soft)}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.step{padding:23px;border-radius:16px;background:#fff;border:1px solid var(--line)}.num{font-size:11px;font-weight:900;color:var(--teal);letter-spacing:1px}.step h3{font-size:15px;margin:12px 0 7px}.step p{font-size:12px;line-height:1.8;color:var(--muted)}
+    .cta{padding:38px;border-radius:24px;background:#103e40;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:25px}.cta h2{font-size:clamp(23px,3vw,32px);margin:0 0 8px;letter-spacing:-.7px}.cta p{font-size:13px;color:#c2ddda;line-height:1.7;margin:0}.cta .btn{background:#fff;color:#103e40;border-color:#fff;box-shadow:none;white-space:nowrap}
+    footer{padding:26px 0;border-top:1px solid #edf3f1;color:#809294;font-size:11px}.footer-row{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+    @media(max-width:800px){.hero{padding:48px 0}.hero-grid{grid-template-columns:1fr;gap:34px}.preview{transform:none}.features{grid-template-columns:repeat(2,1fr)}.steps{grid-template-columns:1fr}.nav-links a:not(.btn){display:none}.cta{padding:27px;align-items:flex-start;flex-direction:column}}
+    @media(max-width:520px){.wrap{width:min(100% - 28px,1120px)}.nav{height:68px}.nav-links{gap:8px}.nav-links .btn{padding:10px 12px;font-size:11px}.brand{font-size:13px}.brand-icon{width:37px;height:37px}.hero-grid{gap:28px}h1{letter-spacing:-1.3px}.features{grid-template-columns:1fr}.preview{padding:12px}.mini-stat{padding:10px}.mini-stat b{font-size:18px}}
+  </style>
+</head>
+<body>
+  <header class="wrap nav">
+    <a class="brand" href="/" aria-label="School Manager home"><span class="brand-icon">S</span><span>School Manager</span></a>
+    <nav class="nav-links" aria-label="প্রধান নেভিগেশন">
+      <a href="#features">ফিচার</a><a href="#workflow">কীভাবে কাজ করে</a>
+      <a class="btn" href="/login.html">অ্যাডমিন লগইন ↗</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="eyebrow"><span class="dot"></span> SCHOOL MANAGEMENT PLATFORM</span>
+          <h1>স্কুল পরিচালনা হোক আরও সহজ ও গোছানো</h1>
+          <p>শিক্ষার্থী, শিক্ষক, উপস্থিতি, পরীক্ষা, ফলাফল ও ফি ব্যবস্থাপনার জন্য একটি ডিজিটাল প্ল্যাটফর্ম। দৈনন্দিন কাজ, তথ্য এবং রিপোর্ট এক জায়গা থেকে পরিচালনার লক্ষ্যেই তৈরি।</p>
+          <div class="actions"><a class="btn" href="/login.html">লগইন করুন <span>→</span></a><a class="btn secondary" href="#features">ফিচারগুলো দেখুন</a></div>
+          <p class="note">বর্তমান সংস্করণটি উন্নয়নাধীন; সব SaaS ও স্কুল-রেজিস্ট্রেশন ফিচার এখনো চালু নয়।</p>
+        </div>
+        <div class="preview" aria-label="ড্যাশবোর্ডের নমুনা চিত্র">
+          <div class="preview-head"><div class="preview-title">স্কুল ড্যাশবোর্ড</div><span class="pill">নমুনা প্রিভিউ</span></div>
+          <div class="preview-stats"><div class="mini-stat"><small>শিক্ষার্থী</small><b>১,২৪০</b></div><div class="mini-stat"><small>শিক্ষক</small><b>৬৮</b></div><div class="mini-stat"><small>উপস্থিতি</small><b>৯৪%</b></div></div>
+          <div class="bars" aria-hidden="true"><span class="bar" style="height:42%"></span><span class="bar" style="height:65%"></span><span class="bar" style="height:52%"></span><span class="bar" style="height:82%"></span><span class="bar" style="height:60%"></span><span class="bar" style="height:94%"></span><span class="bar" style="height:72%"></span><span class="bar" style="height:86%"></span></div>
+          <div class="preview-foot"><span>উপস্থিতির নমুনা চার্ট</span><span>শুধু প্রিভিউ ডেটা</span></div>
+        </div>
+      </div>
+    </section>
+    <div class="trust"><div class="wrap trust-row"><strong>একটি স্কুলের কাজের জন্য প্রয়োজনীয় মডিউল</strong><span>শিক্ষার্থী ও স্টাফ</span><span>উপস্থিতি ও রুটিন</span><span>পরীক্ষা ও ফলাফল</span><span>ফি ও রিপোর্ট</span></div></div>
+    <section class="content" id="features">
+      <div class="wrap">
+        <div class="section-head"><span class="eyebrow">CORE MODULES</span><h2>প্রয়োজনীয় কাজ, এক প্ল্যাটফর্মে</h2><p>এই রিপোজিটরিতে থাকা মডিউলগুলোর লক্ষ্য হলো স্কুলের দৈনন্দিন তথ্যকে এক জায়গায় আনা। কিছু মডিউল এখনো অসম্পূর্ণ এবং পরীক্ষাধীন।</p></div>
+        <div class="features">
+          <article class="feature"><div class="feature-icon">♙</div><h3>শিক্ষার্থী ও স্টাফ</h3><p>শিক্ষার্থী এবং কর্মীদের প্রাথমিক রেকর্ড সংরক্ষণ ও পরিচালনার ভিত্তি।</p></article>
+          <article class="feature"><div class="feature-icon">✓</div><h3>উপস্থিতি ও রুটিন</h3><p>উপস্থিতি, ক্লাসের সময়সূচি এবং দৈনন্দিন একাডেমিক কাজের মডিউল।</p></article>
+          <article class="feature"><div class="feature-icon">★</div><h3>পরীক্ষা ও ফলাফল</h3><p>পরীক্ষা, বিষয়ভিত্তিক নম্বর, GPA ও মার্কশিটের জন্য API সুবিধা।</p></article>
+          <article class="feature"><div class="feature-icon">৳</div><h3>ফি ও হিসাব</h3><p>ফি রেকর্ড, পেমেন্ট এন্ট্রি, রসিদ এবং হিসাবের রিপোর্ট।</p></article>
+          <article class="feature"><div class="feature-icon">▤</div><h3>নোটিশ ও হোমওয়ার্ক</h3><p>শিক্ষার্থী ও সংশ্লিষ্ট ব্যবহারকারীদের জন্য নোটিশ এবং কাজ ব্যবস্থাপনা।</p></article>
+          <article class="feature"><div class="feature-icon">⚙</div><h3>স্কুল সেটিংস</h3><p>স্কুলের নাম, যোগাযোগের তথ্য, লোগো এবং শিক্ষাবর্ষের সেটিংস।</p></article>
+        </div>
+      </div>
+    </section>
+    <section class="content workflow" id="workflow">
+      <div class="wrap">
+        <div class="section-head"><span class="eyebrow">GETTING STARTED</span><h2>কীভাবে শুরু করবেন</h2><p>বর্তমান ডেপ্লয়ড সংস্করণটি যাচাই করার পরেই বাস্তব স্কুলের তথ্য ব্যবহার করা উচিত।</p></div>
+        <div class="steps"><article class="step"><span class="num">STEP 01</span><h3>লগইন পেজ খুলুন</h3><p>আপনার সার্ভারে কনফিগার করা প্রশাসনিক অ্যাকাউন্ট থাকলে সেটি দিয়ে প্রবেশ করুন।</p></article><article class="step"><span class="num">STEP 02</span><h3>স্কুলের সেটিংস দেখুন</h3><p>স্কুলের নাম ও প্রোফাইল সেটিংস পরীক্ষা করুন এবং ডেমো তথ্য দিয়ে মডিউল যাচাই করুন।</p></article><article class="step"><span class="num">STEP 03</span><h3>ফিচারগুলো পরীক্ষা করুন</h3><p>API, ডেটা সংরক্ষণ, ভূমিকা-অনুমতি এবং ব্যাকআপ যাচাই না করে বাস্তব ডেটা দেবেন না।</p></article></div>
+      </div>
+    </section>
+    <section class="content"><div class="wrap"><div class="cta"><div><h2>আপনার স্কুলের কাজ ডিজিটালভাবে সাজান</h2><p>বর্তমান সিস্টেমের লগইন পেজ থেকে বিদ্যমান ফিচার পরীক্ষা করুন।<br>স্কুল সাইনআপ ও মাল্টি-স্কুল SaaS এখনও সম্পূর্ণ হয়নি।</p></div><a class="btn" href="/login.html">লগইন পেজে যান →</a></div></div></section>
+  </main>
+  <footer><div class="wrap footer-row"><span>© <span id="year"></span> School Manager</span><span>School Management System · Development Preview</span></div></footer>
+  <script>document.getElementById('year').textContent=new Date().getFullYear();</script>
+</body>
+</html>
