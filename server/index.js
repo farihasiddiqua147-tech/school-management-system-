@@ -256,6 +256,11 @@ app.post('/api/school-admin/students',auth,validateBody,(req,res)=>{
   const b=req.body,name=String(b.name||'').trim(),className=String(b.class_name||'').trim(),roll=String(b.roll||'').trim(),code=String(b.student_code||'').trim();
   const guardianName=String(b.guardian_name||'').trim(),guardianPhone=String(b.guardian_phone||'').trim();
   if(!name||name.length>180||!className||className.length>80||!roll||roll.length>40||code.length>60||guardianName.length>120||guardianPhone.length>40)return fail(res,400,'শিক্ষার্থীর নাম, শ্রেণি ও রোল সঠিকভাবে দিন');
+  const schoolPlan=db.prepare('SELECT s.plan,p.max_students,p.active AS plan_active FROM schools s LEFT JOIN platform_plans p ON p.code=s.plan WHERE s.id=?').get(req.user.school_id);
+  const studentLimit=schoolPlan?.max_students??100;
+  if(schoolPlan?.plan_active===0)return fail(res,403,'এই সাবস্ক্রিপশন প্ল্যান বর্তমানে বন্ধ আছে। প্ল্যাটফর্ম অ্যাডমিনের সঙ্গে যোগাযোগ করুন।');
+  const activeStudents=db.prepare("SELECT COUNT(*) AS count FROM students WHERE school_id=? AND status='active'").get(req.user.school_id).count;
+  if(studentLimit>0&&activeStudents>=studentLimit)return fail(res,409,'আপনার প্ল্যানের শিক্ষার্থী সীমা পূর্ণ হয়েছে। প্ল্যান আপগ্রেড করুন।');
   try{
     const result=db.prepare('INSERT INTO students(school_id,student_code,name,class_name,roll,guardian_name,guardian_phone) VALUES(?,?,?,?,?,?,?)').run(req.user.school_id,code||null,name,className,roll,guardianName||null,guardianPhone||null);
     res.status(201).json({student:db.prepare('SELECT id,student_code,name,class_name,roll,guardian_name,guardian_phone,status,created_at FROM students WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
@@ -282,6 +287,11 @@ app.post('/api/school-admin/staff',auth,validateBody,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
   const b=req.body,name=String(b.name||'').trim(),designation=String(b.designation||'').trim(),phone=String(b.phone||'').trim(),joinedOn=String(b.joined_on||'').trim();
   if(!name||name.length>180||!designation||designation.length>120||phone.length>40||joinedOn.length>20)return fail(res,400,'শিক্ষকের নাম ও পদবি সঠিকভাবে দিন');
+  const schoolPlan=db.prepare('SELECT s.plan,p.max_staff,p.active AS plan_active FROM schools s LEFT JOIN platform_plans p ON p.code=s.plan WHERE s.id=?').get(req.user.school_id);
+  const staffLimit=schoolPlan?.max_staff??10;
+  if(schoolPlan?.plan_active===0)return fail(res,403,'এই সাবস্ক্রিপশন প্ল্যান বর্তমানে বন্ধ আছে। প্ল্যাটফর্ম অ্যাডমিনের সঙ্গে যোগাযোগ করুন।');
+  const activeStaff=db.prepare('SELECT COUNT(*) AS count FROM staff WHERE school_id=? AND active=1').get(req.user.school_id).count;
+  if(staffLimit>0&&activeStaff>=staffLimit)return fail(res,409,'আপনার প্ল্যানের শিক্ষক/কর্মচারী সীমা পূর্ণ হয়েছে। প্ল্যান আপগ্রেড করুন।');
   const result=db.prepare('INSERT INTO staff(school_id,name,designation,phone,joined_on) VALUES(?,?,?,?,?)').run(req.user.school_id,name,designation,phone||null,joinedOn||null);
   res.status(201).json({staff:db.prepare('SELECT id,name,designation,phone,joined_on,active,created_at FROM staff WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
 });
@@ -392,6 +402,8 @@ app.get('/api/platform/schools',auth,allow('admin'),requirePlatformOwner,(req,re
 app.patch('/api/platform/schools/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
   const id=parseId(req.params.id),status=String(req.body.status||'').trim(),plan=String(req.body.plan||'').trim();
   if(!id||!['trial','active','suspended','expired'].includes(status)||!['Trial','Basic','Standard','Premium'].includes(plan)) return fail(res,400,'Valid school id, status and plan are required');
+  const planConfig=db.prepare('SELECT active FROM platform_plans WHERE code=?').get(plan);
+  if(planConfig&&planConfig.active===0)return fail(res,409,'এই প্ল্যানটি বর্তমানে বন্ধ আছে');
   const result=db.prepare('UPDATE schools SET status=?,plan=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,plan,id);
   if(!result.changes) return fail(res,404,'School not found');
   res.json({ok:true,school:db.prepare('SELECT id,name,slug,contact_name,contact_email,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(id)});
