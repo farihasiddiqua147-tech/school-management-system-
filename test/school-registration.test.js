@@ -1,0 +1,81 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const net = require('node:net');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
+  const { port } = server.address();
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
+test('school registration requests are validated, stored, and restricted to platform owner', async t => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'school-registration-'));
+  const port = await freePort();
+  const adminEmail = 'platform-owner@example.test';
+  const adminPassword = 'Platform-Owner-Password-123!';
+  const child = spawn(process.execPath, ['server/index.js'], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env, PORT: String(port), NODE_ENV: 'test',
+      JWT_SECRET: 'registration-test-secret-that-is-at-least-32-characters',
+      DATABASE_FILE: path.join(tempDir, 'test.sqlite'),
+      ADMIN_EMAIL: adminEmail, PLATFORM_ADMIN_EMAIL: adminEmail,
+      ADMIN_PASSWORD: adminPassword, ADMIN_NAME: 'Platform Owner'
+    },
+    stdio: 'ignore'
+  });
+  const base = `http://127.0.0.1:${port}`;
+  t.after(async () => {
+    child.kill('SIGTERM');
+    await new Promise(resolve => {
+      if (child.exitCode !== null) return resolve();
+      child.once('exit', resolve);
+      setTimeout(resolve, 1500);
+    });
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+  let ready = false;
+  for (let i = 0; i < 80; i++) {
+    if (child.exitCode !== null) throw new Error(`API exited before startup (code ${child.exitCode})`);
+    try { const r = await fetch(`${base}/api/health`); if (r.ok) { ready = true; break; } } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(ready, true, 'API should become healthy');
+  const request = async (route, { token, method='GET', body }={}) => {
+    const response = await fetch(base+route, {
+      method,
+      headers: { ...(body===undefined?{}:{'content-type':'application/json'}), ...(token?{authorization:`Bearer ${token}`}:{}) },
+      ...(body===undefined?{}:{body:JSON.stringify(body)})
+    });
+    return {status:response.status,data:await response.json()};
+  };
+  const invalid = await request('/api/public/school-registration',{method:'POST',body:{schoolName:'',email:'bad'}});
+  assert.equal(invalid.status,400);
+  const submitted = await request('/api/public/school-registration',{method:'POST',body:{
+    schoolName:'Green Valley School',contactName:'School Representative',
+    email:'school@example.test',phone:'+8801700000000',country:'Bangladesh',requestedPlan:'Trial'
+  }});
+  assert.equal(submitted.status,201);
+  assert.equal(submitted.data.ok,true);
+  assert.ok(submitted.data.requestId);
+  assert.equal((await request('/api/platform/school-registration-requests')).status,401);
+  const login=await request('/api/auth/login',{method:'POST',body:{email:adminEmail,password:adminPassword}});
+  assert.equal(login.status,200);
+  const token=login.data.token;
+  const list=await request('/api/platform/school-registration-requests',{token});
+  assert.equal(list.status,200);
+  assert.equal(list.data.requests.length,1);
+  assert.equal(list.data.requests[0].school_name,'Green Valley School');
+  const changed=await request('/api/platform/school-registration-requests/'+submitted.data.requestId,{
+    token,method:'PATCH',body:{status:'contacted',adminNote:'Follow-up pending'}
+  });
+  assert.equal(changed.status,200);
+  assert.equal(changed.data.request.status,'contacted');
+  assert.equal((await request('/api/platform/school-registration-requests?status=not-a-status',{token})).status,400);
+});
