@@ -37,7 +37,8 @@ form.addEventListener('submit', async (event) => {
     if (!response.ok) throw new Error(result.error || 'লগইন ব্যর্থ হয়েছে');
     sessionStorage.setItem('sms_token', result.token);
     sessionStorage.setItem('sms_user', JSON.stringify(result.user));
-    window.location.href = result.user.role === 'school_admin' ? '/school-admin.html' : 'index.html';
+    if (result.user.isPlatformOwner === true) window.location.replace('/platform-control');
+    else window.location.href = result.user.role === 'school_admin' ? '/school-admin.html' : 'index.html';
   } catch (error) {
     message.textContent = error.message || 'API-তে সংযোগ করা যায়নি।';
   }

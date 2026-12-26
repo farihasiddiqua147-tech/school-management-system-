@@ -67,7 +67,15 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal((await request('/api/platform/school-registration-requests')).status,401);
   const login=await request('/api/auth/login',{method:'POST',body:{email:adminEmail,password:adminPassword}});
   assert.equal(login.status,200);
+  assert.equal(login.data.user.isPlatformOwner,true,'configured platform owner must be identified for a separate admin entry');
   const token=login.data.token;
+  const platformControl=await fetch(base+'/platform-control');
+  assert.equal(platformControl.status,200);
+  assert.match(await platformControl.text(),/স্কুল রেজিস্ট্রেশন আবেদন/);
+  const publicHome=await fetch(base+'/');
+  const homeHtml=await publicHome.text();
+  assert.doesNotMatch(homeHtml,/অ্যাডমিন লগইন/,'public website must not advertise the platform admin login');
+  assert.match(homeHtml,/স্কুল পোর্টালে প্রবেশ/);
   const list=await request('/api/platform/school-registration-requests',{token});
   assert.equal(list.status,200);
   assert.equal(list.data.requests.length,1);
@@ -115,6 +123,7 @@ test('school registration requests are validated, stored, and restricted to plat
   const schoolLogin=await request('/api/auth/login',{method:'POST',body:{email:'school-admin@example.test',password:'School-Admin-Password-123!'}});
   assert.equal(schoolLogin.status,200);
   assert.equal(schoolLogin.data.user.role,'school_admin');
+  assert.equal(schoolLogin.data.user.isPlatformOwner,undefined,'school admins must not be identified as platform owners');
   const schoolToken=schoolLogin.data.token;
   const schoolProfile=await request('/api/school-admin/me',{token:schoolToken});
   assert.equal(schoolProfile.status,200);
@@ -153,10 +162,32 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal(staffListA.data.staff[0].name,'Teacher A');
   assert.equal(staffListB.data.staff.length,1);
   assert.equal(staffListB.data.staff[0].name,'Teacher B');
+  const classA=await request('/api/school-admin/classes',{token:schoolToken,method:'POST',body:{class_name:'Class 7',section:'A',academic_year:'2027'}});
+  assert.equal(classA.status,201);
+  const subjectA=await request('/api/school-admin/subjects',{token:schoolToken,method:'POST',body:{subject_name:'Mathematics',subject_code:'MATH7',class_id:classA.data.class.id}});
+  assert.equal(subjectA.status,201);
+  assert.equal((await request('/api/school-admin/classes',{token:schoolToken})).data.classes.length,1);
+  assert.equal((await request('/api/school-admin/subjects',{token:schoolToken})).data.subjects[0].subject_name,'Mathematics');
+  const classB=await request('/api/school-admin/classes',{token:otherLogin.data.token,method:'POST',body:{class_name:'Class 4',section:'B',academic_year:'2027'}});
+  assert.equal(classB.status,201);
+  const subjectForeign=await request('/api/school-admin/subjects',{token:schoolToken,method:'POST',body:{subject_name:'Invalid Foreign Subject',class_id:classB.data.class.id}});
+  assert.equal(subjectForeign.status,400,'a school must not attach a subject to another school\'s class');
+  assert.equal((await request('/api/school-admin/classes',{token:otherLogin.data.token})).data.classes.length,1);
+  assert.equal((await request('/api/school-admin/classes',{token:schoolToken})).data.classes.length,1,'classes must be tenant-isolated');
   const duplicateAdmin=await request('/api/platform/schools/'+approved.data.school.id+'/admin',{
     token,method:'POST',body:{name:'Second Admin',email:'second-admin@example.test',password:'Second-Admin-Password-123!'}
   });
   assert.equal(duplicateAdmin.status,409);
+  const settingsBefore=await request('/api/school-admin/settings',{token:schoolToken});
+  assert.equal(settingsBefore.status,200);
+  assert.equal(settingsBefore.data.school.name,'Riverbank Academy');
+  const settingsSaved=await request('/api/school-admin/settings',{token:schoolToken,method:'PUT',body:{name:'Riverbank Academy Updated',contact_name:'Updated Contact',contact_email:'updated-riverbank@example.test',contact_phone:'+8801811111111',country:'Bangladesh',address:'Main Road',academic_year:'2027',logo_url:''}});
+  assert.equal(settingsSaved.status,200);
+  assert.equal(settingsSaved.data.school.name,'Riverbank Academy Updated');
+  assert.equal(settingsSaved.data.settings.address,'Main Road');
+  assert.equal((await request('/api/school-admin/settings',{token:otherLogin.data.token})).data.school.name,'Hilltop School','school settings must be isolated by tenant');
+  const invalidLogo=await request('/api/school-admin/settings',{token:schoolToken,method:'PUT',body:{name:'X',contact_name:'Y',contact_email:'x@example.test',contact_phone:'1',country:'Bangladesh',logo_url:'javascript:alert(1)'}});
+  assert.equal(invalidLogo.status,400,'only HTTPS logo URLs should be accepted');
   await request('/api/platform/schools/'+approved.data.school.id,{token,method:'PATCH',body:{status:'suspended',plan:'Premium'}});
   assert.equal((await request('/api/school-admin/me',{token:schoolToken})).status,403,'suspended school admin sessions must be rejected');
 });

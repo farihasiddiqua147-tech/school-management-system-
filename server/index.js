@@ -38,6 +38,7 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_students_school_class ON students(school
 const staffSchoolColumns=db.prepare('PRAGMA table_info(staff)').all().map(c=>c.name);
 if(!staffSchoolColumns.includes('school_id')) db.exec('ALTER TABLE staff ADD COLUMN school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE');
 db.exec('CREATE INDEX IF NOT EXISTS idx_staff_school_active ON staff(school_id,active,name)');
+db.exec(`CREATE TABLE IF NOT EXISTS school_settings (school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE, key TEXT NOT NULL, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(school_id,key))`);
 // Idempotent fee-module migrations for existing SQLite databases.
 const feeColumns = db.prepare("PRAGMA table_info(fees)").all().map(c => c.name);
 if (!feeColumns.includes('fee_type')) db.exec("ALTER TABLE fees ADD COLUMN fee_type TEXT NOT NULL DEFAULT 'other'");
@@ -91,7 +92,7 @@ function auth(req,res,next) {
       user=db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -208,11 +209,71 @@ app.post('/api/school-admin/staff',auth,validateBody,(req,res)=>{
   res.status(201).json({staff:db.prepare('SELECT id,name,designation,phone,joined_on,active,created_at FROM staff WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
 });
 
+app.get('/api/school-admin/classes',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  res.json({classes:db.prepare('SELECT id,class_name,section,academic_year,active,created_at FROM school_classes WHERE school_id=? ORDER BY class_name,section LIMIT 500').all(req.user.school_id)});
+});
+app.post('/api/school-admin/classes',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const className=String(req.body.class_name||'').trim(),section=String(req.body.section||'').trim(),year=String(req.body.academic_year||'').trim();
+  if(!className||className.length>80||section.length>40||year.length>40)return fail(res,400,'শ্রেণির নাম সঠিকভাবে দিন');
+  try{
+    const result=db.prepare('INSERT INTO school_classes(school_id,class_name,section,academic_year) VALUES(?,?,?,?)').run(req.user.school_id,className,section||null,year||null);
+    res.status(201).json({class:db.prepare('SELECT id,class_name,section,academic_year,active,created_at FROM school_classes WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
+  }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই শ্রেণি, সেকশন ও শিক্ষাবর্ষ আগে থেকেই আছে');throw e;}
+});
+app.get('/api/school-admin/subjects',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  res.json({subjects:db.prepare('SELECT s.id,s.subject_name,s.subject_code,s.class_id,c.class_name,c.section,s.active,s.created_at FROM school_subjects s LEFT JOIN school_classes c ON c.id=s.class_id AND c.school_id=s.school_id WHERE s.school_id=? ORDER BY s.subject_name LIMIT 500').all(req.user.school_id)});
+});
+app.post('/api/school-admin/subjects',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const subjectName=String(req.body.subject_name||'').trim(),subjectCode=String(req.body.subject_code||'').trim(),rawClassId=req.body.class_id;
+  if(!subjectName||subjectName.length>120||subjectCode.length>40)return fail(res,400,'বিষয়ের নাম সঠিকভাবে দিন');
+  let classId=null;
+  if(rawClassId!==undefined&&rawClassId!==null&&String(rawClassId).trim()!==''){
+    classId=parseId(rawClassId);
+    if(!classId||!db.prepare('SELECT id FROM school_classes WHERE id=? AND school_id=?').get(classId,req.user.school_id))return fail(res,400,'নির্বাচিত শ্রেণি এই স্কুলের নয়');
+  }
+  try{
+    const result=db.prepare('INSERT INTO school_subjects(school_id,class_id,subject_name,subject_code) VALUES(?,?,?,?)').run(req.user.school_id,classId,subjectName,subjectCode||null);
+    res.status(201).json({subject:db.prepare('SELECT id,class_id,subject_name,subject_code,active,created_at FROM school_subjects WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
+  }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই বিষয় কোড আগে থেকেই ব্যবহৃত হয়েছে');throw e;}
+});
+
 app.get('/api/school-admin/me',auth,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
   const school=db.prepare('SELECT id,name,slug,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
   if(!school)return fail(res,404,'School not found');
   res.json({user:{id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,schoolId:req.user.school_id},school});
+});
+
+app.get('/api/school-admin/settings',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const school=db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
+  if(!school)return fail(res,404,'School not found');
+  const rows=db.prepare('SELECT key,value FROM school_settings WHERE school_id=?').all(req.user.school_id);
+  res.json({school,settings:Object.fromEntries(rows.map(row=>[row.key,row.value]))});
+});
+app.put('/api/school-admin/settings',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const b=req.body;
+  const name=String(b.name??'').trim(),contactName=String(b.contact_name??'').trim();
+  const contactEmail=String(b.contact_email??'').trim().toLowerCase(),contactPhone=String(b.contact_phone??'').trim();
+  const country=String(b.country??'').trim();
+  const address=String(b.address??'').trim(),academicYear=String(b.academic_year??'').trim(),logoUrl=String(b.logo_url??'').trim();
+  if(!name||name.length>180||!contactName||contactName.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)||contactEmail.length>254||!contactPhone||contactPhone.length>40||!country||country.length>80||address.length>300||academicYear.length>40||logoUrl.length>2048) return fail(res,400,'স্কুলের নাম, যোগাযোগকারীর নাম, সঠিক ইমেইল, ফোন ও দেশ দিন');
+  if(logoUrl&&!/^https:\/\//i.test(logoUrl))return fail(res,400,'লোগোর জন্য HTTPS image URL ব্যবহার করুন');
+  const tx=db.transaction(()=>{
+    const changed=db.prepare('UPDATE schools SET name=?,contact_name=?,contact_email=?,contact_phone=?,country=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(name,contactName,contactEmail,contactPhone,country,req.user.school_id);
+    if(!changed.changes)throw new Error('SCHOOL_NOT_FOUND');
+    const save=db.prepare('INSERT INTO school_settings(school_id,key,value,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(school_id,key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
+    for(const [key,value] of [['address',address],['academic_year',academicYear],['logo_url',logoUrl]])save.run(req.user.school_id,key,value);
+  });
+  try{tx();}catch(e){if(e.message==='SCHOOL_NOT_FOUND')return fail(res,404,'School not found');throw e;}
+  const school=db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
+  const settings=Object.fromEntries(db.prepare('SELECT key,value FROM school_settings WHERE school_id=?').all(req.user.school_id).map(row=>[row.key,row.value]));
+  res.json({ok:true,school,settings,message:'স্কুলের তথ্য আপডেট হয়েছে।'});
 });
 
 app.get('/api/platform/schools',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
@@ -237,7 +298,10 @@ app.post('/api/auth/login', validateBody, (req,res) => {
   const user = db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);
   if (user && bcrypt.compareSync(password,user.password_hash)) {
     const token = jwt.sign({sub:user.id,role:user.role},JWT_SECRET,{expiresIn:'8h'});
-    return res.json({token,expiresIn:28800,user:safeUser(user)});
+    const configuredOwner=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
+    const publicUser=safeUser(user);
+    if(user.role==='admin') publicUser.isPlatformOwner=Boolean(configuredOwner)&&user.email.toLowerCase()===configuredOwner;
+    return res.json({token,expiresIn:28800,user:publicUser});
   }
   const schoolAdmin=db.prepare("SELECT a.*,s.status AS school_status,s.trial_ends_at FROM school_admin_accounts a JOIN schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1").get(email);
   const trialValid=schoolAdmin&& (schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now());
@@ -765,6 +829,7 @@ app.get('/', (req,res) => res.sendFile(path.join(publicRoot, 'home.html')));
 app.get('/index.html', (req,res) => res.sendFile(path.join(publicRoot, 'index.html')));
 app.get('/school-admin.html', (req,res) => res.sendFile(path.join(publicRoot, 'school-admin.html')));
 app.get('/login.html', (req,res) => res.sendFile(path.join(publicRoot, 'login.html')));
+app.get(['/platform-control','/platform-control/'], (req,res) => res.sendFile(path.join(publicRoot, 'platform-admin.html')));
 app.get('/platform-admin.html', (req,res) => res.sendFile(path.join(publicRoot, 'platform-admin.html')));
 app.use('/src', express.static(path.join(publicRoot, 'src'), { dotfiles: 'deny', index: false }));
 
