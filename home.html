@@ -95,6 +95,14 @@
   <footer><div class="wrap footer-row"><span>© <span id="year"></span> School Manager</span><span>School Management System · Development Preview</span></div></footer>
   <script>
     document.getElementById('year').textContent=new Date().getFullYear();
+    fetch('/api/public/branding').then(r=>r.ok?r.json():null).then(data=>{
+      const b=data&&data.branding;if(!b)return;
+      if(b.siteName){document.title=b.siteName+' | School Management Platform';const name=document.querySelector('.brand span:last-child');if(name)name.textContent=b.siteName;const footer=document.querySelector('.footer-row span:first-child');if(footer)footer.textContent='© '+new Date().getFullYear()+' '+b.siteName;}
+      if(b.siteLogoUrl){const icon=document.querySelector('.brand-icon');if(icon){const img=document.createElement('img');img.src=b.siteLogoUrl;img.alt=b.siteName||'Logo';img.style.width='100%';img.style.height='100%';img.style.objectFit='contain';img.style.borderRadius='inherit';icon.textContent='';icon.appendChild(img);}}
+      if(b.siteFaviconUrl){const favicon=document.querySelector('link[rel="icon"]');if(favicon)favicon.href=b.siteFaviconUrl;}
+      if(b.siteHeroImageUrl){const hero=document.querySelector('.hero');if(hero)hero.style.backgroundImage='linear-gradient(90deg,rgba(255,255,255,.96),rgba(255,255,255,.78)),url("'+b.siteHeroImageUrl.replace(/["\\\\]/g,'')+'")';}
+      if(b.siteFooterText||b.siteContactEmail||b.siteContactPhone){const footer=document.querySelector('.footer-row span:last-child');if(footer)footer.textContent=b.siteFooterText||[b.siteContactEmail,b.siteContactPhone].filter(Boolean).join(' · ');}
+    }).catch(()=>{});
     const regForm=document.getElementById('schoolRegistrationForm');
     regForm.addEventListener('submit',async event=>{
       event.preventDefault();
