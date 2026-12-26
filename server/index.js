@@ -24,6 +24,10 @@ const db = new Database(dbFile);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+// Idempotent school tenant-registry migrations.
+const registrationColumns = db.prepare("PRAGMA table_info(school_registration_requests)").all().map(c => c.name);
+if (!registrationColumns.includes('approved_school_id')) db.exec("ALTER TABLE school_registration_requests ADD COLUMN approved_school_id INTEGER REFERENCES schools(id)");
+
 // Link student records to individual login accounts.
 const studentColumns = db.prepare("PRAGMA table_info(students)").all().map(c => c.name);
 if (!studentColumns.includes('user_id')) db.exec("ALTER TABLE students ADD COLUMN user_id INTEGER REFERENCES users(id)");
@@ -111,9 +115,36 @@ app.get('/api/platform/school-registration-requests',auth,allow('admin'),require
 app.patch('/api/platform/school-registration-requests/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
   const id=parseId(req.params.id),status=String(req.body.status||'').trim(),adminNote=String(req.body.adminNote||'').trim();
   if(!id||!['pending','contacted','approved','rejected'].includes(status)||adminNote.length>2000) return fail(res,400,'Valid request id, status and note are required');
-  const result=db.prepare('UPDATE school_registration_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,id);
-  if(!result.changes) return fail(res,404,'Registration request not found');
-  res.json({ok:true,request:db.prepare('SELECT * FROM school_registration_requests WHERE id=?').get(id)});
+  const request=db.prepare('SELECT * FROM school_registration_requests WHERE id=?').get(id);
+  if(!request) return fail(res,404,'Registration request not found');
+  let approvedSchoolId=request.approved_school_id||null;
+  if(status==='approved'&&!approvedSchoolId){
+    const base=String(request.school_name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,45)||'school';
+    const slug=base+'-'+crypto.randomBytes(4).toString('hex');
+    const createSchool=db.prepare("INSERT INTO schools(name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at) VALUES(?,?,?,?,?,?,?,'trial',CURRENT_TIMESTAMP,datetime('now','+30 days'))");
+    const tx=db.transaction(()=>{
+      const created=createSchool.run(request.school_name,slug,request.contact_name,request.email,request.phone,request.country,request.requested_plan);
+      approvedSchoolId=Number(created.lastInsertRowid);
+      db.prepare('UPDATE school_registration_requests SET status=?,admin_note=?,approved_school_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,approvedSchoolId,id);
+    });
+    tx();
+  }else{
+    db.prepare('UPDATE school_registration_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,id);
+  }
+  res.json({ok:true,request:db.prepare('SELECT * FROM school_registration_requests WHERE id=?').get(id),school:approvedSchoolId?db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at FROM schools WHERE id=?').get(approvedSchoolId):null,message:status==='approved'?'স্কুল রেজিস্ট্রি তৈরি হয়েছে। লগইন অ্যাকাউন্ট ও আলাদা ডেটা-আইসোলেশন এখনো পরবর্তী ধাপ।':'আবেদনের স্ট্যাটাস আপডেট হয়েছে।'});
+});
+app.get('/api/platform/schools',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const status=String(req.query.status||'').trim();
+  if(status&&!['trial','active','suspended','expired'].includes(status)) return fail(res,400,'Invalid school status');
+  const schools=status?db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at FROM schools WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at FROM schools ORDER BY created_at DESC LIMIT 500').all();
+  res.json({schools});
+});
+app.patch('/api/platform/schools/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const id=parseId(req.params.id),status=String(req.body.status||'').trim(),plan=String(req.body.plan||'').trim();
+  if(!id||!['trial','active','suspended','expired'].includes(status)||!['Trial','Basic','Standard','Premium'].includes(plan)) return fail(res,400,'Valid school id, status and plan are required');
+  const result=db.prepare('UPDATE schools SET status=?,plan=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,plan,id);
+  if(!result.changes) return fail(res,404,'School not found');
+  res.json({ok:true,school:db.prepare('SELECT id,name,slug,contact_name,contact_email,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(id)});
 });
 
 
