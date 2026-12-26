@@ -216,9 +216,9 @@ app.patch('/api/platform/school-registration-requests/:id',auth,allow('admin'),r
   if(status==='approved'&&!approvedSchoolId){
     const base=String(request.school_name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,45)||'school';
     const slug=base+'-'+crypto.randomBytes(4).toString('hex');
-    const createSchool=db.prepare("INSERT INTO schools(name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at) VALUES(?,?,?,?,?,?,?,'trial',CURRENT_TIMESTAMP,datetime('now','+30 days'))");
+    const trialConfig=db.prepare("SELECT value FROM platform_system_config WHERE key=?").get("trialDays"); const trialDays=Math.max(0,Math.min(90,Number(trialConfig?.value??30)||0)); const trialEnabled=db.prepare("SELECT value FROM platform_system_config WHERE key=?").get("freeTrialEnabled")?.value!=="false"; const createSchool=db.prepare("INSERT INTO schools(name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at) VALUES(?,?,?,?,?,?,?, ?,CURRENT_TIMESTAMP,datetime('now',?))");
     const tx=db.transaction(()=>{
-      const created=createSchool.run(request.school_name,slug,request.contact_name,request.email,request.phone,request.country,request.requested_plan);
+      const initialStatus=trialEnabled&&trialDays>0?'trial':'active'; const created=createSchool.run(request.school_name,slug,request.contact_name,request.email,request.phone,request.country,request.requested_plan,initialStatus,'+'+trialDays+' days');
       approvedSchoolId=Number(created.lastInsertRowid);
       db.prepare('UPDATE school_registration_requests SET status=?,admin_note=?,approved_school_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,approvedSchoolId,id);
     });
@@ -600,7 +600,7 @@ const gatewayFields = {
   bkash: ['appKey','appSecret','username','password'],
   nagad: ['merchantPrivateKey','pgPublicKey']
 };
-app.get('/api/payment-gateways', auth, allow('admin'), (req,res) => {
+app.get('/api/payment-gateways', auth, allow('admin'), requirePlatformOwner, (req,res) => {
   const rows = db.prepare('SELECT provider,merchant_id,encrypted_credentials,enabled,updated_at FROM payment_gateway_settings').all();
   const gateways = {};
   for (const provider of ['bkash','nagad']) {
@@ -617,7 +617,7 @@ app.get('/api/payment-gateways', auth, allow('admin'), (req,res) => {
   }
   res.json({gateways});
 });
-app.put('/api/payment-gateways/:provider', auth, allow('admin'), validateBody, (req,res) => {
+app.put('/api/payment-gateways/:provider', auth, allow('admin'), requirePlatformOwner, validateBody, (req,res) => {
   const provider = String(req.params.provider || '').toLowerCase();
   if (!gatewayFields[provider]) return fail(res,400,'Unsupported payment provider');
   const merchantId = String(req.body.merchantId || '').trim().slice(0,120);
