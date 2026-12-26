@@ -645,6 +645,7 @@ const publicRoot = path.resolve(__dirname, '..');
 app.get('/', (req,res) => res.sendFile(path.join(publicRoot, 'home.html')));
 app.get('/index.html', (req,res) => res.sendFile(path.join(publicRoot, 'index.html')));
 app.get('/login.html', (req,res) => res.sendFile(path.join(publicRoot, 'login.html')));
+app.get('/platform-admin.html', (req,res) => res.sendFile(path.join(publicRoot, 'platform-admin.html')));
 app.use('/src', express.static(path.join(publicRoot, 'src'), { dotfiles: 'deny', index: false }));
 
 app.use('/api',(req,res)=>fail(res,404,'API endpoint not found'));
