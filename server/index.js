@@ -266,7 +266,10 @@ app.post('/api/auth/login', validateBody, (req,res) => {
   const user = db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);
   if (user && bcrypt.compareSync(password,user.password_hash)) {
     const token = jwt.sign({sub:user.id,role:user.role},JWT_SECRET,{expiresIn:'8h'});
-    return res.json({token,expiresIn:28800,user:safeUser(user)});
+    const configuredOwner=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
+    const publicUser=safeUser(user);
+    if(user.role==='admin') publicUser.isPlatformOwner=Boolean(configuredOwner)&&user.email.toLowerCase()===configuredOwner;
+    return res.json({token,expiresIn:28800,user:publicUser});
   }
   const schoolAdmin=db.prepare("SELECT a.*,s.status AS school_status,s.trial_ends_at FROM school_admin_accounts a JOIN schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1").get(email);
   const trialValid=schoolAdmin&& (schoolAdmin.school_status!=='trial'||Date.parse(schoolAdmin.trial_ends_at+'Z')>=Date.now());
@@ -794,6 +797,7 @@ app.get('/', (req,res) => res.sendFile(path.join(publicRoot, 'home.html')));
 app.get('/index.html', (req,res) => res.sendFile(path.join(publicRoot, 'index.html')));
 app.get('/school-admin.html', (req,res) => res.sendFile(path.join(publicRoot, 'school-admin.html')));
 app.get('/login.html', (req,res) => res.sendFile(path.join(publicRoot, 'login.html')));
+app.get(['/platform-control','/platform-control/'], (req,res) => res.sendFile(path.join(publicRoot, 'platform-admin.html')));
 app.get('/platform-admin.html', (req,res) => res.sendFile(path.join(publicRoot, 'platform-admin.html')));
 app.use('/src', express.static(path.join(publicRoot, 'src'), { dotfiles: 'deny', index: false }));
 
