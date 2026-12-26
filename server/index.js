@@ -709,6 +709,7 @@ app.get('/api/reports/fee-ledger',auth,allow('admin','accountant'),(req,res)=>{
 const publicRoot = path.resolve(__dirname, '..');
 app.get('/', (req,res) => res.sendFile(path.join(publicRoot, 'home.html')));
 app.get('/index.html', (req,res) => res.sendFile(path.join(publicRoot, 'index.html')));
+app.get('/school-admin.html', (req,res) => res.sendFile(path.join(publicRoot, 'school-admin.html')));
 app.get('/login.html', (req,res) => res.sendFile(path.join(publicRoot, 'login.html')));
 app.get('/platform-admin.html', (req,res) => res.sendFile(path.join(publicRoot, 'platform-admin.html')));
 app.use('/src', express.static(path.join(publicRoot, 'src'), { dotfiles: 'deny', index: false }));
