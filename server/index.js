@@ -204,7 +204,7 @@ const seedModule=db.prepare('INSERT OR IGNORE INTO platform_modules(code,name,de
 defaultPlatformModules.forEach(m=>seedModule.run(...m));
 const seedPlanModule=db.prepare('INSERT OR IGNORE INTO platform_plan_modules(plan_code,module_code,enabled) VALUES(?,?,?)');
 for(const plan of ['Trial','Basic','Standard','Premium']) for(const mod of defaultPlatformModules) {
- const enabled=plan==='Premium'||(plan==='Standard'&&!['library','transport','inventory'].includes(mod[0]))||(plan==='Basic'&&['students','staff','attendance','classes','subjects','fees','notices'].includes(mod[0]))||(plan==='Trial'&&['students','staff','attendance','classes','subjects'].includes(mod[0]));
+ const enabled=plan==='Premium'||(plan==='Standard'&&!['library','transport','inventory'].includes(mod[0]))||(plan==='Basic'&&['students','staff','attendance','classes','fees','notices'].includes(mod[0]))||(plan==='Trial'&&['students','staff','attendance','classes'].includes(mod[0]));
  seedPlanModule.run(plan,mod[0],enabled?1:0);
 }
 const defaultConfig={freeTrialEnabled:'true',trialDays:'30',approvalRequired:'true',paymentAfterTrial:'true',maintenanceMode:'false',defaultCurrency:'BDT',defaultLanguage:'bn',supportEmail:'',supportPhone:'',whatsappNumber:'',companyName:'',siteName:'School Manager',siteTagline:'',footerText:'',vatPercent:'0'};
