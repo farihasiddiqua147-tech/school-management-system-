@@ -38,6 +38,7 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_students_school_class ON students(school
 const staffSchoolColumns=db.prepare('PRAGMA table_info(staff)').all().map(c=>c.name);
 if(!staffSchoolColumns.includes('school_id')) db.exec('ALTER TABLE staff ADD COLUMN school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE');
 db.exec('CREATE INDEX IF NOT EXISTS idx_staff_school_active ON staff(school_id,active,name)');
+db.exec(`CREATE TABLE IF NOT EXISTS school_settings (school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE, key TEXT NOT NULL, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(school_id,key))`);
 // Idempotent fee-module migrations for existing SQLite databases.
 const feeColumns = db.prepare("PRAGMA table_info(fees)").all().map(c => c.name);
 if (!feeColumns.includes('fee_type')) db.exec("ALTER TABLE fees ADD COLUMN fee_type TEXT NOT NULL DEFAULT 'other'");
@@ -91,7 +92,7 @@ function auth(req,res,next) {
       user=db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -213,6 +214,34 @@ app.get('/api/school-admin/me',auth,(req,res)=>{
   const school=db.prepare('SELECT id,name,slug,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
   if(!school)return fail(res,404,'School not found');
   res.json({user:{id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,schoolId:req.user.school_id},school});
+});
+
+app.get('/api/school-admin/settings',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const school=db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
+  if(!school)return fail(res,404,'School not found');
+  const rows=db.prepare('SELECT key,value FROM school_settings WHERE school_id=?').all(req.user.school_id);
+  res.json({school,settings:Object.fromEntries(rows.map(row=>[row.key,row.value]))});
+});
+app.put('/api/school-admin/settings',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const b=req.body;
+  const name=String(b.name??'').trim(),contactName=String(b.contact_name??'').trim();
+  const contactEmail=String(b.contact_email??'').trim().toLowerCase(),contactPhone=String(b.contact_phone??'').trim();
+  const country=String(b.country??'').trim();
+  const address=String(b.address??'').trim(),academicYear=String(b.academic_year??'').trim(),logoUrl=String(b.logo_url??'').trim();
+  if(!name||name.length>180||!contactName||contactName.length>120||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail)||contactEmail.length>254||!contactPhone||contactPhone.length>40||!country||country.length>80||address.length>300||academicYear.length>40||logoUrl.length>2048) return fail(res,400,'স্কুলের নাম, যোগাযোগকারীর নাম, সঠিক ইমেইল, ফোন ও দেশ দিন');
+  if(logoUrl&&!/^https:\/\//i.test(logoUrl))return fail(res,400,'লোগোর জন্য HTTPS image URL ব্যবহার করুন');
+  const tx=db.transaction(()=>{
+    const changed=db.prepare('UPDATE schools SET name=?,contact_name=?,contact_email=?,contact_phone=?,country=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(name,contactName,contactEmail,contactPhone,country,req.user.school_id);
+    if(!changed.changes)throw new Error('SCHOOL_NOT_FOUND');
+    const save=db.prepare('INSERT INTO school_settings(school_id,key,value,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(school_id,key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
+    for(const [key,value] of [['address',address],['academic_year',academicYear],['logo_url',logoUrl]])save.run(req.user.school_id,key,value);
+  });
+  try{tx();}catch(e){if(e.message==='SCHOOL_NOT_FOUND')return fail(res,404,'School not found');throw e;}
+  const school=db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
+  const settings=Object.fromEntries(db.prepare('SELECT key,value FROM school_settings WHERE school_id=?').all(req.user.school_id).map(row=>[row.key,row.value]));
+  res.json({ok:true,school,settings,message:'স্কুলের তথ্য আপডেট হয়েছে।'});
 });
 
 app.get('/api/platform/schools',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
