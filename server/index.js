@@ -85,6 +85,15 @@ db.exec(`
    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
  );
+ CREATE TABLE IF NOT EXISTS platform_country_prices (
+    country TEXT NOT NULL,
+    plan_code TEXT NOT NULL REFERENCES platform_plans(code) ON DELETE CASCADE,
+    monthly_price REAL NOT NULL CHECK(monthly_price>=0),
+    currency TEXT NOT NULL DEFAULT 'BDT',
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(country,plan_code)
+  );
  CREATE TABLE IF NOT EXISTS platform_coupons (
    id INTEGER PRIMARY KEY AUTOINCREMENT,
    code TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -506,6 +515,17 @@ app.put('/api/platform/plans/:code',auth,allow('admin'),requirePlatformOwner,val
   db.prepare('UPDATE platform_plans SET name=?,monthly_price=?,currency=?,max_students=?,max_staff=?,features_json=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE code=?').run(name,price,currency,students,staff,JSON.stringify(features),active,code);
   writePlatformAudit(req,'platform_plan_updated','plan',code,{name,price,currency,students,staff,active});
   res.json({ok:true,plan:db.prepare('SELECT code,name,monthly_price,currency,max_students,max_staff,features_json,active FROM platform_plans WHERE code=?').get(code)});
+});
+app.get('/api/platform/country-pricing',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const prices=db.prepare('SELECT country,plan_code,monthly_price,currency,active,updated_at FROM platform_country_prices ORDER BY country,plan_code').all().map(x=>({...x,active:!!x.active}));
+  res.json({prices});
+});
+app.put('/api/platform/country-pricing',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const country=String(req.body.country||'').trim(),plan=String(req.body.planCode||''),price=Number(req.body.monthlyPrice),currency=String(req.body.currency||'BDT').toUpperCase(),active=req.body.active===false?0:1;
+  if(!country||country.length>80||!['Trial','Basic','Standard','Premium'].includes(plan)||!Number.isFinite(price)||price<0||price>1e9||!/^[A-Z]{3}$/.test(currency))return fail(res,400,'Country, plan, price and currency are required');
+  db.prepare('INSERT INTO platform_country_prices(country,plan_code,monthly_price,currency,active,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(country,plan_code) DO UPDATE SET monthly_price=excluded.monthly_price,currency=excluded.currency,active=excluded.active,updated_at=CURRENT_TIMESTAMP').run(country,plan,price,currency,active);
+  writePlatformAudit(req,'country_price_updated','country_pricing',country+':'+plan,{price,currency,active});
+  res.json({ok:true});
 });
 app.get('/api/platform/coupons',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   res.json({coupons:db.prepare('SELECT id,code,discount_type,discount_value,currency,max_redemptions,redeemed_count,expires_at,active,created_at FROM platform_coupons ORDER BY created_at DESC LIMIT 500').all().map(x=>({...x,active:!!x.active}))});
