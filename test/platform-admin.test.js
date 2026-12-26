@@ -183,6 +183,53 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(reports.response.status, 200);
   assert.equal(reports.body.schoolCounts.total, 1);
 
+  const dashboard = await request('/api/platform/dashboard');
+  assert.equal(dashboard.response.status, 200);
+  assert.equal(dashboard.body.schoolCounts.total, 1);
+  assert.equal(dashboard.body.pendingApprovals, 0);
+
+  const modules = await request('/api/platform/modules');
+  assert.equal(modules.response.status, 200);
+  assert.ok(modules.body.modules.some(module => module.code === 'attendance'));
+  const moduleSave = await request('/api/platform/modules', {
+    method: 'PUT',
+    body: JSON.stringify({ modules: modules.body.modules.map(module => ({
+      code: module.code,
+      enabled: module.code !== 'attendance',
+      plans: { ...module.plans, Basic: module.code !== 'attendance' }
+    })) })
+  });
+  assert.equal(moduleSave.response.status, 200);
+  const disabledModules = await request('/api/platform/modules');
+  assert.equal(disabledModules.body.modules.find(module => module.code === 'attendance').enabled, false);
+
+  const announcement = await request('/api/platform/announcements', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'School platform maintenance', message: 'A planned update is coming.', audience: 'all', status: 'published' })
+  });
+  assert.equal(announcement.response.status, 201);
+  const schoolToken = (await request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'school@example.test', password: 'school-admin-password-123' })
+  })).body.token;
+  const platformToken = token;
+  token = schoolToken;
+  const schoolAnnouncements = await request('/api/school-admin/announcements');
+  assert.equal(schoolAnnouncements.response.status, 200);
+  assert.ok(schoolAnnouncements.body.announcements.some(item => item.title === 'School platform maintenance'));
+  const restrictedModule = await request('/api/school-admin/attendance');
+  assert.equal(restrictedModule.response.status, 403);
+  token = platformToken;
+
+  const health = await request('/api/platform/system-health');
+  assert.equal(health.response.status, 200);
+  assert.equal(health.body.application, 'online');
+  assert.equal(health.body.databaseIntegrity, 'ok');
+  const csv = await fetch(base + '/api/platform/reports.csv', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  assert.match(await csv.text(), /Test School/);
+
   await request('/api/platform/config', {
     method: 'PUT',
     body: JSON.stringify({ approvalRequired: 'false' })

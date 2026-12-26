@@ -150,6 +150,33 @@ db.exec(`
    internal INTEGER NOT NULL DEFAULT 0 CHECK(internal IN (0,1)),
    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
  );
+ CREATE TABLE IF NOT EXISTS platform_modules (
+   code TEXT PRIMARY KEY,
+   name TEXT NOT NULL,
+   description TEXT NOT NULL DEFAULT '',
+   enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE TABLE IF NOT EXISTS platform_plan_modules (
+   plan_code TEXT NOT NULL REFERENCES platform_plans(code) ON DELETE CASCADE,
+   module_code TEXT NOT NULL REFERENCES platform_modules(code) ON DELETE CASCADE,
+   enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   PRIMARY KEY(plan_code,module_code)
+ );
+ CREATE TABLE IF NOT EXISTS platform_announcements (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   title TEXT NOT NULL,
+   message TEXT NOT NULL,
+   audience TEXT NOT NULL DEFAULT 'all' CHECK(audience IN ('all','trial','active','suspended','expired')),
+   status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','published','archived')),
+   starts_at TEXT,
+   ends_at TEXT,
+   created_by TEXT NOT NULL DEFAULT '',
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE INDEX IF NOT EXISTS idx_platform_announcements_status ON platform_announcements(status,starts_at,ends_at);
 `);
 const defaultPlans=[
  ['Trial','Trial',0,'BDT',100,10,JSON.stringify(['Free trial'])],
@@ -159,6 +186,27 @@ const defaultPlans=[
 ];
 const seedPlan=db.prepare('INSERT OR IGNORE INTO platform_plans(code,name,monthly_price,currency,max_students,max_staff,features_json) VALUES(?,?,?,?,?,?,?)');
 defaultPlans.forEach(p=>seedPlan.run(...p));
+const defaultPlatformModules=[
+ ['students','Student Management','Student profiles, admissions and records'],
+ ['staff','Teacher & Staff Management','Teacher and employee records'],
+ ['attendance','Attendance','Student and staff attendance'],
+ ['classes','Classes & Subjects','Academic classes and subjects'],
+ ['fees','Fees & Payments','Fee collection and payment records'],
+ ['exams','Exams & Results','Exam schedules, marks and results'],
+ ['reports','Academic Reports','School reports and analytics'],
+ ['library','Library','Books and library circulation'],
+ ['notices','Notices & Announcements','School notices and communication'],
+ ['admissions','Online Admissions','Public admission applications'],
+ ['transport','Transport','Routes, vehicles and transport assignments'],
+ ['inventory','Inventory','Assets and inventory records']
+];
+const seedModule=db.prepare('INSERT OR IGNORE INTO platform_modules(code,name,description,enabled) VALUES(?,?,?,1)');
+defaultPlatformModules.forEach(m=>seedModule.run(...m));
+const seedPlanModule=db.prepare('INSERT OR IGNORE INTO platform_plan_modules(plan_code,module_code,enabled) VALUES(?,?,?)');
+for(const plan of ['Trial','Basic','Standard','Premium']) for(const mod of defaultPlatformModules) {
+ const enabled=plan==='Premium'||(plan==='Standard'&&!['library','transport','inventory'].includes(mod[0]))||(plan==='Basic'&&['students','staff','attendance','classes','fees','notices'].includes(mod[0]))||(plan==='Trial'&&['students','staff','attendance','classes'].includes(mod[0]));
+ seedPlanModule.run(plan,mod[0],enabled?1:0);
+}
 const defaultConfig={freeTrialEnabled:'true',trialDays:'30',approvalRequired:'true',paymentAfterTrial:'true',maintenanceMode:'false',defaultCurrency:'BDT',defaultLanguage:'bn',supportEmail:'',supportPhone:'',whatsappNumber:'',companyName:'',siteName:'School Manager',siteTagline:'',footerText:'',vatPercent:'0'};
 const seedConfig=db.prepare('INSERT OR IGNORE INTO platform_system_config(key,value) VALUES(?,?)');
 Object.entries(defaultConfig).forEach(([k,v])=>seedConfig.run(k,v));
@@ -202,7 +250,18 @@ function auth(req,res,next) {
       user=db.prepare('SELECT id,name,email,role,active FROM users WHERE id=?').get(payload.sub);
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if(user.role==='school_admin'){
+      const routeModules=[['/api/school-admin/students','students'],['/api/school-admin/staff','staff'],['/api/school-admin/attendance','attendance'],['/api/school-admin/classes','classes'],['/api/school-admin/subjects','classes']];
+      const moduleMatch=routeModules.find(([prefix])=>req.path===prefix||req.path.startsWith(prefix+'/'));
+      if(moduleMatch){
+        const school=db.prepare('SELECT plan FROM schools WHERE id=?').get(user.school_id);
+        const module=db.prepare('SELECT enabled FROM platform_modules WHERE code=?').get(moduleMatch[1]);
+        const planModule=school&&db.prepare('SELECT enabled FROM platform_plan_modules WHERE plan_code=? AND module_code=?').get(school.plan,moduleMatch[1]);
+        if(module&&module.enabled===0)return fail(res,403,'এই মডিউলটি প্ল্যাটফর্ম থেকে বন্ধ আছে');
+        if(planModule&&planModule.enabled===0)return fail(res,403,'আপনার বর্তমান প্ল্যানে এই মডিউলটি অন্তর্ভুক্ত নেই');
+      }
+    }
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -620,6 +679,76 @@ app.patch('/api/platform/support-tickets/:id',auth,allow('admin'),requirePlatfor
   if(!id||!['open','in_progress','waiting','resolved','closed'].includes(status)||!['low','normal','high','urgent'].includes(priority))return fail(res,400,'Ticket status or priority invalid');
   const r=db.prepare('UPDATE platform_support_tickets SET status=?,priority=?,admin_note=?,assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,priority,note,assigned,id);
   if(!r.changes)return fail(res,404,'Ticket not found');writePlatformAudit(req,'support_ticket_updated','ticket',id,{status,priority,assigned});res.json({ok:true});
+});
+app.get('/api/platform/dashboard',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const schoolCounts=db.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active,SUM(CASE WHEN status='trial' THEN 1 ELSE 0 END) AS trial,SUM(CASE WHEN status='suspended' THEN 1 ELSE 0 END) AS suspended,SUM(CASE WHEN status='expired' THEN 1 ELSE 0 END) AS expired FROM schools").get();
+  const pendingApprovals=db.prepare("SELECT COUNT(*) AS count FROM school_registration_requests WHERE status='pending'").get().count;
+  const subscribers=db.prepare("SELECT COUNT(DISTINCT school_id) AS count FROM platform_invoices WHERE status='paid'").get().count;
+  const subscriptions=db.prepare("SELECT COUNT(*) AS count FROM schools WHERE status='active'").get().count;
+  const invoiceSummary=db.prepare("SELECT currency,SUM(CASE WHEN status='paid' THEN amount ELSE 0 END) AS revenue,SUM(CASE WHEN status IN ('pending','overdue') THEN amount ELSE 0 END) AS pending FROM platform_invoices GROUP BY currency").all();
+  const recentRegistrations=db.prepare("SELECT id,school_name,email,country,requested_plan,status,created_at FROM school_registration_requests ORDER BY id DESC LIMIT 8").all();
+  const recentActivity=db.prepare("SELECT action,entity_type,entity_id,created_at FROM audit_logs ORDER BY id DESC LIMIT 8").all();
+  res.json({schoolCounts,pendingApprovals,subscribers,activeSubscriptions:subscriptions,invoiceSummary,recentRegistrations,recentActivity});
+});
+app.get('/api/platform/modules',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const modules=db.prepare('SELECT code,name,description,enabled FROM platform_modules ORDER BY name').all().map(m=>({...m,enabled:!!m.enabled,plans:Object.fromEntries(db.prepare('SELECT plan_code,enabled FROM platform_plan_modules WHERE module_code=?').all(m.code).map(p=>[p.plan_code,!!p.enabled]))}));
+  res.json({modules,plans:db.prepare('SELECT code,name,active FROM platform_plans ORDER BY CASE code WHEN \'Trial\' THEN 0 WHEN \'Basic\' THEN 1 WHEN \'Standard\' THEN 2 ELSE 3 END').all()});
+});
+app.put('/api/platform/modules',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  if(!Array.isArray(req.body.modules)||req.body.modules.length>100)return fail(res,400,'A valid modules array is required');
+  const allowedPlans=['Trial','Basic','Standard','Premium'];
+  const updateModule=db.prepare('UPDATE platform_modules SET enabled=?,updated_at=CURRENT_TIMESTAMP WHERE code=?');
+  const upsertPlan=db.prepare('INSERT INTO platform_plan_modules(plan_code,module_code,enabled,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(plan_code,module_code) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP');
+  const tx=db.transaction(()=>{
+    for(const item of req.body.modules){
+      const code=String(item.code||'');
+      if(!db.prepare('SELECT code FROM platform_modules WHERE code=?').get(code))throw new Error('Unknown module: '+code);
+      if(typeof item.enabled!=='boolean'||!item.plans||typeof item.plans!=='object')throw new Error('Invalid module configuration');
+      updateModule.run(item.enabled?1:0,code);
+      for(const plan of allowedPlans)if(typeof item.plans[plan]==='boolean')upsertPlan.run(plan,code,item.plans[plan]?1:0);
+    }
+  });
+  try{tx();}catch(e){return fail(res,400,e.message);}
+  writePlatformAudit(req,'platform_modules_updated','module','all',{count:req.body.modules.length});
+  res.json({ok:true,message:'মডিউল ও প্ল্যানভিত্তিক অনুমতি সংরক্ষিত হয়েছে।'});
+});
+app.get('/api/platform/announcements',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  res.json({announcements:db.prepare('SELECT id,title,message,audience,status,starts_at,ends_at,created_by,created_at,updated_at FROM platform_announcements ORDER BY id DESC LIMIT 300').all()});
+});
+app.post('/api/platform/announcements',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const title=String(req.body.title||'').trim(),message=String(req.body.message||'').trim(),audience=String(req.body.audience||'all'),status=String(req.body.status||'draft'),startsAt=String(req.body.startsAt||'').trim()||null,endsAt=String(req.body.endsAt||'').trim()||null;
+  if(!title||title.length>180||!message||message.length>10000||!['all','trial','active','suspended','expired'].includes(audience)||!['draft','published'].includes(status))return fail(res,400,'শিরোনাম, বার্তা, audience ও status সঠিকভাবে দিন');
+  if(startsAt&&endsAt&&startsAt>endsAt)return fail(res,400,'শেষের সময় শুরুর সময়ের পরে হতে হবে');
+  const info=db.prepare('INSERT INTO platform_announcements(title,message,audience,status,starts_at,ends_at,created_by) VALUES(?,?,?,?,?,?,?)').run(title,message,audience,status,startsAt,endsAt,req.user.email||'');
+  writePlatformAudit(req,'announcement_created','announcement',info.lastInsertRowid,{audience,status});
+  res.status(201).json({ok:true,id:Number(info.lastInsertRowid)});
+});
+app.patch('/api/platform/announcements/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const id=parseId(req.params.id),status=String(req.body.status||'');
+  if(!id||!['draft','published','archived'].includes(status))return fail(res,400,'Valid announcement id and status required');
+  const result=db.prepare('UPDATE platform_announcements SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,id);
+  if(!result.changes)return fail(res,404,'Announcement not found');
+  writePlatformAudit(req,'announcement_status_updated','announcement',id,{status});res.json({ok:true});
+});
+app.get('/api/school-admin/announcements',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const school=db.prepare('SELECT status,plan FROM schools WHERE id=?').get(req.user.school_id);
+  if(!school)return fail(res,404,'School not found');
+  const announcements=db.prepare("SELECT id,title,message,starts_at,ends_at,created_at FROM platform_announcements WHERE status='published' AND (starts_at IS NULL OR starts_at<=CURRENT_TIMESTAMP) AND (ends_at IS NULL OR ends_at>=CURRENT_TIMESTAMP) AND (audience='all' OR audience=?) ORDER BY id DESC LIMIT 100").all(school.status);
+  res.json({announcements});
+});
+app.get('/api/platform/system-health',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  let integrity='unknown';try{integrity=db.pragma('quick_check',{simple:true});}catch(e){integrity='error';}
+  const tables=['schools','school_admin_accounts','students','staff','platform_invoices','platform_support_tickets'];
+  const counts={};for(const table of tables){try{counts[table]=db.prepare('SELECT COUNT(*) AS count FROM '+table).get().count;}catch(e){counts[table]=null;}}
+  res.json({ok:integrity==='ok',application:'online',database:integrity==='ok'?'ok':'warning',databaseIntegrity:integrity,uptimeSeconds:Math.floor(process.uptime()),nodeVersion:process.version,counts,checkedAt:new Date().toISOString()});
+});
+app.get('/api/platform/reports.csv',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const rows=db.prepare("SELECT s.id,s.name,s.country,s.plan,s.status,s.trial_started_at,s.trial_ends_at,s.created_at,COALESCE((SELECT SUM(i.amount) FROM platform_invoices i WHERE i.school_id=s.id AND i.status='paid'),0) AS paid_total,COALESCE((SELECT SUM(i.amount) FROM platform_invoices i WHERE i.school_id=s.id AND i.status IN ('pending','overdue')),0) AS outstanding FROM schools s ORDER BY s.created_at DESC").all();
+  const fields=['id','name','country','plan','status','trial_started_at','trial_ends_at','created_at','paid_total','outstanding'];
+  const csvCell=value=>{const text=String(value??'');return '"'+(text.startsWith('=')||text.startsWith('+')||text.startsWith('-')||text.startsWith('@')?"'"+text:text).replace(/"/g,'""')+'"';};
+  const csv=[fields.join(','),...rows.map(row=>fields.map(key=>csvCell(row[key])).join(','))].join('\r\n');
+  res.set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="school-platform-report.csv"').send('\uFEFF'+csv);
 });
 app.get('/api/platform/reports',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const schoolCounts=db.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active,SUM(CASE WHEN status='trial' THEN 1 ELSE 0 END) AS trial,SUM(CASE WHEN status='suspended' THEN 1 ELSE 0 END) AS suspended,SUM(CASE WHEN status='expired' THEN 1 ELSE 0 END) AS expired FROM schools").get();
