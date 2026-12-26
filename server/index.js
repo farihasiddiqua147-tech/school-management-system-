@@ -66,6 +66,83 @@ db.exec(`
   );
 `);
 
+// Platform-wide subscription, billing, coupon and support controls.
+db.exec(`
+ CREATE TABLE IF NOT EXISTS platform_system_config (
+   key TEXT PRIMARY KEY,
+   value TEXT NOT NULL DEFAULT '',
+   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE TABLE IF NOT EXISTS platform_plans (
+   code TEXT PRIMARY KEY CHECK(code IN ('Trial','Basic','Standard','Premium')),
+   name TEXT NOT NULL,
+   monthly_price REAL NOT NULL DEFAULT 0 CHECK(monthly_price>=0),
+   currency TEXT NOT NULL DEFAULT 'BDT',
+   max_students INTEGER NOT NULL DEFAULT 100 CHECK(max_students>=0),
+   max_staff INTEGER NOT NULL DEFAULT 10 CHECK(max_staff>=0),
+   features_json TEXT NOT NULL DEFAULT '[]',
+   active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE TABLE IF NOT EXISTS platform_coupons (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+   discount_type TEXT NOT NULL CHECK(discount_type IN ('fixed','percent')),
+   discount_value REAL NOT NULL CHECK(discount_value>0),
+   currency TEXT NOT NULL DEFAULT 'BDT',
+   max_redemptions INTEGER NOT NULL DEFAULT 0 CHECK(max_redemptions>=0),
+   redeemed_count INTEGER NOT NULL DEFAULT 0 CHECK(redeemed_count>=0),
+   expires_at TEXT,
+   active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE TABLE IF NOT EXISTS platform_invoices (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+   invoice_no TEXT NOT NULL UNIQUE,
+   amount REAL NOT NULL CHECK(amount>=0),
+   currency TEXT NOT NULL DEFAULT 'BDT',
+   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','paid','overdue','cancelled','refunded')),
+   due_date TEXT,
+   payment_method TEXT,
+   payment_reference TEXT,
+   paid_at TEXT,
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE INDEX IF NOT EXISTS idx_platform_invoices_school_status ON platform_invoices(school_id,status,created_at);
+ CREATE TABLE IF NOT EXISTS platform_support_tickets (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   school_id INTEGER REFERENCES schools(id) ON DELETE SET NULL,
+   subject TEXT NOT NULL,
+   message TEXT NOT NULL,
+   priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('low','normal','high','urgent')),
+   status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','in_progress','waiting','resolved','closed')),
+   admin_note TEXT NOT NULL DEFAULT '',
+   assigned_to TEXT NOT NULL DEFAULT '',
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE TABLE IF NOT EXISTS platform_support_replies (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   ticket_id INTEGER NOT NULL REFERENCES platform_support_tickets(id) ON DELETE CASCADE,
+   author_email TEXT NOT NULL,
+   message TEXT NOT NULL,
+   internal INTEGER NOT NULL DEFAULT 0 CHECK(internal IN (0,1)),
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+`);
+const defaultPlans=[
+ ['Trial','Trial',0,'BDT',100,10,JSON.stringify(['Free trial'])],
+ ['Basic','Basic',500,'BDT',300,20,JSON.stringify(['Student management','Attendance'])],
+ ['Standard','Standard',1000,'BDT',1000,60,JSON.stringify(['All Basic features','Fees and exams'])],
+ ['Premium','Premium',2000,'BDT',5000,250,JSON.stringify(['All Standard features','Reports and priority support'])]
+];
+const seedPlan=db.prepare('INSERT OR IGNORE INTO platform_plans(code,name,monthly_price,currency,max_students,max_staff,features_json) VALUES(?,?,?,?,?,?,?)');
+defaultPlans.forEach(p=>seedPlan.run(...p));
+const defaultConfig={freeTrialEnabled:'true',trialDays:'30',approvalRequired:'true',paymentAfterTrial:'true',maintenanceMode:'false',defaultCurrency:'BDT',defaultLanguage:'bn',supportEmail:'',supportPhone:'',whatsappNumber:'',companyName:'',siteName:'School Manager',siteTagline:'',footerText:'',vatPercent:'0'};
+const seedConfig=db.prepare('INSERT OR IGNORE INTO platform_system_config(key,value) VALUES(?,?)');
+Object.entries(defaultConfig).forEach(([k,v])=>seedConfig.run(k,v));
+
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : true }));
 // Branding images are stored as validated data URLs until a persistent object-storage adapter is configured.
