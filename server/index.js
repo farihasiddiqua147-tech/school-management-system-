@@ -244,7 +244,7 @@ function requirePlatformOwner(req,res,next) {
 app.get('/api/platform/school-registration-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();
   if(status&&!['pending','contacted','approved','rejected'].includes(status)) return fail(res,400,'Invalid status');
-  const requests=status?db.prepare('SELECT * FROM school_registration_requests WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT * FROM school_registration_requests ORDER BY created_at DESC LIMIT 500').all();
+  const requestColumns='id,school_name,contact_name,email,phone,country,requested_plan,status,admin_note,approved_school_id,created_at,updated_at'; const requests=status?db.prepare('SELECT '+requestColumns+' FROM school_registration_requests WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT '+requestColumns+' FROM school_registration_requests ORDER BY created_at DESC LIMIT 500').all();
   res.json({requests});
 });
 app.patch('/api/platform/school-registration-requests/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
@@ -253,6 +253,7 @@ app.patch('/api/platform/school-registration-requests/:id',auth,allow('admin'),r
   const request=db.prepare('SELECT * FROM school_registration_requests WHERE id=?').get(id);
   if(!request) return fail(res,404,'Registration request not found');
   let approvedSchoolId=request.approved_school_id||null;
+  let adminCreated=false;
   if(status==='approved'&&!approvedSchoolId){
     const base=String(request.school_name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,45)||'school';
     const slug=base+'-'+crypto.randomBytes(4).toString('hex');
@@ -260,6 +261,7 @@ app.patch('/api/platform/school-registration-requests/:id',auth,allow('admin'),r
     const tx=db.transaction(()=>{
       const initialStatus=trialEnabled&&trialDays>0?'trial':'active'; const created=createSchool.run(request.school_name,slug,request.contact_name,request.email,request.phone,request.country,request.requested_plan,initialStatus,'+'+trialDays+' days');
       approvedSchoolId=Number(created.lastInsertRowid);
+      if(request.admin_password_hash){ db.prepare('INSERT INTO school_admin_accounts(school_id,name,email,password_hash) VALUES(?,?,?,?)').run(approvedSchoolId,request.contact_name,request.email,request.admin_password_hash); adminCreated=true; }
       db.prepare('UPDATE school_registration_requests SET status=?,admin_note=?,approved_school_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,approvedSchoolId,id);
     });
     tx();
@@ -267,7 +269,8 @@ app.patch('/api/platform/school-registration-requests/:id',auth,allow('admin'),r
     db.prepare('UPDATE school_registration_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,id);
   }
   writePlatformAudit(req,'school_registration_status_changed','registration_request',id,{status,approvedSchoolId});
-  res.json({ok:true,request:db.prepare('SELECT * FROM school_registration_requests WHERE id=?').get(id),school:approvedSchoolId?db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at FROM schools WHERE id=?').get(approvedSchoolId):null,message:status==='approved'?'স্কুল রেজিস্ট্রি তৈরি হয়েছে। এখন স্কুল অ্যাডমিন অ্যাকাউন্ট তৈরি করে প্রবেশাধিকার দেওয়া যাবে।':'আবেদনের স্ট্যাটাস আপডেট হয়েছে।'});
+  const safeRequest=db.prepare('SELECT id,school_name,contact_name,email,phone,country,requested_plan,status,admin_note,approved_school_id,created_at,updated_at FROM school_registration_requests WHERE id=?').get(id);
+  res.json({ok:true,request:safeRequest,school:approvedSchoolId?db.prepare('SELECT id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at FROM schools WHERE id=?').get(approvedSchoolId):null,schoolAdminCreated:adminCreated,message:status==='approved'?(adminCreated?'স্কুল অনুমোদিত হয়েছে এবং স্কুল অ্যাডমিন অ্যাকাউন্ট তৈরি হয়েছে।':'স্কুল রেজিস্ট্রি তৈরি হয়েছে। স্কুল অ্যাডমিন অ্যাকাউন্ট ম্যানুয়ালি তৈরি করতে হবে।'):'আবেদনের স্ট্যাটাস আপডেট হয়েছে.'});
 });
 app.post('/api/platform/schools/:id/admin',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
   const schoolId=parseId(req.params.id),name=String(req.body.name||'').trim(),email=String(req.body.email||'').trim().toLowerCase(),password=String(req.body.password||'');
