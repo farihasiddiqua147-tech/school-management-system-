@@ -104,7 +104,8 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
       email: 'school@example.test',
       phone: '+8801700000000',
       country: 'Bangladesh',
-      requestedPlan: 'Basic'
+      requestedPlan: 'Basic',
+      adminPassword: 'school-admin-password-123'
     })
   });
   assert.equal(registration.response.status, 201);
@@ -113,7 +114,14 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
     body: JSON.stringify({ status: 'approved', adminNote: 'Automated test approval' })
   });
   assert.equal(approved.response.status, 200);
+  assert.equal(approved.body.schoolAdminCreated, true);
   const schoolId = approved.body.school.id;
+  const schoolLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'school@example.test', password: 'school-admin-password-123' })
+  });
+  assert.equal(schoolLogin.response.status, 200);
+  assert.equal(schoolLogin.body.user.role, 'school_admin');
 
   const coupon = await request('/api/platform/coupons', {
     method: 'POST',
@@ -157,4 +165,37 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   const reports = await request('/api/platform/reports');
   assert.equal(reports.response.status, 200);
   assert.equal(reports.body.schoolCounts.total, 1);
+
+  await request('/api/platform/config', {
+    method: 'PUT',
+    body: JSON.stringify({ approvalRequired: 'false' })
+  });
+  const autoRegistration = await request('/api/public/school-registration', {
+    method: 'POST',
+    body: JSON.stringify({
+      schoolName: 'Auto School',
+      contactName: 'Auto Contact',
+      email: 'auto-school@example.test',
+      phone: '+8801700000001',
+      country: 'Bangladesh',
+      requestedPlan: 'Trial',
+      adminPassword: 'auto-school-password-123'
+    })
+  });
+  assert.equal(autoRegistration.response.status, 201);
+  assert.equal(autoRegistration.body.autoApproved, true);
+  const autoLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'auto-school@example.test', password: 'auto-school-password-123' })
+  });
+  assert.equal(autoLogin.response.status, 200);
+
+  await request('/api/platform/config', {
+    method: 'PUT',
+    body: JSON.stringify({ maintenanceMode: 'true' })
+  });
+  const maintenance = await fetch(base + '/api/school-admin/me');
+  assert.equal(maintenance.status, 503);
+  const platformStillAvailable = await request('/api/platform/config');
+  assert.equal(platformStillAvailable.response.status, 200);
 });
