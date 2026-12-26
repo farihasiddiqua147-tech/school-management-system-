@@ -213,7 +213,7 @@ app.get('/api/school-admin/attendance',auth,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
   const date=String(req.query.date||new Date().toISOString().slice(0,10));
   const className=String(req.query.className||'').trim();
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||Number.isNaN(Date.parse(date+'T00:00:00Z')))return fail(res,400,'তারিখ YYYY-MM-DD ফরম্যাটে দিন');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(Date.parse(date+'T00:00:00Z')))return fail(res,400,'তারিখ YYYY-MM-DD ফরম্যাটে দিন');
   let sql="SELECT s.id AS student_id,s.name,s.class_name,s.roll,a.status,a.note FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.attendance_date=? WHERE s.school_id=? AND s.status='active'";
   const args=[date,req.user.school_id];
   if(className){sql+=' AND s.class_name=?';args.push(className);}
@@ -223,7 +223,7 @@ app.get('/api/school-admin/attendance',auth,(req,res)=>{
 app.post('/api/school-admin/attendance/bulk',auth,validateBody,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
   const date=String(req.body.date||'').trim(),records=req.body.records;
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||Number.isNaN(Date.parse(date+'T00:00:00Z')))return fail(res,400,'তারিখ YYYY-MM-DD ফরম্যাটে দিন');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(Date.parse(date+'T00:00:00Z')))return fail(res,400,'তারিখ YYYY-MM-DD ফরম্যাটে দিন');
   if(!Array.isArray(records)||records.length<1||records.length>500)return fail(res,400,'১ থেকে ৫০০টি উপস্থিতির রেকর্ড দিন');
   const normalized=[];
   for(const r of records){
