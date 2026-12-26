@@ -149,7 +149,8 @@ db.exec(`
    message TEXT NOT NULL,
    internal INTEGER NOT NULL DEFAULT 0 CHECK(internal IN (0,1)),
    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  CREATE TABLE IF NOT EXISTS platform_modules (
+ );
+ CREATE TABLE IF NOT EXISTS platform_modules (
    code TEXT PRIMARY KEY,
    name TEXT NOT NULL,
    description TEXT NOT NULL DEFAULT '',
@@ -176,7 +177,6 @@ db.exec(`
    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
  );
  CREATE INDEX IF NOT EXISTS idx_platform_announcements_status ON platform_announcements(status,starts_at,ends_at);
- );
 `);
 const defaultPlans=[
  ['Trial','Trial',0,'BDT',100,10,JSON.stringify(['Free trial'])],
