@@ -157,6 +157,16 @@ test('school registration requests are validated, stored, and restricted to plat
     token,method:'POST',body:{name:'Second Admin',email:'second-admin@example.test',password:'Second-Admin-Password-123!'}
   });
   assert.equal(duplicateAdmin.status,409);
+  const settingsBefore=await request('/api/school-admin/settings',{token:schoolToken});
+  assert.equal(settingsBefore.status,200);
+  assert.equal(settingsBefore.data.school.name,'Riverbank Academy');
+  const settingsSaved=await request('/api/school-admin/settings',{token:schoolToken,method:'PUT',body:{name:'Riverbank Academy Updated',contact_name:'Updated Contact',contact_email:'updated-riverbank@example.test',contact_phone:'+8801811111111',country:'Bangladesh',address:'Main Road',academic_year:'2027',logo_url:''}});
+  assert.equal(settingsSaved.status,200);
+  assert.equal(settingsSaved.data.school.name,'Riverbank Academy Updated');
+  assert.equal(settingsSaved.data.settings.address,'Main Road');
+  assert.equal((await request('/api/school-admin/settings',{token:otherLogin.data.token})).data.school.name,'Hilltop School','school settings must be isolated by tenant');
+  const invalidLogo=await request('/api/school-admin/settings',{token:schoolToken,method:'PUT',body:{name:'X',contact_name:'Y',contact_email:'x@example.test',contact_phone:'1',country:'Bangladesh',logo_url:'javascript:alert(1)'}});
+  assert.equal(invalidLogo.status,400,'only HTTPS logo URLs should be accepted');
   await request('/api/platform/schools/'+approved.data.school.id,{token,method:'PATCH',body:{status:'suspended',plan:'Premium'}});
   assert.equal((await request('/api/school-admin/me',{token:schoolToken})).status,403,'suspended school admin sessions must be rejected');
 });
