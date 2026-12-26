@@ -162,6 +162,18 @@ test('school registration requests are validated, stored, and restricted to plat
   assert.equal(staffListA.data.staff[0].name,'Teacher A');
   assert.equal(staffListB.data.staff.length,1);
   assert.equal(staffListB.data.staff[0].name,'Teacher B');
+  const classA=await request('/api/school-admin/classes',{token:schoolToken,method:'POST',body:{class_name:'Class 7',section:'A',academic_year:'2027'}});
+  assert.equal(classA.status,201);
+  const subjectA=await request('/api/school-admin/subjects',{token:schoolToken,method:'POST',body:{subject_name:'Mathematics',subject_code:'MATH7',class_id:classA.data.class.id}});
+  assert.equal(subjectA.status,201);
+  assert.equal((await request('/api/school-admin/classes',{token:schoolToken})).data.classes.length,1);
+  assert.equal((await request('/api/school-admin/subjects',{token:schoolToken})).data.subjects[0].subject_name,'Mathematics');
+  const classB=await request('/api/school-admin/classes',{token:otherLogin.data.token,method:'POST',body:{class_name:'Class 4',section:'B',academic_year:'2027'}});
+  assert.equal(classB.status,201);
+  const subjectForeign=await request('/api/school-admin/subjects',{token:schoolToken,method:'POST',body:{subject_name:'Invalid Foreign Subject',class_id:classB.data.class.id}});
+  assert.equal(subjectForeign.status,400,'a school must not attach a subject to another school\'s class');
+  assert.equal((await request('/api/school-admin/classes',{token:otherLogin.data.token})).data.classes.length,1);
+  assert.equal((await request('/api/school-admin/classes',{token:schoolToken})).data.classes.length,1,'classes must be tenant-isolated');
   const duplicateAdmin=await request('/api/platform/schools/'+approved.data.school.id+'/admin',{
     token,method:'POST',body:{name:'Second Admin',email:'second-admin@example.test',password:'Second-Admin-Password-123!'}
   });
