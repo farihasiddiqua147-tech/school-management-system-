@@ -500,7 +500,9 @@ app.put('/api/platform/config',auth,allow('admin'),requirePlatformOwner,validate
     clean[key]=value;
   }
   const save=db.prepare('INSERT INTO platform_system_config(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
-  const tx=db.transaction(()=>Object.entries(clean).forEach(([k,v])=>save.run(k,v)));tx();
+  const saveBrand=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
+  const brandMap={siteName:'siteName',siteTagline:'siteTagline',supportEmail:'siteContactEmail',supportPhone:'siteContactPhone',footerText:'siteFooterText'};
+  const tx=db.transaction(()=>{Object.entries(clean).forEach(([k,v])=>{save.run(k,v);if(brandMap[k])saveBrand.run(brandMap[k],v);});});tx();
   writePlatformAudit(req,'platform_config_updated','platform','settings',{keys:Object.keys(clean)});
   res.json({ok:true,config:Object.fromEntries(db.prepare('SELECT key,value FROM platform_system_config').all().map(x=>[x.key,x.value]))});
 });
@@ -673,7 +675,7 @@ app.post('/api/users',auth,allow('admin'),validateBody,(req,res)=>{
 });
 
 const schoolSettingKeys = ['schoolName','logoUrl','schoolCoverUrl','country','language','address','phone','email','academicYear','currency','timezone','smsProvider'];
-const platformBrandingKeys = ['siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteContactEmail'];
+const platformBrandingKeys = ['siteName','siteTagline','siteLogoUrl','siteHeroImageUrl','siteFaviconUrl','siteContactEmail','siteContactPhone','siteFooterText'];
 const safeImageValue = value => {
   const text = String(value || '');
   if (text === '') return true;
@@ -697,14 +699,14 @@ app.put('/api/settings',auth,allow('admin'),express.json({limit:'10mb'}),validat
   res.json({ok:true,settings:Object.fromEntries(schoolSettingKeys.filter(k=>all[k]!==undefined).map(k=>[k,all[k]]))});
 });
 app.get('/api/public/branding',(req,res)=>{
-  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?)').all(...platformBrandingKeys);
+  const rows=db.prepare('SELECT key,value FROM settings WHERE key IN (?,?,?,?,?,?,?,?)').all(...platformBrandingKeys);
   const branding=Object.fromEntries(rows.map(r=>[r.key,r.value]));
   res.set('Cache-Control','no-store').json({branding});
 });
 app.put('/api/platform-branding',auth,allow('admin'),express.json({limit:'10mb'}),validateBody,(req,res)=>{
   const configuredOwner=String(process.env.PLATFORM_ADMIN_EMAIL || process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   if (!configuredOwner || req.user.email.toLowerCase() !== configuredOwner) return fail(res,403,'শুধু প্ল্যাটফর্ম সুপার অ্যাডমিন এই সেটিংস পরিবর্তন করতে পারবেন');
-  for (const key of ['siteLogoUrl','siteHeroImageUrl']) {
+  for (const key of ['siteLogoUrl','siteHeroImageUrl','siteFaviconUrl']) {
     if (req.body[key] !== undefined && !safeImageValue(req.body[key])) return fail(res,400,'Invalid image format or image is too large');
   }
   const save=db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP');
