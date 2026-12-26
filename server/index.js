@@ -747,8 +747,8 @@ app.get('/api/platform/reports.csv',auth,allow('admin'),requirePlatformOwner,(re
   const rows=db.prepare("SELECT s.id,s.name,s.country,s.plan,s.status,s.trial_started_at,s.trial_ends_at,s.created_at,COALESCE((SELECT SUM(i.amount) FROM platform_invoices i WHERE i.school_id=s.id AND i.status='paid'),0) AS paid_total,COALESCE((SELECT SUM(i.amount) FROM platform_invoices i WHERE i.school_id=s.id AND i.status IN ('pending','overdue')),0) AS outstanding FROM schools s ORDER BY s.created_at DESC").all();
   const fields=['id','name','country','plan','status','trial_started_at','trial_ends_at','created_at','paid_total','outstanding'];
   const csvCell=value=>{const text=String(value??'');return '"'+(text.startsWith('=')||text.startsWith('+')||text.startsWith('-')||text.startsWith('@')?"'"+text:text).replace(/"/g,'""')+'"';};
-  const csv=[fields.join(','),...rows.map(row=>fields.map(key=>csvCell(row[key])).join(','))].join('\\r\\n');
-  res.set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="school-platform-report.csv"').send('\\uFEFF'+csv);
+  const csv=[fields.join(','),...rows.map(row=>fields.map(key=>csvCell(row[key])).join(','))].join('\r\n');
+  res.set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="school-platform-report.csv"').send('\uFEFF'+csv);
 });
 app.get('/api/platform/reports',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const schoolCounts=db.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active,SUM(CASE WHEN status='trial' THEN 1 ELSE 0 END) AS trial,SUM(CASE WHEN status='suspended' THEN 1 ELSE 0 END) AS suspended,SUM(CASE WHEN status='expired' THEN 1 ELSE 0 END) AS expired FROM schools").get();
