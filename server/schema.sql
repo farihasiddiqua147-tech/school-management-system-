@@ -144,6 +144,23 @@ CREATE TABLE IF NOT EXISTS audit_logs (
  details TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS schools (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ name TEXT NOT NULL,
+ slug TEXT NOT NULL UNIQUE,
+ contact_name TEXT NOT NULL,
+ contact_email TEXT NOT NULL,
+ contact_phone TEXT NOT NULL,
+ country TEXT NOT NULL DEFAULT 'Bangladesh',
+ plan TEXT NOT NULL DEFAULT 'Trial' CHECK(plan IN ('Trial','Basic','Standard','Premium')),
+ status TEXT NOT NULL DEFAULT 'trial' CHECK(status IN ('trial','active','suspended','expired')),
+ trial_started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ trial_ends_at TEXT NOT NULL DEFAULT (datetime('now','+30 days')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_schools_status_created ON schools(status,created_at);
+
 CREATE TABLE IF NOT EXISTS school_registration_requests (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  school_name TEXT NOT NULL,
