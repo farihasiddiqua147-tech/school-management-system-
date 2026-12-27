@@ -156,6 +156,46 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(autoPricedInvoice.body.subtotal, 700);
   assert.equal(autoPricedInvoice.body.total, 770);
 
+  const ownerToken = token;
+  token = schoolLogin.body.token;
+  const schoolInvoices = await request('/api/school-admin/invoices');
+  assert.equal(schoolInvoices.response.status, 200);
+  assert.ok(schoolInvoices.body.invoices.some(item => item.id === autoPricedInvoice.body.invoiceId));
+  const paymentRequest = await request('/api/school-admin/payment-requests', {
+    method: 'POST',
+    body: JSON.stringify({ invoiceId: autoPricedInvoice.body.invoiceId, method: 'bkash', transactionId: 'TEST-TXN-20261227', proofUrl: 'https://example.test/proof.png', payerNote: 'Automated payment verification test' })
+  });
+  assert.equal(paymentRequest.response.status, 201);
+  const duplicatePayment = await request('/api/school-admin/payment-requests', {
+    method: 'POST',
+    body: JSON.stringify({ invoiceId: invoice.body.invoiceId, method: 'bkash', transactionId: 'TEST-TXN-20261227' })
+  });
+  assert.equal(duplicatePayment.response.status, 409);
+  token = ownerToken;
+  const paymentRequests = await request('/api/platform/payment-requests?status=pending');
+  assert.equal(paymentRequests.response.status, 200);
+  assert.ok(paymentRequests.body.requests.some(item => item.id === paymentRequest.body.id));
+  const approvedPayment = await request('/api/platform/payment-requests/' + paymentRequest.body.id, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'approved', reviewNote: 'Test provider transaction manually verified' })
+  });
+  assert.equal(approvedPayment.response.status, 200);
+  const paidInvoices = await request('/api/platform/invoices');
+  assert.equal(paidInvoices.body.invoices.find(item => item.id === autoPricedInvoice.body.invoiceId).status, 'paid');
+  const activeSchools = await request('/api/platform/schools');
+  assert.equal(activeSchools.body.schools.find(item => item.id === schoolId).status, 'active');
+  const notificationsAfterPayment = await request('/api/platform/notifications');
+  assert.ok(notificationsAfterPayment.body.notifications.some(item => item.kind === 'payment_confirmed'));
+  const refundPayment = await request('/api/platform/payment-requests/' + paymentRequest.body.id, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'refunded', reviewNote: 'Test refund record' })
+  });
+  assert.equal(refundPayment.response.status, 200);
+  const refundedInvoices = await request('/api/platform/invoices');
+  assert.equal(refundedInvoices.body.invoices.find(item => item.id === autoPricedInvoice.body.invoiceId).status, 'refunded');
+  const reminders = await request('/api/platform/notifications/run-reminders', { method: 'POST', body: JSON.stringify({}) });
+  assert.equal(reminders.response.status, 200);
+
   const tickets = await request('/api/platform/support-tickets', {
     method: 'POST',
     body: JSON.stringify({ schoolId, subject: 'Need help', message: 'Test support ticket', priority: 'high' })
