@@ -1343,7 +1343,7 @@ app.get('/api/teacher/class-students',auth,allow('teacher'),(req,res)=>{
 app.get('/api/teacher/attendance',auth,allow('teacher'),(req,res)=>{
  const className=String(req.query.class_name||''),date=String(req.query.date||new Date().toISOString().slice(0,10));
  if(!teacherCanAccessClass(req.user.id,className))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
  const schoolId=teacherSchoolId(req.user.id);if(!schoolId)return fail(res,403,'শিক্ষক প্রোফাইলের স্কুল নির্ধারিত নেই');
  const rows=db.prepare("SELECT s.id,s.name,s.roll,a.status,a.note FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.school_id=? AND a.attendance_date=? WHERE s.class_name=? AND s.school_id=? AND s.status='active' ORDER BY CAST(s.roll AS INTEGER),s.roll,s.name").all(schoolId,date,className,schoolId);
  res.json({date,className,students:rows});
