@@ -194,6 +194,25 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(refundPayment.response.status, 200);
   const refundedInvoices = await request('/api/platform/invoices');
   assert.equal(refundedInvoices.body.invoices.find(item => item.id === autoPricedInvoice.body.invoiceId).status, 'refunded');
+
+  token = schoolLogin.body.token;
+  const featureRequest = await request('/api/school-admin/feature-requests', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Term-wise academic report', category: 'reports', description: 'Add term-wise report export for this school.' })
+  });
+  assert.equal(featureRequest.response.status, 201);
+  const schoolNotices = await request('/api/school-admin/notifications');
+  assert.equal(schoolNotices.response.status, 200);
+  assert.ok(schoolNotices.body.notifications.some(item => item.kind === 'payment_confirmed'));
+  token = ownerToken;
+  const platformFeatureRequests = await request('/api/platform/feature-requests?status=open');
+  assert.equal(platformFeatureRequests.response.status, 200);
+  assert.ok(platformFeatureRequests.body.requests.some(item => item.id === featureRequest.body.id));
+  const featureUpdate = await request('/api/platform/feature-requests/' + featureRequest.body.id, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'planned', adminNote: 'Consider for next release' })
+  });
+  assert.equal(featureUpdate.response.status, 200);
   const reminders = await request('/api/platform/notifications/run-reminders', { method: 'POST', body: JSON.stringify({}) });
   assert.equal(reminders.response.status, 200);
 
