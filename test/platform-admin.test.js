@@ -128,6 +128,85 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(schoolLogin.response.status, 200);
   assert.equal(schoolLogin.body.user.role, 'school_admin');
 
+  const schoolTokenForModules = schoolLogin.body.token;
+  const ownerTokenForModules = token;
+  const initialModules = await request('/api/platform/modules');
+  const enableAcademicModules = await request('/api/platform/modules', {
+    method: 'PUT',
+    body: JSON.stringify({ modules: initialModules.body.modules.map(module => ({
+      code: module.code,
+      enabled: module.enabled,
+      plans: { ...module.plans, Basic: ['exams', 'library', 'inventory', 'reports'].includes(module.code) ? true : module.plans.Basic }
+    })) })
+  });
+  assert.equal(enableAcademicModules.response.status, 200);
+  token = schoolTokenForModules;
+  const scopedClass = await request('/api/school-admin/classes', {
+    method: 'POST',
+    body: JSON.stringify({ class_name: 'Class 5', section: 'A', academic_year: '2026' })
+  });
+  assert.equal(scopedClass.response.status, 201);
+  const scopedStudent = await request('/api/school-admin/students', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Tenant Student', class_name: 'Class 5', roll: '5', student_code: 'TENANT-STU-5' })
+  });
+  assert.equal(scopedStudent.response.status, 201);
+  const tenantStudentId = scopedStudent.body.student.id;
+  const scopedFee = await request('/api/school-admin/fees', {
+    method: 'POST',
+    body: JSON.stringify({ student_id: tenantStudentId, description: 'Monthly tuition', amount: 50, fee_type: 'monthly_tuition', due_date: '2026-12-31' })
+  });
+  assert.equal(scopedFee.response.status, 201);
+  const scopedFeePayment = await request('/api/school-admin/fees/' + scopedFee.body.fee.id + '/payments', {
+    method: 'POST',
+    body: JSON.stringify({ amount: 20, method: 'cash', reference: 'CASH-TEST-1' })
+  });
+  assert.equal(scopedFeePayment.response.status, 201);
+  const feeOverpayment = await request('/api/school-admin/fees/' + scopedFee.body.fee.id + '/payments', {
+    method: 'POST',
+    body: JSON.stringify({ amount: 40, method: 'cash' })
+  });
+  assert.equal(feeOverpayment.response.status, 409);
+  const scopedExam = await request('/api/school-admin/exams', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'First Term', class_name: 'Class 5', exam_date: '2026-12-20', academic_year: '2026' })
+  });
+  assert.equal(scopedExam.response.status, 201);
+  const scopedResult = await request('/api/school-admin/results', {
+    method: 'POST',
+    body: JSON.stringify({ exam_id: scopedExam.body.exam.id, student_id: tenantStudentId, subject: 'Mathematics', marks: 85, max_marks: 100 })
+  });
+  assert.equal(scopedResult.response.status, 200);
+  const resultList = await request('/api/school-admin/results?exam_id=' + scopedExam.body.exam.id);
+  assert.equal(resultList.response.status, 200);
+  assert.equal(resultList.body.results[0].marks, 85);
+  const scopedNotice = await request('/api/school-admin/notices', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'School closed', body: 'School will be closed on Friday.', audience: 'all' })
+  });
+  assert.equal(scopedNotice.response.status, 201);
+  const scopedBook = await request('/api/school-admin/library/books', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Science Book', isbn: 'SCHOOL-ISBN-1', copies_total: 2 })
+  });
+  assert.equal(scopedBook.response.status, 201);
+  const scopedLoan = await request('/api/school-admin/library/loans', {
+    method: 'POST',
+    body: JSON.stringify({ book_id: scopedBook.body.book.id, student_id: tenantStudentId, issued_on: '2026-12-27', due_on: '2027-01-10' })
+  });
+  assert.equal(scopedLoan.response.status, 201);
+  const returnBook = await request('/api/school-admin/library/loans/' + scopedLoan.body.id + '/return', { method: 'POST', body: JSON.stringify({}) });
+  assert.equal(returnBook.response.status, 200);
+  const scopedInventory = await request('/api/school-admin/inventory', {
+    method: 'POST',
+    body: JSON.stringify({ item_name: 'Classroom chairs', quantity: 12, unit: 'piece' })
+  });
+  assert.equal(scopedInventory.response.status, 201);
+  const schoolReports = await request('/api/school-admin/reports');
+  assert.equal(schoolReports.response.status, 200);
+  assert.equal(schoolReports.body.students, 1);
+  token = ownerTokenForModules;
+
   const coupon = await request('/api/platform/coupons', {
     method: 'POST',
     body: JSON.stringify({ code: 'SAVE10', discountType: 'percent', discountValue: 10, currency: 'BDT', maxRedemptions: 5 })
@@ -264,7 +343,7 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
     body: JSON.stringify({ modules: modules.body.modules.map(module => ({
       code: module.code,
       enabled: module.code !== 'attendance',
-      plans: { ...module.plans, Basic: module.code !== 'attendance' }
+      plans: { ...module.plans, Basic: module.code !== 'attendance', Trial: ['fees', 'library'].includes(module.code) ? true : module.plans.Trial }
     })) })
   });
   assert.equal(moduleSave.response.status, 200);
@@ -331,6 +410,20 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
     body: JSON.stringify({ email: 'auto-school@example.test', password: 'auto-school-password-123' })
   });
   assert.equal(autoLogin.response.status, 200);
+
+  token = autoLogin.body.token;
+  const otherSchoolFees = await request('/api/school-admin/fees');
+  assert.equal(otherSchoolFees.response.status, 200);
+  assert.equal(otherSchoolFees.body.fees.length, 0);
+  const crossTenantFee = await request('/api/school-admin/fees', {
+    method: 'POST',
+    body: JSON.stringify({ student_id: tenantStudentId, description: 'Should be blocked', amount: 10 })
+  });
+  assert.equal(crossTenantFee.response.status, 404);
+  const otherSchoolLibrary = await request('/api/school-admin/library/books');
+  assert.equal(otherSchoolLibrary.response.status, 200);
+  assert.equal(otherSchoolLibrary.body.books.length, 0);
+  token = ownerToken;
 
   await request('/api/platform/config', {
     method: 'PUT',
