@@ -136,7 +136,7 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
     body: JSON.stringify({ modules: initialModules.body.modules.map(module => ({
       code: module.code,
       enabled: module.enabled,
-      plans: { ...module.plans, Basic: ['exams', 'library', 'inventory'].includes(module.code) ? true : module.plans.Basic }
+      plans: { ...module.plans, Basic: ['exams', 'library', 'inventory', 'reports'].includes(module.code) ? true : module.plans.Basic }
     })) })
   });
   assert.equal(enableAcademicModules.response.status, 200);
