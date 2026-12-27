@@ -560,6 +560,156 @@ app.post('/api/school-admin/subjects',auth,validateBody,(req,res)=>{
   }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই বিষয় কোড আগে থেকেই ব্যবহৃত হয়েছে');throw e;}
 });
 
+app.get('/api/school-admin/fees',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const fees=db.prepare('SELECT f.*,s.name AS student_name,s.class_name,s.roll FROM fees f JOIN students s ON s.id=f.student_id AND s.school_id=f.school_id WHERE f.school_id=? ORDER BY f.due_date DESC,f.id DESC LIMIT 1000').all(req.user.school_id);
+  res.json({fees});
+});
+app.post('/api/school-admin/fees',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const b=req.body,studentId=parseId(b.student_id),amount=Number(b.amount),types=['monthly_tuition','exam_fee','admission_fee','session_fee','transport_fee','development_fee','other'],feeType=types.includes(b.fee_type)?b.fee_type:'other',description=String(b.description||'').trim(),dueDate=String(b.due_date||'').trim()||null,billingPeriod=String(b.billing_period||'').trim().slice(0,40)||null;
+  if(!studentId||!description||description.length>200||!Number.isFinite(amount)||amount<=0||amount>1e9)return fail(res,400,'শিক্ষার্থী, বিবরণ ও সঠিক পরিমাণ দিন');
+  const student=db.prepare('SELECT id FROM students WHERE id=? AND school_id=?').get(studentId,req.user.school_id);
+  if(!student)return fail(res,404,'এই স্কুলের শিক্ষার্থী পাওয়া যায়নি');
+  const x=db.prepare("INSERT INTO fees(school_id,student_id,description,amount,paid_amount,due_date,status,fee_type,billing_period) VALUES(?,?,?, ?,0,?,'unpaid',?,?)").run(req.user.school_id,studentId,description,amount,dueDate,feeType,billingPeriod);
+  res.status(201).json({fee:db.prepare('SELECT * FROM fees WHERE id=? AND school_id=?').get(x.lastInsertRowid,req.user.school_id)});
+});
+app.get('/api/school-admin/fees/:id/payments',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const id=parseId(req.params.id);if(!id)return fail(res,400,'Invalid fee id');
+  const fee=db.prepare('SELECT id FROM fees WHERE id=? AND school_id=?').get(id,req.user.school_id);
+  if(!fee)return fail(res,404,'Fee not found');
+  res.json({payments:db.prepare('SELECT id,receipt_no,amount,method,reference,created_at FROM fee_payments WHERE fee_id=? ORDER BY id DESC').all(id)});
+});
+app.post('/api/school-admin/fees/:id/payments',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const id=parseId(req.params.id),amount=Number(req.body.amount),method=String(req.body.method||''),reference=String(req.body.reference||'').trim().slice(0,120);
+  if(!id||!Number.isFinite(amount)||amount<=0||amount>1e9||!['cash','bank','bkash','nagad'].includes(method))return fail(res,400,'সঠিক পরিমাণ ও পেমেন্ট পদ্ধতি দিন');
+  const fee=db.prepare('SELECT id,student_id,amount,paid_amount FROM fees WHERE id=? AND school_id=?').get(id,req.user.school_id);
+  if(!fee)return fail(res,404,'Fee not found');
+  if(amount>fee.amount-fee.paid_amount+0.00001)return fail(res,409,'পেমেন্ট বাকি ফি-এর চেয়ে বেশি হতে পারবে না');
+  const receiptNo='FEE-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(3).toString('hex').toUpperCase();
+  const tx=db.transaction(()=>{
+    const payment=db.prepare('INSERT INTO fee_payments(fee_id,receipt_no,amount,method,reference) VALUES(?,?,?,?,?)').run(id,receiptNo,amount,method,reference||null);
+    const paid=fee.paid_amount+amount,status=paid+0.00001>=fee.amount?'paid':'partial';
+    db.prepare('UPDATE fees SET paid_amount=?,status=? WHERE id=? AND school_id=?').run(Math.min(paid,fee.amount),status,id,req.user.school_id);
+    return payment;
+  });
+  const payment=tx();
+  res.status(201).json({ok:true,receiptNo,paymentId:Number(payment.lastInsertRowid)});
+});
+app.get('/api/school-admin/exams',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  res.json({exams:db.prepare('SELECT id,name,class_name,exam_date,academic_year,created_at FROM exams WHERE school_id=? ORDER BY exam_date DESC,id DESC LIMIT 500').all(req.user.school_id)});
+});
+app.post('/api/school-admin/exams',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const name=String(req.body.name||'').trim(),className=String(req.body.class_name||'').trim(),examDate=String(req.body.exam_date||'').trim()||null,year=String(req.body.academic_year||'').trim().slice(0,40)||null;
+  if(!name||name.length>180||!className||className.length>80)return fail(res,400,'পরীক্ষার নাম ও শ্রেণি দিন');
+  const cls=db.prepare('SELECT id FROM school_classes WHERE school_id=? AND class_name=? AND active=1 LIMIT 1').get(req.user.school_id,className);
+  if(!cls)return fail(res,400,'এই শ্রেণি স্কুলের ক্লাস তালিকায় নেই');
+  const x=db.prepare('INSERT INTO exams(school_id,name,class_name,exam_date,academic_year) VALUES(?,?,?,?,?)').run(req.user.school_id,name,className,examDate,year);
+  res.status(201).json({exam:db.prepare('SELECT id,name,class_name,exam_date,academic_year,created_at FROM exams WHERE id=? AND school_id=?').get(x.lastInsertRowid,req.user.school_id)});
+});
+app.get('/api/school-admin/results',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const examId=req.query.exam_id?parseId(req.query.exam_id):null;
+  if(req.query.exam_id&&!examId)return fail(res,400,'Invalid exam id');
+  const where=examId?' AND r.exam_id=?':'',args=examId?[req.user.school_id,examId]:[req.user.school_id];
+  const results=db.prepare('SELECT r.id,r.exam_id,r.student_id,r.subject,r.marks,r.max_marks,r.created_at,e.name AS exam_name,e.class_name,s.name AS student_name,s.roll FROM results r JOIN exams e ON e.id=r.exam_id AND e.school_id=r.school_id JOIN students s ON s.id=r.student_id AND s.school_id=r.school_id WHERE r.school_id=?'+where+' ORDER BY e.exam_date DESC,s.class_name,s.roll,r.subject LIMIT 2000').all(...args);
+  res.json({results});
+});
+app.post('/api/school-admin/results',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const examId=parseId(req.body.exam_id),studentId=parseId(req.body.student_id),subject=String(req.body.subject||'').trim(),marks=Number(req.body.marks),maxMarks=Number(req.body.max_marks??100);
+  if(!examId||!studentId||!subject||subject.length>120||!Number.isFinite(marks)||!Number.isFinite(maxMarks)||maxMarks<=0||marks<0||marks>maxMarks)return fail(res,400,'পরীক্ষা, শিক্ষার্থী, বিষয় ও সঠিক নম্বর দিন');
+  const pair=db.prepare('SELECT e.class_name AS exam_class,s.class_name AS student_class FROM exams e JOIN students s ON s.id=? WHERE e.id=? AND e.school_id=? AND s.school_id=?').get(studentId,examId,req.user.school_id,req.user.school_id);
+  if(!pair)return fail(res,404,'পরীক্ষা বা শিক্ষার্থী এই স্কুলের নয়');
+  if(pair.exam_class!==pair.student_class)return fail(res,400,'পরীক্ষা ও শিক্ষার্থী একই শ্রেণির হতে হবে');
+  db.prepare('INSERT INTO results(school_id,exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET school_id=excluded.school_id,marks=excluded.marks,max_marks=excluded.max_marks').run(req.user.school_id,examId,studentId,subject,marks,maxMarks);
+  res.json({ok:true});
+});
+app.get('/api/school-admin/notices',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  res.json({notices:db.prepare("SELECT id,title,body,audience,published,created_at FROM notices WHERE school_id=? ORDER BY created_at DESC LIMIT 300").all(req.user.school_id)});
+});
+app.post('/api/school-admin/notices',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const title=String(req.body.title||'').trim(),body=String(req.body.body||'').trim(),audience=String(req.body.audience||'all');
+  if(!title||title.length>200||!body||body.length>10000||!['all','school_admin','teacher','student','guardian','accountant'].includes(audience))return fail(res,400,'নোটিশের তথ্য সঠিকভাবে দিন');
+  const x=db.prepare('INSERT INTO notices(school_id,title,body,audience,published,created_by) VALUES(?,?,?,?,1,?)').run(req.user.school_id,title,body,audience,req.user.id);
+  res.status(201).json({notice:db.prepare('SELECT id,title,body,audience,published,created_at FROM notices WHERE id=? AND school_id=?').get(x.lastInsertRowid,req.user.school_id)});
+});
+app.get('/api/school-admin/library/books',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const q=String(req.query.q||'').trim().slice(0,100);
+  const books=q?db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE school_id=? AND (title LIKE ? OR author LIKE ? OR isbn LIKE ?) ORDER BY title LIMIT 300').all(req.user.school_id,'%'+q+'%','%'+q+'%','%'+q+'%'):db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE school_id=? ORDER BY title LIMIT 300').all(req.user.school_id);
+  res.json({books});
+});
+app.post('/api/school-admin/library/books',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const b=req.body,title=String(b.title||'').trim(),author=String(b.author||'').trim(),isbn=String(b.isbn||'').trim(),category=String(b.category||'').trim(),copies=Number(b.copies_total??1);
+  if(!title||title.length>200||author.length>160||isbn.length>40||category.length>100||!Number.isInteger(copies)||copies<1||copies>10000)return fail(res,400,'বইয়ের তথ্য সঠিকভাবে দিন');
+  try{
+    const x=db.prepare('INSERT INTO library_books(school_id,isbn,title,author,category,copies_total,copies_available) VALUES(?,?,?,?,?,?,?)').run(req.user.school_id,isbn||null,title,author||null,category||null,copies,copies);
+    res.status(201).json({book:db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE id=? AND school_id=?').get(x.lastInsertRowid,req.user.school_id)});
+  }catch(e){if(/UNIQUE/i.test(e.message))return fail(res,409,'এই ISBN দিয়ে বই আগে থেকেই আছে');throw e;}
+});
+app.get('/api/school-admin/library/loans',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  res.json({loans:db.prepare('SELECT l.id,l.book_id,l.student_id,l.issued_on,l.due_on,l.returned_on,b.title AS book_title,s.name AS student_name,s.class_name,s.roll FROM library_loans l JOIN library_books b ON b.id=l.book_id AND b.school_id=l.school_id JOIN students s ON s.id=l.student_id AND s.school_id=l.school_id WHERE l.school_id=? ORDER BY l.created_at DESC LIMIT 500').all(req.user.school_id)});
+});
+app.post('/api/school-admin/library/loans',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const bookId=parseId(req.body.book_id),studentId=parseId(req.body.student_id),issuedOn=String(req.body.issued_on||new Date().toISOString().slice(0,10)),dueOn=String(req.body.due_on||'');
+  if(!bookId||!studentId||!dueOn||!/^\\d{4}-\\d{2}-\\d{2}$/.test(issuedOn)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(dueOn)||dueOn<issuedOn)return fail(res,400,'বই, শিক্ষার্থী ও বৈধ ইস্যু/ফেরত তারিখ দিন');
+  const book=db.prepare('SELECT id,copies_available FROM library_books WHERE id=? AND school_id=?').get(bookId,req.user.school_id);
+  const student=db.prepare('SELECT id FROM students WHERE id=? AND school_id=?').get(studentId,req.user.school_id);
+  if(!book||!student)return fail(res,404,'বই বা শিক্ষার্থী এই স্কুলের নয়');
+  if(book.copies_available<1)return fail(res,409,'এই বইয়ের কোনো কপি এখন উপলব্ধ নেই');
+  const tx=db.transaction(()=>{
+    const x=db.prepare('INSERT INTO library_loans(school_id,book_id,student_id,issued_on,due_on,issued_by) VALUES(?,?,?,?,?,?)').run(req.user.school_id,bookId,studentId,issuedOn,dueOn,req.user.id);
+    db.prepare('UPDATE library_books SET copies_available=copies_available-1 WHERE id=? AND school_id=?').run(bookId,req.user.school_id);
+    return x;
+  });
+  const x=tx();res.status(201).json({ok:true,id:Number(x.lastInsertRowid)});
+});
+app.post('/api/school-admin/library/loans/:id/return',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const id=parseId(req.params.id);if(!id)return fail(res,400,'Invalid loan id');
+  const loan=db.prepare('SELECT id,book_id,returned_on FROM library_loans WHERE id=? AND school_id=?').get(id,req.user.school_id);
+  if(!loan)return fail(res,404,'Loan not found');
+  if(loan.returned_on)return fail(res,409,'এই বই ইতিমধ্যে ফেরত এসেছে');
+  db.transaction(()=>{
+    db.prepare('UPDATE library_loans SET returned_on=CURRENT_DATE WHERE id=? AND school_id=? AND returned_on IS NULL').run(id,req.user.school_id);
+    db.prepare('UPDATE library_books SET copies_available=MIN(copies_total,copies_available+1) WHERE id=? AND school_id=?').run(loan.book_id,req.user.school_id);
+  })();
+  res.json({ok:true});
+});
+app.get('/api/school-admin/inventory',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const q=String(req.query.q||'').trim().slice(0,100);
+  const items=q?db.prepare('SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items WHERE school_id=? AND (item_name LIKE ? OR category LIKE ?) ORDER BY item_name LIMIT 500').all(req.user.school_id,'%'+q+'%','%'+q+'%'):db.prepare('SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items WHERE school_id=? ORDER BY item_name LIMIT 500').all(req.user.school_id);
+  res.json({items});
+});
+app.post('/api/school-admin/inventory',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const b=req.body,name=String(b.item_name||'').trim(),category=String(b.category||'').trim(),unit=String(b.unit||'piece').trim(),notes=String(b.notes||'').trim(),quantity=Number(b.quantity??0);
+  if(!name||name.length>180||category.length>100||unit.length>40||notes.length>2000||!Number.isFinite(quantity)||quantity<0||quantity>1e9)return fail(res,400,'ইনভেন্টরি আইটেমের তথ্য সঠিকভাবে দিন');
+  const x=db.prepare('INSERT INTO inventory_items(school_id,item_name,category,quantity,unit,notes) VALUES(?,?,?,?,?,?)').run(req.user.school_id,name,category||null,quantity,unit,notes||null);
+  res.status(201).json({item:db.prepare('SELECT id,item_name,category,quantity,unit,notes,updated_at FROM inventory_items WHERE id=? AND school_id=?').get(x.lastInsertRowid,req.user.school_id)});
+});
+app.get('/api/school-admin/reports',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const id=req.user.school_id;
+  const students=db.prepare('SELECT COUNT(*) AS count FROM students WHERE school_id=?').get(id).count;
+  const staff=db.prepare('SELECT COUNT(*) AS count FROM staff WHERE school_id=?').get(id).count;
+  const fees=db.prepare('SELECT COUNT(*) AS count,COALESCE(SUM(amount),0) AS billed,COALESCE(SUM(paid_amount),0) AS collected,COALESCE(SUM(amount-paid_amount),0) AS outstanding FROM fees WHERE school_id=?').get(id);
+  const exams=db.prepare('SELECT COUNT(*) AS count FROM exams WHERE school_id=?').get(id).count;
+  const books=db.prepare('SELECT COUNT(*) AS count,COALESCE(SUM(copies_total),0) AS copies FROM library_books WHERE school_id=?').get(id);
+  const inventory=db.prepare('SELECT COUNT(*) AS count,COALESCE(SUM(quantity),0) AS quantity FROM inventory_items WHERE school_id=?').get(id);
+  res.json({students,staff,fees,exams,books,inventory});
+});
 app.get('/api/school-admin/me',auth,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
   const school=db.prepare('SELECT id,name,slug,country,plan,status,trial_started_at,trial_ends_at,subscription_started_at,subscription_ends_at FROM schools WHERE id=?').get(req.user.school_id);
