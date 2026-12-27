@@ -44,6 +44,20 @@ const staffSchoolColumns=db.prepare('PRAGMA table_info(staff)').all().map(c=>c.n
 if(!staffSchoolColumns.includes('school_id')) db.exec('ALTER TABLE staff ADD COLUMN school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE');
 db.exec('CREATE INDEX IF NOT EXISTS idx_staff_school_active ON staff(school_id,active,name)');
 db.exec(`CREATE TABLE IF NOT EXISTS school_settings (school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE, key TEXT NOT NULL, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(school_id,key))`);
+// Tenant ownership for academic and operational tables. Legacy unscoped records remain unassigned until explicitly migrated.
+for(const table of ['fees','exams','results','notices','library_books','library_loans','inventory_items']){
+  const cols=db.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name);
+  if(!cols.includes('school_id'))db.exec('ALTER TABLE '+table+' ADD COLUMN school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE');
+}
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_fees_school_student ON fees(school_id,student_id,status);
+  CREATE INDEX IF NOT EXISTS idx_exams_school_class ON exams(school_id,class_name,exam_date);
+  CREATE INDEX IF NOT EXISTS idx_results_school_exam ON results(school_id,exam_id,student_id);
+  CREATE INDEX IF NOT EXISTS idx_notices_school_created ON notices(school_id,published,created_at);
+  CREATE INDEX IF NOT EXISTS idx_library_books_school ON library_books(school_id,title);
+  CREATE INDEX IF NOT EXISTS idx_library_loans_school ON library_loans(school_id,student_id,returned_on);
+  CREATE INDEX IF NOT EXISTS idx_inventory_school ON inventory_items(school_id,item_name);
+`);
 // Idempotent fee-module migrations for existing SQLite databases.
 const feeColumns = db.prepare("PRAGMA table_info(fees)").all().map(c => c.name);
 if (!feeColumns.includes('fee_type')) db.exec("ALTER TABLE fees ADD COLUMN fee_type TEXT NOT NULL DEFAULT 'other'");
@@ -303,7 +317,7 @@ function auth(req,res,next) {
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
     if(user.role==='school_admin'){
-      const routeModules=[['/api/school-admin/students','students'],['/api/school-admin/staff','staff'],['/api/school-admin/attendance','attendance'],['/api/school-admin/classes','classes'],['/api/school-admin/subjects','classes']];
+      const routeModules=[['/api/school-admin/students','students'],['/api/school-admin/staff','staff'],['/api/school-admin/attendance','attendance'],['/api/school-admin/classes','classes'],['/api/school-admin/subjects','classes'],['/api/school-admin/fees','fees'],['/api/school-admin/exams','exams'],['/api/school-admin/results','exams'],['/api/school-admin/notices','notices'],['/api/school-admin/library','library'],['/api/school-admin/inventory','inventory']];
       const moduleMatch=routeModules.find(([prefix])=>req.path===prefix||req.path.startsWith(prefix+'/'));
       if(moduleMatch){
         const school=db.prepare('SELECT plan FROM schools WHERE id=?').get(user.school_id);
@@ -313,7 +327,7 @@ function auth(req,res,next) {
         if(planModule&&planModule.enabled===0)return fail(res,403,'আপনার বর্তমান প্ল্যানে এই মডিউলটি অন্তর্ভুক্ত নেই');
       }
     }
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !['/api/school-admin/invoices','/api/school-admin/payment-requests','/api/school-admin/notifications','/api/school-admin/feature-requests'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !['/api/school-admin/fees','/api/school-admin/exams','/api/school-admin/results','/api/school-admin/notices','/api/school-admin/library','/api/school-admin/inventory','/api/school-admin/reports','/api/school-admin/invoices','/api/school-admin/payment-requests','/api/school-admin/notifications','/api/school-admin/feature-requests'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
