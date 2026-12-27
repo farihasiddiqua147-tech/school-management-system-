@@ -24,6 +24,10 @@ const db = new Database(dbFile);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+// Subscription dates are distinct from the initial free-trial window.
+const schoolSubscriptionColumns=db.prepare('PRAGMA table_info(schools)').all().map(c=>c.name);
+if(!schoolSubscriptionColumns.includes('subscription_started_at'))db.exec('ALTER TABLE schools ADD COLUMN subscription_started_at TEXT');
+if(!schoolSubscriptionColumns.includes('subscription_ends_at'))db.exec('ALTER TABLE schools ADD COLUMN subscription_ends_at TEXT');
 // Idempotent school tenant-registry migrations.
 const registrationColumns = db.prepare("PRAGMA table_info(school_registration_requests)").all().map(c => c.name);
 if (!registrationColumns.includes('approved_school_id')) db.exec("ALTER TABLE school_registration_requests ADD COLUMN approved_school_id INTEGER REFERENCES schools(id)");
@@ -177,6 +181,52 @@ db.exec(`
    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
  );
  CREATE INDEX IF NOT EXISTS idx_platform_announcements_status ON platform_announcements(status,starts_at,ends_at);
+ CREATE TABLE IF NOT EXISTS platform_payment_requests (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   invoice_id INTEGER NOT NULL REFERENCES platform_invoices(id) ON DELETE CASCADE,
+   school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+   method TEXT NOT NULL CHECK(method IN ('bkash','bank','nagad','other')),
+   transaction_id TEXT NOT NULL COLLATE NOCASE UNIQUE,
+   proof_url TEXT NOT NULL DEFAULT '',
+   payer_note TEXT NOT NULL DEFAULT '',
+   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','refunded')),
+   reviewed_by TEXT NOT NULL DEFAULT '',
+   review_note TEXT NOT NULL DEFAULT '',
+   reviewed_at TEXT,
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE INDEX IF NOT EXISTS idx_platform_payment_requests_status ON platform_payment_requests(status,created_at);
+ CREATE TABLE IF NOT EXISTS platform_notifications (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE,
+   kind TEXT NOT NULL,
+   dedupe_key TEXT NOT NULL UNIQUE,
+   title TEXT NOT NULL,
+   message TEXT NOT NULL,
+   channel TEXT NOT NULL DEFAULT 'in_app',
+   status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','sent','failed','read')),
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   sent_at TEXT
+ );
+ CREATE INDEX IF NOT EXISTS idx_platform_notifications_school ON platform_notifications(school_id,status,created_at);
+ CREATE TABLE IF NOT EXISTS platform_feature_requests (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+   title TEXT NOT NULL,
+   category TEXT NOT NULL DEFAULT 'customization',
+   description TEXT NOT NULL,
+   status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','reviewing','planned','completed','declined')),
+   admin_note TEXT NOT NULL DEFAULT '',
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE INDEX IF NOT EXISTS idx_platform_feature_requests_status ON platform_feature_requests(status,created_at);
+ CREATE TABLE IF NOT EXISTS platform_admin_permissions (
+   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+   permission TEXT NOT NULL CHECK(permission IN ('schools','billing','support','reports','security','modules','settings','communications')),
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   PRIMARY KEY(user_id,permission)
+ );
 `);
 const defaultPlans=[
  ['Trial','Trial',0,'BDT',100,10,JSON.stringify(['Free trial'])],
@@ -210,6 +260,8 @@ for(const plan of ['Trial','Basic','Standard','Premium']) for(const mod of defau
 const defaultConfig={freeTrialEnabled:'true',trialDays:'30',approvalRequired:'true',paymentAfterTrial:'true',maintenanceMode:'false',defaultCurrency:'BDT',defaultLanguage:'bn',supportEmail:'',supportPhone:'',whatsappNumber:'',companyName:'',siteName:'School Manager',siteTagline:'',footerText:'',vatPercent:'0'};
 const seedConfig=db.prepare('INSERT OR IGNORE INTO platform_system_config(key,value) VALUES(?,?)');
 Object.entries(defaultConfig).forEach(([k,v])=>seedConfig.run(k,v));
+const platformPlanColumns=db.prepare('PRAGMA table_info(platform_plans)').all().map(x=>x.name);
+if(!platformPlanColumns.includes('duration_days'))db.exec('ALTER TABLE platform_plans ADD COLUMN duration_days INTEGER NOT NULL DEFAULT 30');
 const platformInvoiceColumns=db.prepare('PRAGMA table_info(platform_invoices)').all().map(x=>x.name);
 if(!platformInvoiceColumns.includes('subtotal'))db.exec('ALTER TABLE platform_invoices ADD COLUMN subtotal REAL NOT NULL DEFAULT 0');
 if(!platformInvoiceColumns.includes('vat_amount'))db.exec('ALTER TABLE platform_invoices ADD COLUMN vat_amount REAL NOT NULL DEFAULT 0');
@@ -261,7 +313,7 @@ function auth(req,res,next) {
         if(planModule&&planModule.enabled===0)return fail(res,403,'আপনার বর্তমান প্ল্যানে এই মডিউলটি অন্তর্ভুক্ত নেই');
       }
     }
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !['/api/school-admin/invoices','/api/school-admin/payment-requests','/api/school-admin/notifications','/api/school-admin/feature-requests'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -314,7 +366,22 @@ app.post('/api/public/school-registration', validateBody, (req,res)=>{
 });
 function requirePlatformOwner(req,res,next) {
   const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
-  if(!ownerEmail||req.user.email.toLowerCase()!==ownerEmail) return fail(res,403,'শুধু প্ল্যাটফর্ম অ্যাডমিন এই আবেদনগুলো দেখতে পারবেন');
+  if(ownerEmail&&req.user.email.toLowerCase()===ownerEmail)return next();
+  if(req.path.startsWith('/api/platform/backups'))return fail(res,403,'শুধু মূল মালিক অ্যাডমিন ব্যাকআপ পরিচালনা করতে পারবেন');
+  if(req.path.startsWith('/api/platform/admins'))return fail(res,403,'শুধু মূল প্ল্যাটফর্ম মালিক অ্যাডমিন অ্যাকাউন্ট পরিচালনা করতে পারবেন');
+  const rules=[
+    ['/api/platform/school-registration-requests','schools'],['/api/platform/schools','schools'],
+    ['/api/platform/invoices','billing'],['/api/platform/payment-requests','billing'],['/api/platform/plans','billing'],['/api/platform/country-pricing','billing'],['/api/platform/coupons','billing'],
+    ['/api/platform/support-tickets','support'],
+    ['/api/platform/reports','reports'],['/api/platform/dashboard','reports'],['/api/platform/system-health','reports'],
+    ['/api/platform/security-events','security'],['/api/platform/audit-logs','security'],
+    ['/api/platform/modules','modules'],
+    ['/api/platform/config','settings'],['/api/platform-branding','settings'],
+    ['/api/platform/announcements','communications'],['/api/platform/feature-requests','support'],['/api/platform/notifications','communications']
+  ];
+  const rule=rules.find(([prefix])=>req.path===prefix||req.path.startsWith(prefix+'/'));
+  const granted=rule&&db.prepare('SELECT 1 FROM platform_admin_permissions WHERE user_id=? AND permission=?').get(req.user.id,rule[1]);
+  if(!granted)return fail(res,403,'এই প্ল্যাটফর্ম ফিচারের অনুমতি নেই');
   next();
 }
 app.get('/api/platform/school-registration-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
@@ -481,7 +548,7 @@ app.post('/api/school-admin/subjects',auth,validateBody,(req,res)=>{
 
 app.get('/api/school-admin/me',auth,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
-  const school=db.prepare('SELECT id,name,slug,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
+  const school=db.prepare('SELECT id,name,slug,country,plan,status,trial_started_at,trial_ends_at,subscription_started_at,subscription_ends_at FROM schools WHERE id=?').get(req.user.school_id);
   if(!school)return fail(res,404,'School not found');
   res.json({user:{id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,schoolId:req.user.school_id},school});
 });
@@ -517,7 +584,7 @@ app.put('/api/school-admin/settings',auth,validateBody,(req,res)=>{
 app.get('/api/platform/schools',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();
   if(status&&!['trial','active','suspended','expired'].includes(status)) return fail(res,400,'Invalid school status');
-  const schoolColumns='id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at,(SELECT email FROM school_admin_accounts a WHERE a.school_id=schools.id LIMIT 1) AS admin_email,EXISTS(SELECT 1 FROM school_admin_accounts a WHERE a.school_id=schools.id) AS has_admin'; const schools=status?db.prepare('SELECT '+schoolColumns+' FROM schools WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT '+schoolColumns+' FROM schools ORDER BY created_at DESC LIMIT 500').all();
+  const schoolColumns='id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,subscription_started_at,subscription_ends_at,created_at,(SELECT email FROM school_admin_accounts a WHERE a.school_id=schools.id LIMIT 1) AS admin_email,EXISTS(SELECT 1 FROM school_admin_accounts a WHERE a.school_id=schools.id) AS has_admin'; const schools=status?db.prepare('SELECT '+schoolColumns+' FROM schools WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT '+schoolColumns+' FROM schools ORDER BY created_at DESC LIMIT 500').all();
   res.json({schools});
 });
 app.patch('/api/platform/schools/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
@@ -532,6 +599,14 @@ app.patch('/api/platform/schools/:id',auth,allow('admin'),requirePlatformOwner,v
 });
 
 
+function activateSchoolSubscription(schoolId){
+  const school=db.prepare('SELECT id,plan,subscription_started_at,subscription_ends_at FROM schools WHERE id=?').get(schoolId);
+  if(!school)return false;
+  const plan=db.prepare('SELECT duration_days FROM platform_plans WHERE code=?').get(school.plan);
+  const duration=Math.max(1,Math.min(3650,Number(plan?.duration_days)||30));
+  db.prepare("UPDATE schools SET status='active',subscription_started_at=CASE WHEN subscription_ends_at IS NULL OR subscription_ends_at<=CURRENT_TIMESTAMP THEN CURRENT_TIMESTAMP ELSE COALESCE(subscription_started_at,CURRENT_TIMESTAMP) END,subscription_ends_at=datetime(CASE WHEN subscription_ends_at IS NOT NULL AND subscription_ends_at>CURRENT_TIMESTAMP THEN subscription_ends_at ELSE CURRENT_TIMESTAMP END,'+'||?||' days'),updated_at=CURRENT_TIMESTAMP WHERE id=?").run(duration,schoolId);
+  return true;
+}
 function writePlatformAudit(req,action,entityType,entityId,details={}) {
   db.prepare('INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)')
     .run(req.user?.id||null,action,entityType,String(entityId??''),JSON.stringify(details));
@@ -566,16 +641,16 @@ app.put('/api/platform/config',auth,allow('admin'),requirePlatformOwner,validate
   res.json({ok:true,config:Object.fromEntries(db.prepare('SELECT key,value FROM platform_system_config').all().map(x=>[x.key,x.value]))});
 });
 app.get('/api/platform/plans',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
-  const plans=db.prepare("SELECT code,name,monthly_price,currency,max_students,max_staff,features_json,active,updated_at FROM platform_plans ORDER BY CASE code WHEN 'Trial' THEN 0 WHEN 'Basic' THEN 1 WHEN 'Standard' THEN 2 ELSE 3 END").all().map(p=>({...p,active:!!p.active,features:JSON.parse(p.features_json||'[]') }));
+  const plans=db.prepare("SELECT code,name,monthly_price,currency,max_students,max_staff,duration_days,features_json,active,updated_at FROM platform_plans ORDER BY CASE code WHEN 'Trial' THEN 0 WHEN 'Basic' THEN 1 WHEN 'Standard' THEN 2 ELSE 3 END").all().map(p=>({...p,active:!!p.active,features:JSON.parse(p.features_json||'[]') }));
   res.json({plans});
 });
 app.put('/api/platform/plans/:code',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
   const code=String(req.params.code||'');if(!['Trial','Basic','Standard','Premium'].includes(code))return fail(res,400,'Unsupported plan');
-  const name=String(req.body.name||code).trim(),price=Number(req.body.monthlyPrice),currency=String(req.body.currency||'BDT').toUpperCase(),students=Number(req.body.maxStudents),staff=Number(req.body.maxStaff),active=req.body.active===false?0:1,features=Array.isArray(req.body.features)?req.body.features.map(x=>String(x).trim()).filter(Boolean).slice(0,30):[];
-  if(!name||name.length>80||!Number.isFinite(price)||price<0||price>1e9||!/^[A-Z]{3}$/.test(currency)||!Number.isInteger(students)||students<0||students>1e7||!Number.isInteger(staff)||staff<0||staff>1e6)return fail(res,400,'Valid plan name, price, currency and limits are required');
-  db.prepare('UPDATE platform_plans SET name=?,monthly_price=?,currency=?,max_students=?,max_staff=?,features_json=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE code=?').run(name,price,currency,students,staff,JSON.stringify(features),active,code);
+  const name=String(req.body.name||code).trim(),price=Number(req.body.monthlyPrice),currency=String(req.body.currency||'BDT').toUpperCase(),students=Number(req.body.maxStudents),staff=Number(req.body.maxStaff),durationDays=Number(req.body.durationDays??30),active=req.body.active===false?0:1,features=Array.isArray(req.body.features)?req.body.features.map(x=>String(x).trim()).filter(Boolean).slice(0,30):[];
+  if(!name||name.length>80||!Number.isFinite(price)||price<0||price>1e9||!/^[A-Z]{3}$/.test(currency)||!Number.isInteger(students)||students<0||students>1e7||!Number.isInteger(staff)||staff<0||staff>1e6||!Number.isInteger(durationDays)||durationDays<1||durationDays>3650)return fail(res,400,'Valid plan name, price, currency, duration and limits are required');
+  db.prepare('UPDATE platform_plans SET name=?,monthly_price=?,currency=?,max_students=?,max_staff=?,duration_days=?,features_json=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE code=?').run(name,price,currency,students,staff,durationDays,JSON.stringify(features),active,code);
   writePlatformAudit(req,'platform_plan_updated','plan',code,{name,price,currency,students,staff,active});
-  res.json({ok:true,plan:db.prepare('SELECT code,name,monthly_price,currency,max_students,max_staff,features_json,active FROM platform_plans WHERE code=?').get(code)});
+  res.json({ok:true,plan:db.prepare('SELECT code,name,monthly_price,currency,max_students,max_staff,duration_days,features_json,active FROM platform_plans WHERE code=?').get(code)});
 });
 app.get('/api/platform/country-pricing',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const prices=db.prepare('SELECT country,plan_code,monthly_price,currency,active,updated_at FROM platform_country_prices ORDER BY country,plan_code').all().map(x=>({...x,active:!!x.active}));
@@ -644,9 +719,141 @@ app.patch('/api/platform/invoices/:id',auth,allow('admin'),requirePlatformOwner,
   if(!id||!['paid','pending','overdue','cancelled','refunded'].includes(status))return fail(res,400,'Invoice id and valid status required');
   const invoice=db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(id);if(!invoice)return fail(res,404,'Invoice not found');
   db.prepare('UPDATE platform_invoices SET status=?,payment_method=?,payment_reference=?,paid_at=? WHERE id=?').run(status,method||null,reference||null,status==='paid'?(invoice.paid_at||new Date().toISOString()):null,id);
-  if(status==='paid')db.prepare("UPDATE schools SET status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(invoice.school_id);
+  if(status==='paid'&&invoice.status!=='paid')activateSchoolSubscription(invoice.school_id);
   writePlatformAudit(req,'invoice_status_changed','invoice',id,{status,method,reference});
   res.json({ok:true});
+});
+app.get('/api/school-admin/notifications',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const notifications=db.prepare('SELECT id,kind,title,message,status,created_at FROM platform_notifications WHERE school_id=? ORDER BY id DESC LIMIT 100').all(req.user.school_id);
+  res.json({notifications});
+});
+app.get('/api/school-admin/invoices',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const invoices=db.prepare('SELECT id,invoice_no,amount,currency,status,due_date,payment_method,payment_reference,paid_at,created_at,subtotal,vat_amount,discount_amount FROM platform_invoices WHERE school_id=? ORDER BY created_at DESC LIMIT 100').all(req.user.school_id);
+  res.json({invoices});
+});
+app.get('/api/school-admin/payment-requests',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const requests=db.prepare('SELECT p.id,p.invoice_id,p.method,p.transaction_id,p.proof_url,p.payer_note,p.status,p.review_note,p.created_at,i.invoice_no FROM platform_payment_requests p JOIN platform_invoices i ON i.id=p.invoice_id WHERE p.school_id=? ORDER BY p.created_at DESC LIMIT 100').all(req.user.school_id);
+  res.json({requests});
+});
+app.post('/api/school-admin/payment-requests',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const invoiceId=parseId(req.body.invoiceId),method=String(req.body.method||''),transactionId=String(req.body.transactionId||'').trim().slice(0,120),proofUrl=String(req.body.proofUrl||'').trim(),payerNote=String(req.body.payerNote||'').trim().slice(0,1000);
+  if(!invoiceId||!['bkash','bank','nagad','other'].includes(method)||transactionId.length<4)return fail(res,400,'ইনভয়েস, পেমেন্ট পদ্ধতি ও বৈধ Transaction ID দিন');
+  if(proofUrl&&(!/^https:\/\//i.test(proofUrl)||proofUrl.length>2048))return fail(res,400,'Payment proof link অবশ্যই HTTPS URL হতে হবে');
+  const invoice=db.prepare('SELECT id,status FROM platform_invoices WHERE id=? AND school_id=?').get(invoiceId,req.user.school_id);
+  if(!invoice)return fail(res,404,'এই স্কুলের ইনভয়েস পাওয়া যায়নি');
+  if(['paid','cancelled','refunded'].includes(invoice.status))return fail(res,409,'এই ইনভয়েসে নতুন পেমেন্ট রিকোয়েস্ট করা যাবে না');
+  if(db.prepare("SELECT id FROM platform_payment_requests WHERE invoice_id=? AND status='pending'").get(invoiceId))return fail(res,409,'এই ইনভয়েসের একটি পেমেন্ট যাচাইয়ের অপেক্ষায় আছে');
+  try {
+    const result=db.prepare('INSERT INTO platform_payment_requests(invoice_id,school_id,method,transaction_id,proof_url,payer_note) VALUES(?,?,?,?,?,?)').run(invoiceId,req.user.school_id,method,transactionId,proofUrl,payerNote);
+    db.prepare('UPDATE platform_invoices SET payment_method=?,payment_reference=? WHERE id=?').run(method,transactionId,invoiceId);
+    res.status(201).json({ok:true,id:Number(result.lastInsertRowid),message:'পেমেন্ট রিকোয়েস্ট যাচাইয়ের জন্য জমা হয়েছে। যাচাই না হওয়া পর্যন্ত সাবস্ক্রিপশন সক্রিয় হবে না।'});
+  } catch(e) { if(/UNIQUE/i.test(e.message))return fail(res,409,'এই Transaction ID আগে জমা দেওয়া হয়েছে'); throw e; }
+});
+app.get('/api/platform/admins',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
+  if(req.user.email.toLowerCase()!==ownerEmail)return fail(res,403,'শুধু মূল প্ল্যাটফর্ম মালিক এই তালিকা দেখতে পারবেন');
+  const admins=db.prepare("SELECT id,name,email,active,created_at FROM users WHERE role='admin' ORDER BY id").all().map(user=>({...user,active:!!user.active,permissions:db.prepare('SELECT permission FROM platform_admin_permissions WHERE user_id=? ORDER BY permission').all(user.id).map(x=>x.permission),isOwner:user.email.toLowerCase()===ownerEmail}));
+  res.json({admins});
+});
+app.post('/api/platform/admins',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
+  if(req.user.email.toLowerCase()!==ownerEmail)return fail(res,403,'শুধু মূল প্ল্যাটফর্ম মালিক অ্যাডমিন তৈরি করতে পারবেন');
+  const name=String(req.body.name||'').trim(),email=String(req.body.email||'').trim().toLowerCase(),password=String(req.body.password||''),permissions=req.body.permissions;
+  const validPermissions=['schools','billing','support','reports','security','modules','settings','communications'];
+  if(!name||name.length>180||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||!Array.isArray(permissions)||permissions.some(p=>!validPermissions.includes(p)))return fail(res,400,'নাম, বৈধ ইমেইল, অন্তত ১২ অক্ষরের পাসওয়ার্ড ও বৈধ অনুমতি দিন');
+  try{
+    const info=db.prepare("INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,'admin',1)").run(name,email,bcrypt.hashSync(password,12));
+    const insert=db.prepare('INSERT INTO platform_admin_permissions(user_id,permission) VALUES(?,?)');
+    db.transaction(()=>permissions.forEach(p=>insert.run(info.lastInsertRowid,p)))();
+    writePlatformAudit(req,'platform_admin_created','admin',info.lastInsertRowid,{email,permissions});
+    res.status(201).json({ok:true,id:Number(info.lastInsertRowid)});
+  }catch(e){if(/UNIQUE/i.test(e.message))return fail(res,409,'এই ইমেইল ইতিমধ্যে ব্যবহার করা হয়েছে');throw e;}
+});
+app.patch('/api/platform/admins/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
+  if(req.user.email.toLowerCase()!==ownerEmail)return fail(res,403,'শুধু মূল প্ল্যাটফর্ম মালিক অ্যাডমিন পরিচালনা করতে পারবেন');
+  const id=parseId(req.params.id),active=req.body.active,permissions=req.body.permissions;
+  const target=id&&db.prepare("SELECT id,email,role FROM users WHERE id=? AND role='admin'").get(id);
+  if(!target)return fail(res,404,'Platform admin not found');
+  if(target.email.toLowerCase()===ownerEmail)return fail(res,409,'মূল মালিক অ্যাকাউন্ট নিষ্ক্রিয় বা পরিবর্তন করা যাবে না');
+  const validPermissions=['schools','billing','support','reports','security','modules','settings','communications'];
+  if(typeof active!=='boolean'||!Array.isArray(permissions)||permissions.some(p=>!validPermissions.includes(p)))return fail(res,400,'Active status and valid permissions required');
+  const tx=db.transaction(()=>{
+    db.prepare('UPDATE users SET active=? WHERE id=?').run(active?1:0,id);
+    db.prepare('DELETE FROM platform_admin_permissions WHERE user_id=?').run(id);
+    const insert=db.prepare('INSERT INTO platform_admin_permissions(user_id,permission) VALUES(?,?)');
+    for(const permission of permissions)insert.run(id,permission);
+  });tx();
+  writePlatformAudit(req,'platform_admin_updated','admin',id,{active,permissions});
+  res.json({ok:true});
+});
+app.get('/api/school-admin/feature-requests',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  res.json({requests:db.prepare('SELECT id,title,category,description,status,admin_note,created_at,updated_at FROM platform_feature_requests WHERE school_id=? ORDER BY id DESC LIMIT 100').all(req.user.school_id)});
+});
+app.post('/api/school-admin/feature-requests',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const title=String(req.body.title||'').trim(),category=String(req.body.category||'customization'),description=String(req.body.description||'').trim();
+  if(!title||title.length>180||!description||description.length>5000||!['academic','billing','reports','branding','integration','customization','other'].includes(category))return fail(res,400,'শিরোনাম, ক্যাটাগরি ও বিস্তারিত সঠিকভাবে দিন');
+  const result=db.prepare('INSERT INTO platform_feature_requests(school_id,title,category,description) VALUES(?,?,?,?)').run(req.user.school_id,title,category,description);
+  res.status(201).json({ok:true,id:Number(result.lastInsertRowid),message:'ফিচার রিকোয়েস্ট প্ল্যাটফর্ম টিমের জন্য জমা হয়েছে।'});
+});
+app.get('/api/platform/feature-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const status=String(req.query.status||'').trim();
+  if(status&&!['open','reviewing','planned','completed','declined'].includes(status))return fail(res,400,'Invalid request status');
+  const query="SELECT f.*,s.name AS school_name,s.contact_email FROM platform_feature_requests f JOIN schools s ON s.id=f.school_id "+(status?"WHERE f.status=? ":"")+"ORDER BY CASE f.status WHEN 'open' THEN 0 WHEN 'reviewing' THEN 1 ELSE 2 END,f.created_at DESC LIMIT 500";
+  res.json({requests:db.prepare(query).all(...(status?[status]:[]))});
+});
+app.patch('/api/platform/feature-requests/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const id=parseId(req.params.id),status=String(req.body.status||''),adminNote=String(req.body.adminNote||'').trim().slice(0,2000);
+  if(!id||!['open','reviewing','planned','completed','declined'].includes(status))return fail(res,400,'Valid request id and status required');
+  const result=db.prepare('UPDATE platform_feature_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,id);
+  if(!result.changes)return fail(res,404,'Feature request not found');
+  writePlatformAudit(req,'feature_request_updated','feature_request',id,{status});
+  res.json({ok:true});
+});
+app.get('/api/platform/payment-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const status=String(req.query.status||'').trim();
+  if(status&&!['pending','approved','rejected','refunded'].includes(status))return fail(res,400,'Invalid payment status');
+  const query="SELECT p.*,s.name AS school_name,i.invoice_no,i.amount,i.currency,i.status AS invoice_status FROM platform_payment_requests p JOIN schools s ON s.id=p.school_id JOIN platform_invoices i ON i.id=p.invoice_id "+(status?'WHERE p.status=? ':'')+"ORDER BY CASE p.status WHEN 'pending' THEN 0 ELSE 1 END,p.created_at DESC LIMIT 500";
+  res.json({requests:db.prepare(query).all(...(status?[status]:[]))});
+});
+app.patch('/api/platform/payment-requests/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const id=parseId(req.params.id),status=String(req.body.status||''),reviewNote=String(req.body.reviewNote||'').trim().slice(0,1000);
+  if(!id||!['approved','rejected','refunded'].includes(status))return fail(res,400,'Valid payment request and status required');
+  const request=db.prepare('SELECT * FROM platform_payment_requests WHERE id=?').get(id);
+  if(!request)return fail(res,404,'Payment request not found');
+  if(status==='refunded') {
+    if(request.status!=='approved')return fail(res,409,'শুধু অনুমোদিত পেমেন্ট রিফান্ড করা যাবে');
+    db.transaction(()=>{
+      db.prepare("UPDATE platform_payment_requests SET status='refunded',reviewed_by=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?").run(req.user.email,reviewNote,id);
+      db.prepare("UPDATE platform_invoices SET status='refunded' WHERE id=?").run(request.invoice_id);
+    })();
+  } else {
+    if(request.status!=='pending')return fail(res,409,'এই পেমেন্ট রিকোয়েস্ট ইতিমধ্যে যাচাই করা হয়েছে');
+    db.transaction(()=>{
+      db.prepare('UPDATE platform_payment_requests SET status=?,reviewed_by=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?').run(status,req.user.email,reviewNote,id);
+      if(status==='approved') {
+        db.prepare("UPDATE platform_invoices SET status='paid',payment_method=?,payment_reference=?,paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP) WHERE id=?").run(request.method,request.transaction_id,request.invoice_id);
+        activateSchoolSubscription(request.school_id);
+        db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(request.school_id,'payment_confirmed','payment-confirmed:'+request.invoice_id,'পেমেন্ট নিশ্চিত হয়েছে','আপনার সাবস্ক্রিপশন পেমেন্ট যাচাই করে নিশ্চিত করা হয়েছে।');
+      }
+    })();
+  }
+  writePlatformAudit(req,'payment_request_'+status,'payment_request',id,{invoiceId:request.invoice_id,schoolId:request.school_id,transactionId:request.transaction_id,reviewNote});
+  res.json({ok:true,status,message:status==='approved'?'পেমেন্ট অনুমোদিত হয়েছে এবং সাবস্ক্রিপশন সক্রিয় করা হয়েছে।':status==='refunded'?'রিফান্ড রেকর্ড করা হয়েছে।':'পেমেন্ট রিকোয়েস্ট প্রত্যাখ্যান করা হয়েছে।'});
+});
+app.get('/api/platform/notifications',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  res.json({notifications:db.prepare('SELECT n.*,s.name AS school_name FROM platform_notifications n LEFT JOIN schools s ON s.id=n.school_id ORDER BY n.id DESC LIMIT 500').all()});
+});
+app.post('/api/platform/notifications/run-reminders',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const summary=processSubscriptionAutomation();
+  writePlatformAudit(req,'subscription_reminders_processed','system','reminders',summary);
+  res.json({ok:true,...summary});
 });
 app.get('/api/platform/support-tickets',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();if(status&&!['open','in_progress','waiting','resolved','closed'].includes(status))return fail(res,400,'Invalid ticket status');
@@ -737,6 +944,32 @@ app.get('/api/school-admin/announcements',auth,(req,res)=>{
   const announcements=db.prepare("SELECT id,title,message,starts_at,ends_at,created_at FROM platform_announcements WHERE status='published' AND (starts_at IS NULL OR starts_at<=CURRENT_TIMESTAMP) AND (ends_at IS NULL OR ends_at>=CURRENT_TIMESTAMP) AND (audience='all' OR audience=?) ORDER BY id DESC LIMIT 100").all(school.status);
   res.json({announcements});
 });
+function platformBackupDir(){return path.resolve(process.env.BACKUP_DIR||'./backups');}
+function isPlatformOwnerRequest(req){const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();return Boolean(ownerEmail)&&req.user.email.toLowerCase()===ownerEmail;}
+app.get('/api/platform/backups',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  if(!isPlatformOwnerRequest(req))return fail(res,403,'শুধু মূল মালিক অ্যাডমিন ব্যাকআপ দেখতে পারবেন');
+  const dir=platformBackupDir();let backups=[];
+  if(fs.existsSync(dir))backups=fs.readdirSync(dir,{withFileTypes:true}).filter(x=>x.isFile()&&/^school-platform-[0-9TZ-]+\.sqlite$/.test(x.name)).map(x=>{const full=path.join(dir,x.name),stat=fs.statSync(full);return {name:x.name,sizeBytes:stat.size,createdAt:stat.mtime.toISOString()};}).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);
+  res.json({backupDirectory:dir,backups});
+});
+app.post('/api/platform/backups',auth,allow('admin'),requirePlatformOwner,asyncRoute(async(req,res)=>{
+  if(!isPlatformOwnerRequest(req))return fail(res,403,'শুধু মূল মালিক অ্যাডমিন ব্যাকআপ তৈরি করতে পারবেন');
+  const dir=platformBackupDir();fs.mkdirSync(dir,{recursive:true});
+  const filename='school-platform-'+new Date().toISOString().replace(/[:.]/g,'-')+'.sqlite';
+  const full=path.join(dir,filename);
+  await db.backup(full);
+  const stat=fs.statSync(full);
+  writePlatformAudit(req,'database_backup_created','backup',filename,{sizeBytes:stat.size});
+  res.status(201).json({ok:true,backup:{name:filename,sizeBytes:stat.size,createdAt:stat.mtime.toISOString()},message:'ডাটাবেস ব্যাকআপ তৈরি হয়েছে। BACKUP_DIR অবশ্যই persistent disk-এ রাখুন।'});
+}));
+app.get('/api/platform/backups/:name/download',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  if(!isPlatformOwnerRequest(req))return fail(res,403,'শুধু মূল মালিক অ্যাডমিন ব্যাকআপ ডাউনলোড করতে পারবেন');
+  const name=String(req.params.name||'');
+  if(!/^school-platform-[0-9TZ-]+\.sqlite$/.test(name))return fail(res,400,'Invalid backup name');
+  const full=path.join(platformBackupDir(),name);
+  if(!fs.existsSync(full)||!fs.statSync(full).isFile())return fail(res,404,'Backup not found');
+  res.download(full,name);
+});
 app.get('/api/platform/system-health',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   let integrity='unknown';try{integrity=db.pragma('quick_check',{simple:true});}catch(e){integrity='error';}
   const tables=['schools','school_admin_accounts','students','staff','platform_invoices','platform_support_tickets'];
@@ -794,7 +1027,7 @@ app.post('/api/auth/login', validateBody, (req,res) => {
   res.json({token,expiresIn:28800,user:{id:schoolAdmin.id,name:schoolAdmin.name,email:schoolAdmin.email,role:'school_admin',schoolId:schoolAdmin.school_id,schoolStatus:schoolAdmin.school_status}});
 });
 app.get('/api/auth/me',auth,(req,res)=>res.json({user:safeUser(req.user)}));
-app.post('/api/users',auth,allow('admin'),validateBody,(req,res)=>{
+app.post('/api/users',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
   const name=String(req.body.name||'').trim(), email=String(req.body.email||'').trim().toLowerCase(), password=String(req.body.password||''), role=String(req.body.role||'');
   if(!name||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||!roles.includes(role)) return fail(res,400,'Name, valid email, role and password of at least 12 characters required');
   try {
@@ -1320,6 +1553,30 @@ app.use('/src', express.static(path.join(publicRoot, 'src'), { dotfiles: 'deny',
 app.use('/api',(req,res)=>fail(res,404,'API endpoint not found'));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:process.env.NODE_ENV==='production'?'Internal server error':err.message});});
 
+function processSubscriptionAutomation(){
+  const expiredTrials=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at<=CURRENT_TIMESTAMP").all();
+  const expiringTrials=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at>CURRENT_TIMESTAMP AND trial_ends_at<=datetime('now','+7 days')").all();
+  const expiredSubscriptions=db.prepare("SELECT id,name,subscription_ends_at FROM schools WHERE status='active' AND subscription_ends_at IS NOT NULL AND subscription_ends_at<=CURRENT_TIMESTAMP").all();
+  const expiringSubscriptions=db.prepare("SELECT id,name,subscription_ends_at FROM schools WHERE status='active' AND subscription_ends_at>CURRENT_TIMESTAMP AND subscription_ends_at<=datetime('now','+7 days')").all();
+  const overdue=db.prepare("SELECT id,school_id,invoice_no FROM platform_invoices WHERE status='pending' AND due_date IS NOT NULL AND due_date<CURRENT_DATE").all();
+  db.transaction(()=>{
+    for(const school of expiredTrials){
+      db.prepare("UPDATE schools SET status='expired',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='trial'").run(school.id);
+      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expired','trial-expired:'+school.id+':'+school.trial_ends_at,'স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে','আপনার স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে। সাবস্ক্রিপশন নবায়নের জন্য পেমেন্ট জমা দিন।');
+    }
+    for(const school of expiringTrials)db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expiring','trial-expiring:'+school.id+':'+school.trial_ends_at,'ফ্রি ট্রায়াল শেষ হওয়ার পথে','আপনার স্কুলের ফ্রি ট্রায়াল '+school.trial_ends_at+' তারিখে শেষ হবে।');
+    for(const school of expiredSubscriptions){
+      db.prepare("UPDATE schools SET status='expired',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='active'").run(school.id);
+      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'subscription_expired','subscription-expired:'+school.id+':'+school.subscription_ends_at,'সাবস্ক্রিপশন শেষ হয়েছে','আপনার স্কুলের সাবস্ক্রিপশনের মেয়াদ শেষ হয়েছে। নবায়নের জন্য নতুন ইনভয়েসের পেমেন্ট জমা দিন।');
+    }
+    for(const school of expiringSubscriptions)db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'subscription_expiring','subscription-expiring:'+school.id+':'+school.subscription_ends_at,'সাবস্ক্রিপশন শেষ হওয়ার পথে','আপনার স্কুলের সাবস্ক্রিপশন '+school.subscription_ends_at+' তারিখে শেষ হবে।');
+    for(const invoice of overdue){
+      db.prepare("UPDATE platform_invoices SET status='overdue' WHERE id=? AND status='pending'").run(invoice.id);
+      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(invoice.school_id,'payment_overdue','payment-overdue:'+invoice.id,'সাবস্ক্রিপশন পেমেন্ট বকেয়া','ইনভয়েস '+invoice.invoice_no+'-এর পেমেন্ট বকেয়া রয়েছে।');
+    }
+  })();
+  return {expiredTrials:expiredTrials.length,expiringTrials:expiringTrials.length,expiredSubscriptions:expiredSubscriptions.length,expiringSubscriptions:expiringSubscriptions.length,overdueInvoices:overdue.length};
+}
 function bootstrapAdmin(){
  const email=String(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),password=String(process.env.ADMIN_PASSWORD||''),name=String(process.env.ADMIN_NAME||'School Administrator');
  if(!email||!password)return;
@@ -1328,4 +1585,7 @@ function bootstrapAdmin(){
  if(!existing){db.prepare('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)').run(name,email,bcrypt.hashSync(password,12),'admin');console.log('Initial admin account created for',email);}
 }
 bootstrapAdmin();
+try { processSubscriptionAutomation(); } catch (e) { console.error('Initial subscription automation failed:',e.message); }
+const subscriptionAutomationTimer=setInterval(()=>{try { processSubscriptionAutomation(); } catch (e) { console.error('Subscription automation failed:',e.message); }},60*60*1000);
+if(typeof subscriptionAutomationTimer.unref==='function')subscriptionAutomationTimer.unref();
 app.listen(PORT,()=>console.log('School Management API listening on port '+PORT));

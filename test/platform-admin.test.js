@@ -31,7 +31,8 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
       PLATFORM_ADMIN_EMAIL: email,
       ADMIN_PASSWORD: password,
       ADMIN_NAME: 'Test Platform Owner',
-      DATABASE_FILE: path.join(temp, 'school.sqlite')
+      DATABASE_FILE: path.join(temp, 'school.sqlite'),
+      BACKUP_DIR: path.join(temp, 'backups')
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -156,6 +157,73 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(autoPricedInvoice.body.subtotal, 700);
   assert.equal(autoPricedInvoice.body.total, 770);
 
+  const ownerToken = token;
+  token = schoolLogin.body.token;
+  const schoolInvoices = await request('/api/school-admin/invoices');
+  assert.equal(schoolInvoices.response.status, 200);
+  assert.ok(schoolInvoices.body.invoices.some(item => item.id === autoPricedInvoice.body.invoiceId));
+  const paymentRequest = await request('/api/school-admin/payment-requests', {
+    method: 'POST',
+    body: JSON.stringify({ invoiceId: autoPricedInvoice.body.invoiceId, method: 'bkash', transactionId: 'TEST-TXN-20261227', proofUrl: 'https://example.test/proof.png', payerNote: 'Automated payment verification test' })
+  });
+  assert.equal(paymentRequest.response.status, 201);
+  const duplicatePayment = await request('/api/school-admin/payment-requests', {
+    method: 'POST',
+    body: JSON.stringify({ invoiceId: invoice.body.invoiceId, method: 'bkash', transactionId: 'TEST-TXN-20261227' })
+  });
+  assert.equal(duplicatePayment.response.status, 409);
+  token = ownerToken;
+  const paymentRequests = await request('/api/platform/payment-requests?status=pending');
+  assert.equal(paymentRequests.response.status, 200);
+  assert.ok(paymentRequests.body.requests.some(item => item.id === paymentRequest.body.id));
+  const approvedPayment = await request('/api/platform/payment-requests/' + paymentRequest.body.id, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'approved', reviewNote: 'Test provider transaction manually verified' })
+  });
+  assert.equal(approvedPayment.response.status, 200);
+  const activeSchoolRecord = await request('/api/platform/schools');
+  const activeSchoolDetails = activeSchoolRecord.body.schools.find(item => item.id === schoolId);
+  assert.equal(activeSchoolDetails.status, 'active');
+  assert.ok(activeSchoolDetails.subscription_started_at);
+  assert.ok(activeSchoolDetails.subscription_ends_at);
+  const planList = await request('/api/platform/plans');
+  assert.equal(planList.response.status, 200);
+  assert.equal(planList.body.plans.find(item => item.code === 'Basic').duration_days, 30);
+  const paidInvoices = await request('/api/platform/invoices');
+  assert.equal(paidInvoices.body.invoices.find(item => item.id === autoPricedInvoice.body.invoiceId).status, 'paid');
+  const activeSchools = await request('/api/platform/schools');
+  assert.equal(activeSchools.body.schools.find(item => item.id === schoolId).status, 'active');
+  const notificationsAfterPayment = await request('/api/platform/notifications');
+  assert.ok(notificationsAfterPayment.body.notifications.some(item => item.kind === 'payment_confirmed'));
+  const refundPayment = await request('/api/platform/payment-requests/' + paymentRequest.body.id, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'refunded', reviewNote: 'Test refund record' })
+  });
+  assert.equal(refundPayment.response.status, 200);
+  const refundedInvoices = await request('/api/platform/invoices');
+  assert.equal(refundedInvoices.body.invoices.find(item => item.id === autoPricedInvoice.body.invoiceId).status, 'refunded');
+
+  token = schoolLogin.body.token;
+  const featureRequest = await request('/api/school-admin/feature-requests', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Term-wise academic report', category: 'reports', description: 'Add term-wise report export for this school.' })
+  });
+  assert.equal(featureRequest.response.status, 201);
+  const schoolNotices = await request('/api/school-admin/notifications');
+  assert.equal(schoolNotices.response.status, 200);
+  assert.ok(schoolNotices.body.notifications.some(item => item.kind === 'payment_confirmed'));
+  token = ownerToken;
+  const platformFeatureRequests = await request('/api/platform/feature-requests?status=open');
+  assert.equal(platformFeatureRequests.response.status, 200);
+  assert.ok(platformFeatureRequests.body.requests.some(item => item.id === featureRequest.body.id));
+  const featureUpdate = await request('/api/platform/feature-requests/' + featureRequest.body.id, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'planned', adminNote: 'Consider for next release' })
+  });
+  assert.equal(featureUpdate.response.status, 200);
+  const reminders = await request('/api/platform/notifications/run-reminders', { method: 'POST', body: JSON.stringify({}) });
+  assert.equal(reminders.response.status, 200);
+
   const tickets = await request('/api/platform/support-tickets', {
     method: 'POST',
     body: JSON.stringify({ schoolId, subject: 'Need help', message: 'Test support ticket', priority: 'high' })
@@ -230,6 +298,16 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   assert.match(await csv.text(), /Test School/);
 
+  const backup = await request('/api/platform/backups', { method: 'POST', body: JSON.stringify({}) });
+  assert.equal(backup.response.status, 201);
+  assert.ok(backup.body.backup.name.endsWith('.sqlite'));
+  const backups = await request('/api/platform/backups');
+  assert.equal(backups.response.status, 200);
+  assert.ok(backups.body.backups.some(item => item.name === backup.body.backup.name));
+  const backupDownload = await fetch(base + '/api/platform/backups/' + encodeURIComponent(backup.body.backup.name) + '/download', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(backupDownload.status, 200);
+  assert.ok((await backupDownload.arrayBuffer()).byteLength > 0);
+
   await request('/api/platform/config', {
     method: 'PUT',
     body: JSON.stringify({ approvalRequired: 'false' })
@@ -262,4 +340,25 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(maintenance.status, 503);
   const platformStillAvailable = await request('/api/platform/config');
   assert.equal(platformStillAvailable.response.status, 200);
+
+  token = ownerToken;
+  const platformAdmin = await request('/api/platform/admins', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Reports Assistant', email: 'reports-assistant@example.test', password: 'assistant-password-12345', permissions: ['reports'] })
+  });
+  assert.equal(platformAdmin.response.status, 201);
+  const adminLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'reports-assistant@example.test', password: 'assistant-password-12345' })
+  });
+  assert.equal(adminLogin.response.status, 200);
+  assert.equal(adminLogin.body.user.isPlatformOwner, false);
+  token = adminLogin.body.token;
+  const allowedDashboard = await request('/api/platform/dashboard');
+  assert.equal(allowedDashboard.response.status, 200);
+  const deniedSchoolList = await request('/api/platform/schools');
+  assert.equal(deniedSchoolList.response.status, 403);
+  const deniedAdminManagement = await request('/api/platform/admins');
+  assert.equal(deniedAdminManagement.response.status, 403);
+  token = ownerToken;
 });
