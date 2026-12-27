@@ -548,7 +548,7 @@ app.post('/api/school-admin/subjects',auth,validateBody,(req,res)=>{
 
 app.get('/api/school-admin/me',auth,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
-  const school=db.prepare('SELECT id,name,slug,country,plan,status,trial_started_at,trial_ends_at FROM schools WHERE id=?').get(req.user.school_id);
+  const school=db.prepare('SELECT id,name,slug,country,plan,status,trial_started_at,trial_ends_at,subscription_started_at,subscription_ends_at FROM schools WHERE id=?').get(req.user.school_id);
   if(!school)return fail(res,404,'School not found');
   res.json({user:{id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,schoolId:req.user.school_id},school});
 });
@@ -1560,22 +1560,28 @@ app.use('/api',(req,res)=>fail(res,404,'API endpoint not found'));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:process.env.NODE_ENV==='production'?'Internal server error':err.message});});
 
 function processSubscriptionAutomation(){
-  const expired=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at<=CURRENT_TIMESTAMP").all();
-  const expiring=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at>CURRENT_TIMESTAMP AND trial_ends_at<=datetime('now','+7 days')").all();
+  const expiredTrials=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at<=CURRENT_TIMESTAMP").all();
+  const expiringTrials=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at>CURRENT_TIMESTAMP AND trial_ends_at<=datetime('now','+7 days')").all();
+  const expiredSubscriptions=db.prepare("SELECT id,name,subscription_ends_at FROM schools WHERE status='active' AND subscription_ends_at IS NOT NULL AND subscription_ends_at<=CURRENT_TIMESTAMP").all();
+  const expiringSubscriptions=db.prepare("SELECT id,name,subscription_ends_at FROM schools WHERE status='active' AND subscription_ends_at>CURRENT_TIMESTAMP AND subscription_ends_at<=datetime('now','+7 days')").all();
   const overdue=db.prepare("SELECT id,school_id,invoice_no FROM platform_invoices WHERE status='pending' AND due_date IS NOT NULL AND due_date<CURRENT_DATE").all();
-  const tx=db.transaction(()=>{
-    for(const school of expired){
+  db.transaction(()=>{
+    for(const school of expiredTrials){
       db.prepare("UPDATE schools SET status='expired',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='trial'").run(school.id);
       db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expired','trial-expired:'+school.id+':'+school.trial_ends_at,'স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে','আপনার স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে। সাবস্ক্রিপশন নবায়নের জন্য পেমেন্ট জমা দিন।');
     }
-    for(const school of expiring)db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expiring','trial-expiring:'+school.id+':'+school.trial_ends_at,'ফ্রি ট্রায়াল শেষ হওয়ার পথে','আপনার স্কুলের ফ্রি ট্রায়াল '+school.trial_ends_at+' তারিখে শেষ হবে।');
+    for(const school of expiringTrials)db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expiring','trial-expiring:'+school.id+':'+school.trial_ends_at,'ফ্রি ট্রায়াল শেষ হওয়ার পথে','আপনার স্কুলের ফ্রি ট্রায়াল '+school.trial_ends_at+' তারিখে শেষ হবে।');
+    for(const school of expiredSubscriptions){
+      db.prepare("UPDATE schools SET status='expired',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='active'").run(school.id);
+      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'subscription_expired','subscription-expired:'+school.id+':'+school.subscription_ends_at,'সাবস্ক্রিপশন শেষ হয়েছে','আপনার স্কুলের সাবস্ক্রিপশনের মেয়াদ শেষ হয়েছে। নবায়নের জন্য নতুন ইনভয়েসের পেমেন্ট জমা দিন।');
+    }
+    for(const school of expiringSubscriptions)db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'subscription_expiring','subscription-expiring:'+school.id+':'+school.subscription_ends_at,'সাবস্ক্রিপশন শেষ হওয়ার পথে','আপনার স্কুলের সাবস্ক্রিপশন '+school.subscription_ends_at+' তারিখে শেষ হবে।');
     for(const invoice of overdue){
       db.prepare("UPDATE platform_invoices SET status='overdue' WHERE id=? AND status='pending'").run(invoice.id);
       db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(invoice.school_id,'payment_overdue','payment-overdue:'+invoice.id,'সাবস্ক্রিপশন পেমেন্ট বকেয়া','ইনভয়েস '+invoice.invoice_no+'-এর পেমেন্ট বকেয়া রয়েছে।');
     }
-  });
-  tx();
-  return {expiredTrials:expired.length,expiringTrials:expiring.length,overdueInvoices:overdue.length};
+  })();
+  return {expiredTrials:expiredTrials.length,expiringTrials:expiringTrials.length,expiredSubscriptions:expiredSubscriptions.length,expiringSubscriptions:expiringSubscriptions.length,overdueInvoices:overdue.length};
 }
 function bootstrapAdmin(){
  const email=String(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),password=String(process.env.ADMIN_PASSWORD||''),name=String(process.env.ADMIN_NAME||'School Administrator');
