@@ -205,6 +205,12 @@ db.exec(`
    sent_at TEXT
  );
  CREATE INDEX IF NOT EXISTS idx_platform_notifications_school ON platform_notifications(school_id,status,created_at);
+ CREATE TABLE IF NOT EXISTS platform_admin_permissions (
+   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+   permission TEXT NOT NULL CHECK(permission IN ('schools','billing','support','reports','security','modules','settings','communications')),
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   PRIMARY KEY(user_id,permission)
+ );
 `);
 const defaultPlans=[
  ['Trial','Trial',0,'BDT',100,10,JSON.stringify(['Free trial'])],
@@ -289,7 +295,7 @@ function auth(req,res,next) {
         if(planModule&&planModule.enabled===0)return fail(res,403,'আপনার বর্তমান প্ল্যানে এই মডিউলটি অন্তর্ভুক্ত নেই');
       }
     }
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !['/api/school-admin/invoices','/api/school-admin/payment-requests'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !['/api/school-admin/invoices','/api/school-admin/payment-requests','/api/school-admin/notifications'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -342,7 +348,21 @@ app.post('/api/public/school-registration', validateBody, (req,res)=>{
 });
 function requirePlatformOwner(req,res,next) {
   const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
-  if(!ownerEmail||req.user.email.toLowerCase()!==ownerEmail) return fail(res,403,'শুধু প্ল্যাটফর্ম অ্যাডমিন এই আবেদনগুলো দেখতে পারবেন');
+  if(ownerEmail&&req.user.email.toLowerCase()===ownerEmail)return next();
+  if(req.path.startsWith('/api/platform/admins'))return fail(res,403,'শুধু মূল প্ল্যাটফর্ম মালিক অ্যাডমিন অ্যাকাউন্ট পরিচালনা করতে পারবেন');
+  const rules=[
+    ['/api/platform/school-registration-requests','schools'],['/api/platform/schools','schools'],
+    ['/api/platform/invoices','billing'],['/api/platform/payment-requests','billing'],['/api/platform/plans','billing'],['/api/platform/country-pricing','billing'],['/api/platform/coupons','billing'],
+    ['/api/platform/support-tickets','support'],
+    ['/api/platform/reports','reports'],['/api/platform/dashboard','reports'],['/api/platform/system-health','reports'],
+    ['/api/platform/security-events','security'],['/api/platform/audit-logs','security'],
+    ['/api/platform/modules','modules'],
+    ['/api/platform/config','settings'],['/api/platform-branding','settings'],
+    ['/api/platform/announcements','communications'],['/api/platform/notifications','communications']
+  ];
+  const rule=rules.find(([prefix])=>req.path===prefix||req.path.startsWith(prefix+'/'));
+  const granted=rule&&db.prepare('SELECT 1 FROM platform_admin_permissions WHERE user_id=? AND permission=?').get(req.user.id,rule[1]);
+  if(!granted)return fail(res,403,'এই প্ল্যাটফর্ম ফিচারের অনুমতি নেই');
   next();
 }
 app.get('/api/platform/school-registration-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
@@ -705,6 +725,44 @@ app.post('/api/school-admin/payment-requests',auth,validateBody,(req,res)=>{
     db.prepare('UPDATE platform_invoices SET payment_method=?,payment_reference=? WHERE id=?').run(method,transactionId,invoiceId);
     res.status(201).json({ok:true,id:Number(result.lastInsertRowid),message:'পেমেন্ট রিকোয়েস্ট যাচাইয়ের জন্য জমা হয়েছে। যাচাই না হওয়া পর্যন্ত সাবস্ক্রিপশন সক্রিয় হবে না।'});
   } catch(e) { if(/UNIQUE/i.test(e.message))return fail(res,409,'এই Transaction ID আগে জমা দেওয়া হয়েছে'); throw e; }
+});
+app.get('/api/platform/admins',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
+  if(req.user.email.toLowerCase()!==ownerEmail)return fail(res,403,'শুধু মূল প্ল্যাটফর্ম মালিক এই তালিকা দেখতে পারবেন');
+  const admins=db.prepare("SELECT id,name,email,active,created_at FROM users WHERE role='admin' ORDER BY id").all().map(user=>({...user,active:!!user.active,permissions:db.prepare('SELECT permission FROM platform_admin_permissions WHERE user_id=? ORDER BY permission').all(user.id).map(x=>x.permission),isOwner:user.email.toLowerCase()===ownerEmail}));
+  res.json({admins});
+});
+app.post('/api/platform/admins',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
+  if(req.user.email.toLowerCase()!==ownerEmail)return fail(res,403,'শুধু মূল প্ল্যাটফর্ম মালিক অ্যাডমিন তৈরি করতে পারবেন');
+  const name=String(req.body.name||'').trim(),email=String(req.body.email||'').trim().toLowerCase(),password=String(req.body.password||''),permissions=req.body.permissions;
+  const validPermissions=['schools','billing','support','reports','security','modules','settings','communications'];
+  if(!name||name.length>180||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||!Array.isArray(permissions)||permissions.some(p=>!validPermissions.includes(p)))return fail(res,400,'নাম, বৈধ ইমেইল, অন্তত ১২ অক্ষরের পাসওয়ার্ড ও বৈধ অনুমতি দিন');
+  try{
+    const info=db.prepare("INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,'admin',1)").run(name,email,bcrypt.hashSync(password,12));
+    const insert=db.prepare('INSERT INTO platform_admin_permissions(user_id,permission) VALUES(?,?)');
+    db.transaction(()=>permissions.forEach(p=>insert.run(info.lastInsertRowid,p)))();
+    writePlatformAudit(req,'platform_admin_created','admin',info.lastInsertRowid,{email,permissions});
+    res.status(201).json({ok:true,id:Number(info.lastInsertRowid)});
+  }catch(e){if(/UNIQUE/i.test(e.message))return fail(res,409,'এই ইমেইল ইতিমধ্যে ব্যবহার করা হয়েছে');throw e;}
+});
+app.patch('/api/platform/admins/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
+  if(req.user.email.toLowerCase()!==ownerEmail)return fail(res,403,'শুধু মূল প্ল্যাটফর্ম মালিক অ্যাডমিন পরিচালনা করতে পারবেন');
+  const id=parseId(req.params.id),active=req.body.active,permissions=req.body.permissions;
+  const target=id&&db.prepare("SELECT id,email,role FROM users WHERE id=? AND role='admin'").get(id);
+  if(!target)return fail(res,404,'Platform admin not found');
+  if(target.email.toLowerCase()===ownerEmail)return fail(res,409,'মূল মালিক অ্যাকাউন্ট নিষ্ক্রিয় বা পরিবর্তন করা যাবে না');
+  const validPermissions=['schools','billing','support','reports','security','modules','settings','communications'];
+  if(typeof active!=='boolean'||!Array.isArray(permissions)||permissions.some(p=>!validPermissions.includes(p)))return fail(res,400,'Active status and valid permissions required');
+  const tx=db.transaction(()=>{
+    db.prepare('UPDATE users SET active=? WHERE id=?').run(active?1:0,id);
+    db.prepare('DELETE FROM platform_admin_permissions WHERE user_id=?').run(id);
+    const insert=db.prepare('INSERT INTO platform_admin_permissions(user_id,permission) VALUES(?,?)');
+    for(const permission of permissions)insert.run(id,permission);
+  });tx();
+  writePlatformAudit(req,'platform_admin_updated','admin',id,{active,permissions});
+  res.json({ok:true});
 });
 app.get('/api/platform/payment-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();
