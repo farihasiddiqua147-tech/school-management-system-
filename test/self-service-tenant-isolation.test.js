@@ -101,7 +101,7 @@ test('student and teacher self-service endpoints isolate academic data by school
     const examB = Number(db.prepare("INSERT INTO exams(school_id,name,class_name,exam_date,academic_year) VALUES(?, 'School B exam','Class 5',?,'2026')").run(schoolB,today).lastInsertRowid);
     db.prepare("INSERT INTO results(school_id,exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,'Math',90,100)").run(schoolA,examA,studentA);
     db.prepare("INSERT INTO results(school_id,exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,'Math',40,100)").run(schoolB,examB,studentB);
-    db.prepare("INSERT INTO timetable(school_id,class_name,weekday,period,subject,teacher_id,room) VALUES(?, 'Class 5','Monday',1,'Math',?,'Room A')").run(schoolA,teacherStaff);
+    db.prepare("INSERT INTO school_timetable(school_id,class_name,weekday,period,subject,teacher_id,room) VALUES(?, 'Class 5','Monday',1,'Math',?,'Room A')").run(schoolA,teacherStaff);
   } finally {
     db.close();
   }

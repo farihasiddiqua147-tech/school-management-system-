@@ -44,6 +44,21 @@ const staffSchoolColumns=db.prepare('PRAGMA table_info(staff)').all().map(c=>c.n
 if(!staffSchoolColumns.includes('school_id')) db.exec('ALTER TABLE staff ADD COLUMN school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE');
 db.exec('CREATE INDEX IF NOT EXISTS idx_staff_school_active ON staff(school_id,active,name)');
 db.exec(`CREATE TABLE IF NOT EXISTS school_settings (school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE, key TEXT NOT NULL, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(school_id,key))`);
+db.exec(`CREATE TABLE IF NOT EXISTS school_timetable (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+ class_name TEXT NOT NULL,
+ weekday TEXT NOT NULL CHECK(weekday IN ('Saturday','Sunday','Monday','Tuesday','Wednesday','Thursday','Friday')),
+ period INTEGER NOT NULL CHECK(period>0),
+ subject TEXT NOT NULL,
+ teacher_id INTEGER REFERENCES staff(id),
+ starts_at TEXT,
+ ends_at TEXT,
+ room TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(school_id,class_name,weekday,period)
+);
+CREATE INDEX IF NOT EXISTS idx_school_timetable_teacher ON school_timetable(school_id,teacher_id,class_name);`);
 // Tenant ownership for academic and operational tables. Legacy unscoped records remain unassigned until explicitly migrated.
 for(const table of ['fees','exams','results','notices','library_books','library_loans','inventory_items','attendance','homework','timetable']){
   const cols=db.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name);
@@ -263,6 +278,8 @@ const defaultPlatformModules=[
  ['reports','Academic Reports','School reports and analytics'],
  ['library','Library','Books and library circulation'],
  ['notices','Notices & Announcements','School notices and communication'],
+ ['homework','Homework','Class homework and assignments'],
+ ['timetable','Class Timetable','School schedule and periods'],
  ['admissions','Online Admissions','Public admission applications'],
  ['transport','Transport','Routes, vehicles and transport assignments'],
  ['inventory','Inventory','Assets and inventory records']
@@ -320,7 +337,7 @@ function auth(req,res,next) {
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
     if(user.role==='school_admin'){
-      const routeModules=[['/api/school-admin/students','students'],['/api/school-admin/staff','staff'],['/api/school-admin/attendance','attendance'],['/api/school-admin/classes','classes'],['/api/school-admin/subjects','classes'],['/api/school-admin/fees','fees'],['/api/school-admin/exams','exams'],['/api/school-admin/results','exams'],['/api/school-admin/notices','notices'],['/api/school-admin/library','library'],['/api/school-admin/inventory','inventory'],['/api/school-admin/reports','reports']];
+      const routeModules=[['/api/school-admin/students','students'],['/api/school-admin/staff','staff'],['/api/school-admin/attendance','attendance'],['/api/school-admin/classes','classes'],['/api/school-admin/subjects','classes'],['/api/school-admin/homework','homework'],['/api/school-admin/timetable','timetable'],['/api/school-admin/fees','fees'],['/api/school-admin/exams','exams'],['/api/school-admin/results','exams'],['/api/school-admin/notices','notices'],['/api/school-admin/library','library'],['/api/school-admin/inventory','inventory'],['/api/school-admin/reports','reports']];
       const moduleMatch=routeModules.find(([prefix])=>req.path===prefix||req.path.startsWith(prefix+'/'));
       if(moduleMatch){
         const school=db.prepare('SELECT plan FROM schools WHERE id=?').get(user.school_id);
@@ -330,7 +347,7 @@ function auth(req,res,next) {
         if(planModule&&planModule.enabled===0)return fail(res,403,'আপনার বর্তমান প্ল্যানে এই মডিউলটি অন্তর্ভুক্ত নেই');
       }
     }
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !req.path.startsWith('/api/school-admin/fees') && !req.path.startsWith('/api/school-admin/exams') && !req.path.startsWith('/api/school-admin/results') && !req.path.startsWith('/api/school-admin/notices') && !req.path.startsWith('/api/school-admin/library') && !req.path.startsWith('/api/school-admin/inventory') && !req.path.startsWith('/api/school-admin/reports') && !['/api/school-admin/fees','/api/school-admin/exams','/api/school-admin/results','/api/school-admin/notices','/api/school-admin/library','/api/school-admin/inventory','/api/school-admin/reports','/api/school-admin/invoices','/api/school-admin/payment-requests','/api/school-admin/notifications','/api/school-admin/feature-requests'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !req.path.startsWith('/api/school-admin/homework') && !req.path.startsWith('/api/school-admin/timetable') && !req.path.startsWith('/api/school-admin/fees') && !req.path.startsWith('/api/school-admin/exams') && !req.path.startsWith('/api/school-admin/results') && !req.path.startsWith('/api/school-admin/notices') && !req.path.startsWith('/api/school-admin/library') && !req.path.startsWith('/api/school-admin/inventory') && !req.path.startsWith('/api/school-admin/reports') && !['/api/school-admin/fees','/api/school-admin/exams','/api/school-admin/results','/api/school-admin/notices','/api/school-admin/library','/api/school-admin/inventory','/api/school-admin/reports','/api/school-admin/invoices','/api/school-admin/payment-requests','/api/school-admin/notifications','/api/school-admin/feature-requests'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -511,6 +528,40 @@ app.get('/api/school-admin/attendance',auth,(req,res)=>{
   if(className){sql+=' AND s.class_name=?';args.push(className);}
   const attendance=db.prepare(sql+' ORDER BY s.class_name,CAST(s.roll AS INTEGER),s.roll,s.name LIMIT 1000').all(...args);
   res.json({date,attendance});
+});
+app.get('/api/school-admin/homework',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const className=String(req.query.class_name||'').trim();
+  const rows=className
+    ? db.prepare('SELECT id,class_name,subject,title,description,due_date,created_at FROM homework WHERE school_id=? AND class_name=? ORDER BY due_date DESC,id DESC LIMIT 500').all(req.user.school_id,className)
+    : db.prepare('SELECT id,class_name,subject,title,description,due_date,created_at FROM homework WHERE school_id=? ORDER BY due_date DESC,id DESC LIMIT 500').all(req.user.school_id);
+  res.json({homework:rows});
+});
+app.post('/api/school-admin/homework',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const className=String(req.body.class_name||'').trim(),subject=String(req.body.subject||'').trim(),title=String(req.body.title||'').trim(),description=String(req.body.description||'').trim(),dueDate=String(req.body.due_date||'').trim()||null;
+  if(!className||className.length>80||!subject||subject.length>120||!title||title.length>180||description.length>5000||(dueDate&&!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)))return fail(res,400,'শ্রেণি, বিষয়, শিরোনাম ও সঠিক জমাদানের তারিখ দিন');
+  const cls=db.prepare('SELECT id FROM school_classes WHERE school_id=? AND class_name=? AND active=1 LIMIT 1').get(req.user.school_id,className);
+  if(!cls)return fail(res,400,'এই শ্রেণিটি আপনার স্কুলের ক্লাস তালিকায় নেই');
+  const result=db.prepare('INSERT INTO homework(school_id,class_name,subject,title,description,due_date,created_by) VALUES(?,?,?,?,?,?,NULL)').run(req.user.school_id,className,subject,title,description||null,dueDate);
+  res.status(201).json({ok:true,homework:db.prepare('SELECT id,class_name,subject,title,description,due_date,created_at FROM homework WHERE id=? AND school_id=?').get(result.lastInsertRowid,req.user.school_id)});
+});
+app.get('/api/school-admin/timetable',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const rows=db.prepare("SELECT t.id,t.class_name,t.weekday,t.period,t.subject,t.teacher_id,t.starts_at,t.ends_at,t.room,t.created_at,s.name AS teacher_name FROM school_timetable t LEFT JOIN staff s ON s.id=t.teacher_id AND s.school_id=t.school_id WHERE t.school_id=? ORDER BY t.class_name,CASE t.weekday WHEN 'Saturday' THEN 1 WHEN 'Sunday' THEN 2 WHEN 'Monday' THEN 3 WHEN 'Tuesday' THEN 4 WHEN 'Wednesday' THEN 5 WHEN 'Thursday' THEN 6 ELSE 7 END,t.period LIMIT 1000").all(req.user.school_id);
+  res.json({timetable:rows});
+});
+app.post('/api/school-admin/timetable',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const b=req.body,className=String(b.class_name||'').trim(),weekday=String(b.weekday||''),period=Number(b.period),subject=String(b.subject||'').trim(),teacherId=b.teacher_id?parseId(b.teacher_id):null,startsAt=String(b.starts_at||'').trim()||null,endsAt=String(b.ends_at||'').trim()||null,room=String(b.room||'').trim();
+  if(!className||className.length>80||!['Saturday','Sunday','Monday','Tuesday','Wednesday','Thursday','Friday'].includes(weekday)||!Number.isInteger(period)||period<1||period>20||!subject||subject.length>120||room.length>80||(startsAt&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(startsAt))||(endsAt&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(endsAt)))return fail(res,400,'শ্রেণি, দিন, পিরিয়ড, বিষয় ও সঠিক সময় দিন');
+  const cls=db.prepare('SELECT id FROM school_classes WHERE school_id=? AND class_name=? AND active=1 LIMIT 1').get(req.user.school_id,className);
+  if(!cls)return fail(res,400,'এই শ্রেণিটি আপনার স্কুলের ক্লাস তালিকায় নেই');
+  if(teacherId&&!db.prepare('SELECT id FROM staff WHERE id=? AND school_id=? AND active=1').get(teacherId,req.user.school_id))return fail(res,400,'শিক্ষক এই স্কুলের সক্রিয় স্টাফ নন');
+  try{
+    const result=db.prepare('INSERT INTO school_timetable(school_id,class_name,weekday,period,subject,teacher_id,starts_at,ends_at,room) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(school_id,class_name,weekday,period) DO UPDATE SET subject=excluded.subject,teacher_id=excluded.teacher_id,starts_at=excluded.starts_at,ends_at=excluded.ends_at,room=excluded.room').run(req.user.school_id,className,weekday,period,subject,teacherId,startsAt,endsAt,room||null);
+    res.status(201).json({ok:true,id:Number(result.lastInsertRowid),message:'ক্লাস রুটিন সংরক্ষণ হয়েছে।'});
+  }catch(e){return fail(res,400,'রুটিন সংরক্ষণ করা যায়নি: '+e.message);}
 });
 app.post('/api/school-admin/attendance/bulk',auth,validateBody,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
@@ -1318,20 +1369,20 @@ app.get('/api/student/me',auth,allow('student'),(req,res)=>{
  const fees=db.prepare('SELECT id,description,fee_type,billing_period,amount,paid_amount,due_date,status FROM fees WHERE student_id=? AND school_id=? ORDER BY due_date DESC,id DESC LIMIT 200').all(student.id,student.school_id);
  const homework=db.prepare('SELECT id,subject,title,description,due_date FROM homework WHERE class_name=? AND school_id=? ORDER BY due_date DESC LIMIT 100').all(student.class_name,student.school_id);
  const results=db.prepare('SELECT r.subject,r.marks,r.max_marks,e.name AS exam_name,e.exam_date FROM results r JOIN exams e ON e.id=r.exam_id AND e.school_id=r.school_id WHERE r.student_id=? AND r.school_id=? ORDER BY e.exam_date DESC,r.subject').all(student.id,student.school_id);
- const timetable=db.prepare("SELECT weekday,period,subject,starts_at,ends_at,room FROM timetable WHERE class_name=? AND school_id=? ORDER BY CASE weekday WHEN 'Saturday' THEN 1 WHEN 'Sunday' THEN 2 WHEN 'Monday' THEN 3 WHEN 'Tuesday' THEN 4 WHEN 'Wednesday' THEN 5 WHEN 'Thursday' THEN 6 ELSE 7 END,period").all(student.class_name,student.school_id);
+ const timetable=db.prepare("SELECT weekday,period,subject,starts_at,ends_at,room FROM school_timetable WHERE class_name=? AND school_id=? ORDER BY CASE weekday WHEN 'Saturday' THEN 1 WHEN 'Sunday' THEN 2 WHEN 'Monday' THEN 3 WHEN 'Tuesday' THEN 4 WHEN 'Wednesday' THEN 5 WHEN 'Thursday' THEN 6 ELSE 7 END,period").all(student.class_name,student.school_id);
  res.json({student,attendance,fees,homework,results,timetable});
 });
 app.get('/api/teacher/me',auth,allow('teacher'),(req,res)=>{
  const staff=db.prepare('SELECT id,school_id,name,designation FROM staff WHERE user_id=? AND active=1').get(req.user.id);
  if(!staff)return fail(res,404,'No active teacher profile is linked to this login');
  if(!staff.school_id)return fail(res,403,'এই শিক্ষক প্রোফাইলটি এখনো কোনো স্কুলের সঙ্গে নিরাপদভাবে যুক্ত করা হয়নি');
- const classes=db.prepare('SELECT DISTINCT class_name FROM timetable WHERE teacher_id=? AND school_id=? ORDER BY class_name').all(staff.id,staff.school_id).map(x=>x.class_name);
+ const classes=db.prepare('SELECT DISTINCT class_name FROM school_timetable WHERE teacher_id=? AND school_id=? ORDER BY class_name').all(staff.id,staff.school_id).map(x=>x.class_name);
  res.json({teacher:{id:staff.id,name:staff.name,designation:staff.designation},classes});
 });
 function teacherStaffRecord(userId){return db.prepare('SELECT id,school_id FROM staff WHERE user_id=? AND active=1').get(userId)||null;}
 function teacherStaffId(userId){const row=teacherStaffRecord(userId);return row?row.id:null;}
 function teacherSchoolId(userId){const row=teacherStaffRecord(userId);return row?row.school_id:null;}
-function teacherClassNames(userId){const staff=teacherStaffRecord(userId);return staff&&staff.school_id?db.prepare('SELECT DISTINCT class_name FROM timetable WHERE teacher_id=? AND school_id=? ORDER BY class_name').all(staff.id,staff.school_id).map(r=>r.class_name):[];}
+function teacherClassNames(userId){const staff=teacherStaffRecord(userId);return staff&&staff.school_id?db.prepare('SELECT DISTINCT class_name FROM school_timetable WHERE teacher_id=? AND school_id=? ORDER BY class_name').all(staff.id,staff.school_id).map(r=>r.class_name):[];}
 function teacherCanAccessClass(userId,className){return teacherClassNames(userId).includes(String(className||''));}
 app.get('/api/teacher/class-students',auth,allow('teacher'),(req,res)=>{
  const className=String(req.query.class_name||'');
@@ -1351,7 +1402,7 @@ app.get('/api/teacher/attendance',auth,allow('teacher'),(req,res)=>{
 app.get('/api/teacher/timetable',auth,allow('teacher'),(req,res)=>{
  const staffId=teacherStaffId(req.user.id);if(!staffId)return fail(res,404,'শিক্ষক প্রোফাইল পাওয়া যায়নি');
  const schoolId=teacherSchoolId(req.user.id);if(!schoolId)return fail(res,403,'শিক্ষক প্রোফাইলের স্কুল নির্ধারিত নেই');
- res.json({timetable:db.prepare('SELECT class_name,weekday,period,subject,starts_at,ends_at,room FROM timetable WHERE teacher_id=? AND school_id=? ORDER BY class_name,weekday,period').all(staffId,schoolId)});
+ res.json({timetable:db.prepare('SELECT class_name,weekday,period,subject,starts_at,ends_at,room FROM school_timetable WHERE teacher_id=? AND school_id=? ORDER BY class_name,weekday,period').all(staffId,schoolId)});
 });
 app.post('/api/timetable',auth,allow('admin'),validateBody,(req,res)=>{
  const b=req.body,teacherId=parseId(b.teacher_id),period=Number(b.period);

@@ -136,7 +136,7 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
     body: JSON.stringify({ modules: initialModules.body.modules.map(module => ({
       code: module.code,
       enabled: module.enabled,
-      plans: { ...module.plans, Basic: ['exams', 'library', 'inventory', 'reports'].includes(module.code) ? true : module.plans.Basic }
+      plans: { ...module.plans, Basic: ['exams', 'library', 'inventory', 'reports', 'homework', 'timetable'].includes(module.code) ? true : module.plans.Basic }
     })) })
   });
   assert.equal(enableAcademicModules.response.status, 200);
@@ -146,6 +146,22 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
     body: JSON.stringify({ class_name: 'Class 5', section: 'A', academic_year: '2026' })
   });
   assert.equal(scopedClass.response.status, 201);
+  const scopedHomework = await request('/api/school-admin/homework', {
+    method: 'POST',
+    body: JSON.stringify({ class_name: 'Class 5', subject: 'Mathematics', title: 'Fractions practice', description: 'Complete exercises 1–5.', due_date: '2026-12-30' })
+  });
+  assert.equal(scopedHomework.response.status, 201);
+  const schoolHomework = await request('/api/school-admin/homework');
+  assert.equal(schoolHomework.response.status, 200);
+  assert.equal(schoolHomework.body.homework[0].title, 'Fractions practice');
+  const scopedTimetable = await request('/api/school-admin/timetable', {
+    method: 'POST',
+    body: JSON.stringify({ class_name: 'Class 5', weekday: 'Monday', period: 1, subject: 'Mathematics', starts_at: '09:00', ends_at: '09:40', room: 'Room 1' })
+  });
+  assert.equal(scopedTimetable.response.status, 201);
+  const schoolTimetable = await request('/api/school-admin/timetable');
+  assert.equal(schoolTimetable.response.status, 200);
+  assert.equal(schoolTimetable.body.timetable[0].subject, 'Mathematics');
   const scopedStudent = await request('/api/school-admin/students', {
     method: 'POST',
     body: JSON.stringify({ name: 'Tenant Student', class_name: 'Class 5', roll: '5', student_code: 'TENANT-STU-5' })
