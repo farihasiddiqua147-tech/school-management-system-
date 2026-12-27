@@ -130,6 +130,16 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
 
   const schoolTokenForModules = schoolLogin.body.token;
   const ownerTokenForModules = token;
+  const initialModules = await request('/api/platform/modules');
+  const enableAcademicModules = await request('/api/platform/modules', {
+    method: 'PUT',
+    body: JSON.stringify({ modules: initialModules.body.modules.map(module => ({
+      code: module.code,
+      enabled: module.enabled,
+      plans: { ...module.plans, Basic: ['exams', 'library', 'inventory'].includes(module.code) ? true : module.plans.Basic }
+    })) })
+  });
+  assert.equal(enableAcademicModules.response.status, 200);
   token = schoolTokenForModules;
   const scopedClass = await request('/api/school-admin/classes', {
     method: 'POST',
