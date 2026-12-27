@@ -78,6 +78,7 @@ test('student and teacher self-service endpoints isolate academic data by school
   });
 
   await waitForServer();
+  const today = new Date().toISOString().slice(0,10);
   const db = new Database(databaseFile);
   try {
     const schoolInsert = db.prepare("INSERT INTO schools(name,slug,contact_name,contact_email,contact_phone,country,plan,status) VALUES(?,?,?,?,?,?,?,'active')");
@@ -90,8 +91,6 @@ test('student and teacher self-service endpoints isolate academic data by school
     const studentA = Number(db.prepare("INSERT INTO students(school_id,student_code,name,class_name,roll,status,user_id) VALUES(?,?,?,'Class 5','1','active',?)").run(schoolA,'STU-A','Student A',studentUserA).lastInsertRowid);
     const studentB = Number(db.prepare("INSERT INTO students(school_id,student_code,name,class_name,roll,status,user_id) VALUES(?,?,?,'Class 5','1','active',?)").run(schoolB,'STU-B','Student B',studentUserB).lastInsertRowid);
     const teacherStaff = Number(db.prepare("INSERT INTO staff(school_id,user_id,name,designation,active) VALUES(?,?,?,'Teacher',1)").run(schoolA,teacherUserA,'Teacher A').lastInsertRowid);
-    const today = new Date().toISOString().slice(0,10);
-
     db.prepare("INSERT INTO attendance(school_id,student_id,attendance_date,status,note) VALUES(?,?,?,'present','School A attendance')").run(schoolA,studentA,today);
     db.prepare("INSERT INTO attendance(school_id,student_id,attendance_date,status,note) VALUES(?,?,?,'absent','School B attendance')").run(schoolB,studentB,today);
     db.prepare("INSERT INTO fees(school_id,student_id,description,amount,paid_amount,due_date,status,fee_type) VALUES(?,?,?,100,0,?,'unpaid','monthly_tuition')").run(schoolA,studentA,'School A fee',today);
