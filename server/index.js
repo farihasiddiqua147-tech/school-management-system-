@@ -205,6 +205,18 @@ db.exec(`
    sent_at TEXT
  );
  CREATE INDEX IF NOT EXISTS idx_platform_notifications_school ON platform_notifications(school_id,status,created_at);
+ CREATE TABLE IF NOT EXISTS platform_feature_requests (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+   title TEXT NOT NULL,
+   category TEXT NOT NULL DEFAULT 'customization',
+   description TEXT NOT NULL,
+   status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','reviewing','planned','completed','declined')),
+   admin_note TEXT NOT NULL DEFAULT '',
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE INDEX IF NOT EXISTS idx_platform_feature_requests_status ON platform_feature_requests(status,created_at);
  CREATE TABLE IF NOT EXISTS platform_admin_permissions (
    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
    permission TEXT NOT NULL CHECK(permission IN ('schools','billing','support','reports','security','modules','settings','communications')),
@@ -295,7 +307,7 @@ function auth(req,res,next) {
         if(planModule&&planModule.enabled===0)return fail(res,403,'আপনার বর্তমান প্ল্যানে এই মডিউলটি অন্তর্ভুক্ত নেই');
       }
     }
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !['/api/school-admin/invoices','/api/school-admin/payment-requests','/api/school-admin/notifications'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !['/api/school-admin/invoices','/api/school-admin/payment-requests','/api/school-admin/notifications','/api/school-admin/feature-requests'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -359,7 +371,7 @@ function requirePlatformOwner(req,res,next) {
     ['/api/platform/security-events','security'],['/api/platform/audit-logs','security'],
     ['/api/platform/modules','modules'],
     ['/api/platform/config','settings'],['/api/platform-branding','settings'],
-    ['/api/platform/announcements','communications'],['/api/platform/notifications','communications']
+    ['/api/platform/announcements','communications'],['/api/platform/feature-requests','support'],['/api/platform/notifications','communications']
   ];
   const rule=rules.find(([prefix])=>req.path===prefix||req.path.startsWith(prefix+'/'));
   const granted=rule&&db.prepare('SELECT 1 FROM platform_admin_permissions WHERE user_id=? AND permission=?').get(req.user.id,rule[1]);
@@ -763,6 +775,31 @@ app.patch('/api/platform/admins/:id',auth,allow('admin'),requirePlatformOwner,va
     for(const permission of permissions)insert.run(id,permission);
   });tx();
   writePlatformAudit(req,'platform_admin_updated','admin',id,{active,permissions});
+  res.json({ok:true});
+});
+app.get('/api/school-admin/feature-requests',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  res.json({requests:db.prepare('SELECT id,title,category,description,status,admin_note,created_at,updated_at FROM platform_feature_requests WHERE school_id=? ORDER BY id DESC LIMIT 100').all(req.user.school_id)});
+});
+app.post('/api/school-admin/feature-requests',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const title=String(req.body.title||'').trim(),category=String(req.body.category||'customization'),description=String(req.body.description||'').trim();
+  if(!title||title.length>180||!description||description.length>5000||!['academic','billing','reports','branding','integration','customization','other'].includes(category))return fail(res,400,'শিরোনাম, ক্যাটাগরি ও বিস্তারিত সঠিকভাবে দিন');
+  const result=db.prepare('INSERT INTO platform_feature_requests(school_id,title,category,description) VALUES(?,?,?,?)').run(req.user.school_id,title,category,description);
+  res.status(201).json({ok:true,id:Number(result.lastInsertRowid),message:'ফিচার রিকোয়েস্ট প্ল্যাটফর্ম টিমের জন্য জমা হয়েছে।'});
+});
+app.get('/api/platform/feature-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const status=String(req.query.status||'').trim();
+  if(status&&!['open','reviewing','planned','completed','declined'].includes(status))return fail(res,400,'Invalid request status');
+  const query='SELECT f.*,s.name AS school_name,s.contact_email FROM platform_feature_requests f JOIN schools s ON s.id=f.school_id '+(status?'WHERE f.status=? ':'')+'ORDER BY CASE f.status WHEN \\'open\\' THEN 0 WHEN \\'reviewing\\' THEN 1 ELSE 2 END,f.created_at DESC LIMIT 500';
+  res.json({requests:db.prepare(query).all(...(status?[status]:[]))});
+});
+app.patch('/api/platform/feature-requests/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const id=parseId(req.params.id),status=String(req.body.status||''),adminNote=String(req.body.adminNote||'').trim().slice(0,2000);
+  if(!id||!['open','reviewing','planned','completed','declined'].includes(status))return fail(res,400,'Valid request id and status required');
+  const result=db.prepare('UPDATE platform_feature_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,adminNote,id);
+  if(!result.changes)return fail(res,404,'Feature request not found');
+  writePlatformAudit(req,'feature_request_updated','feature_request',id,{status});
   res.json({ok:true});
 });
 app.get('/api/platform/payment-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
