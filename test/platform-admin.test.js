@@ -302,4 +302,25 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(maintenance.status, 503);
   const platformStillAvailable = await request('/api/platform/config');
   assert.equal(platformStillAvailable.response.status, 200);
+
+  token = ownerToken;
+  const platformAdmin = await request('/api/platform/admins', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Reports Assistant', email: 'reports-assistant@example.test', password: 'assistant-password-12345', permissions: ['reports'] })
+  });
+  assert.equal(platformAdmin.response.status, 201);
+  const adminLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'reports-assistant@example.test', password: 'assistant-password-12345' })
+  });
+  assert.equal(adminLogin.response.status, 200);
+  assert.equal(adminLogin.body.user.isPlatformOwner, false);
+  token = adminLogin.body.token;
+  const allowedDashboard = await request('/api/platform/dashboard');
+  assert.equal(allowedDashboard.response.status, 200);
+  const deniedSchoolList = await request('/api/platform/schools');
+  assert.equal(deniedSchoolList.response.status, 403);
+  const deniedAdminManagement = await request('/api/platform/admins');
+  assert.equal(deniedAdminManagement.response.status, 403);
+  token = ownerToken;
 });
