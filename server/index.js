@@ -289,7 +289,7 @@ function auth(req,res,next) {
         if(planModule&&planModule.enabled===0)return fail(res,403,'আপনার বর্তমান প্ল্যানে এই মডিউলটি অন্তর্ভুক্ত নেই');
       }
     }
-    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance')) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
+    if (user.role === 'school_admin' && !['/api/school-admin/me','/api/auth/me','/api/school-admin/settings','/api/school-admin/announcements'].includes(req.path) && !req.path.startsWith('/api/school-admin/students') && !req.path.startsWith('/api/school-admin/staff') && !req.path.startsWith('/api/school-admin/classes') && !req.path.startsWith('/api/school-admin/subjects') && !req.path.startsWith('/api/school-admin/attendance') && !['/api/school-admin/invoices','/api/school-admin/payment-requests'].includes(req.path)) return fail(res,403,'এই স্কুল অ্যাডমিন অ্যাকাউন্টের জন্য এই মডিউলগুলো এখনো সক্রিয় নয়');
     req.user = user; next();
   } catch { return fail(res,401,'Invalid or expired token'); }
 }
@@ -675,6 +675,84 @@ app.patch('/api/platform/invoices/:id',auth,allow('admin'),requirePlatformOwner,
   if(status==='paid')db.prepare("UPDATE schools SET status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(invoice.school_id);
   writePlatformAudit(req,'invoice_status_changed','invoice',id,{status,method,reference});
   res.json({ok:true});
+});
+app.get('/api/school-admin/invoices',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const invoices=db.prepare('SELECT id,invoice_no,amount,currency,status,due_date,payment_method,payment_reference,paid_at,created_at,subtotal,vat_amount,discount_amount FROM platform_invoices WHERE school_id=? ORDER BY created_at DESC LIMIT 100').all(req.user.school_id);
+  res.json({invoices});
+});
+app.get('/api/school-admin/payment-requests',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const requests=db.prepare('SELECT p.id,p.invoice_id,p.method,p.transaction_id,p.proof_url,p.payer_note,p.status,p.review_note,p.created_at,i.invoice_no FROM platform_payment_requests p JOIN platform_invoices i ON i.id=p.invoice_id WHERE p.school_id=? ORDER BY p.created_at DESC LIMIT 100').all(req.user.school_id);
+  res.json({requests});
+});
+app.post('/api/school-admin/payment-requests',auth,validateBody,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const invoiceId=parseId(req.body.invoiceId),method=String(req.body.method||''),transactionId=String(req.body.transactionId||'').trim().slice(0,120),proofUrl=String(req.body.proofUrl||'').trim(),payerNote=String(req.body.payerNote||'').trim().slice(0,1000);
+  if(!invoiceId||!['bkash','bank','nagad','other'].includes(method)||transactionId.length<4)return fail(res,400,'ইনভয়েস, পেমেন্ট পদ্ধতি ও বৈধ Transaction ID দিন');
+  if(proofUrl&&(!/^https:\/\//i.test(proofUrl)||proofUrl.length>2048))return fail(res,400,'Payment proof link অবশ্যই HTTPS URL হতে হবে');
+  const invoice=db.prepare('SELECT id,status FROM platform_invoices WHERE id=? AND school_id=?').get(invoiceId,req.user.school_id);
+  if(!invoice)return fail(res,404,'এই স্কুলের ইনভয়েস পাওয়া যায়নি');
+  if(['paid','cancelled','refunded'].includes(invoice.status))return fail(res,409,'এই ইনভয়েসে নতুন পেমেন্ট রিকোয়েস্ট করা যাবে না');
+  if(db.prepare("SELECT id FROM platform_payment_requests WHERE invoice_id=? AND status='pending'").get(invoiceId))return fail(res,409,'এই ইনভয়েসের একটি পেমেন্ট যাচাইয়ের অপেক্ষায় আছে');
+  try {
+    const result=db.prepare('INSERT INTO platform_payment_requests(invoice_id,school_id,method,transaction_id,proof_url,payer_note) VALUES(?,?,?,?,?,?)').run(invoiceId,req.user.school_id,method,transactionId,proofUrl,payerNote);
+    db.prepare('UPDATE platform_invoices SET payment_method=?,payment_reference=? WHERE id=?').run(method,transactionId,invoiceId);
+    res.status(201).json({ok:true,id:Number(result.lastInsertRowid),message:'পেমেন্ট রিকোয়েস্ট যাচাইয়ের জন্য জমা হয়েছে। যাচাই না হওয়া পর্যন্ত সাবস্ক্রিপশন সক্রিয় হবে না।'});
+  } catch(e) { if(/UNIQUE/i.test(e.message))return fail(res,409,'এই Transaction ID আগে জমা দেওয়া হয়েছে'); throw e; }
+});
+app.get('/api/platform/payment-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const status=String(req.query.status||'').trim();
+  if(status&&!['pending','approved','rejected','refunded'].includes(status))return fail(res,400,'Invalid payment status');
+  const query="SELECT p.*,s.name AS school_name,i.invoice_no,i.amount,i.currency,i.status AS invoice_status FROM platform_payment_requests p JOIN schools s ON s.id=p.school_id JOIN platform_invoices i ON i.id=p.invoice_id "+(status?'WHERE p.status=? ':'')+"ORDER BY CASE p.status WHEN 'pending' THEN 0 ELSE 1 END,p.created_at DESC LIMIT 500";
+  res.json({requests:db.prepare(query).all(...(status?[status]:[]))});
+});
+app.patch('/api/platform/payment-requests/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
+  const id=parseId(req.params.id),status=String(req.body.status||''),reviewNote=String(req.body.reviewNote||'').trim().slice(0,1000);
+  if(!id||!['approved','rejected','refunded'].includes(status))return fail(res,400,'Valid payment request and status required');
+  const request=db.prepare('SELECT * FROM platform_payment_requests WHERE id=?').get(id);
+  if(!request)return fail(res,404,'Payment request not found');
+  if(status==='refunded') {
+    if(request.status!=='approved')return fail(res,409,'শুধু অনুমোদিত পেমেন্ট রিফান্ড করা যাবে');
+    db.transaction(()=>{
+      db.prepare("UPDATE platform_payment_requests SET status='refunded',reviewed_by=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?").run(req.user.email,reviewNote,id);
+      db.prepare("UPDATE platform_invoices SET status='refunded' WHERE id=?").run(request.invoice_id);
+    })();
+  } else {
+    if(request.status!=='pending')return fail(res,409,'এই পেমেন্ট রিকোয়েস্ট ইতিমধ্যে যাচাই করা হয়েছে');
+    db.transaction(()=>{
+      db.prepare('UPDATE platform_payment_requests SET status=?,reviewed_by=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?').run(status,req.user.email,reviewNote,id);
+      if(status==='approved') {
+        db.prepare("UPDATE platform_invoices SET status='paid',payment_method=?,payment_reference=?,paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP) WHERE id=?").run(request.method,request.transaction_id,request.invoice_id);
+        db.prepare("UPDATE schools SET status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(request.school_id);
+        db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(request.school_id,'payment_confirmed','payment-confirmed:'+request.invoice_id,'পেমেন্ট নিশ্চিত হয়েছে','আপনার সাবস্ক্রিপশন পেমেন্ট যাচাই করে নিশ্চিত করা হয়েছে।');
+      }
+    })();
+  }
+  writePlatformAudit(req,'payment_request_'+status,'payment_request',id,{invoiceId:request.invoice_id,schoolId:request.school_id,transactionId:request.transaction_id,reviewNote});
+  res.json({ok:true,status,message:status==='approved'?'পেমেন্ট অনুমোদিত হয়েছে এবং সাবস্ক্রিপশন সক্রিয় করা হয়েছে।':status==='refunded'?'রিফান্ড রেকর্ড করা হয়েছে।':'পেমেন্ট রিকোয়েস্ট প্রত্যাখ্যান করা হয়েছে।'});
+});
+app.get('/api/platform/notifications',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  res.json({notifications:db.prepare('SELECT n.*,s.name AS school_name FROM platform_notifications n LEFT JOIN schools s ON s.id=n.school_id ORDER BY n.id DESC LIMIT 500').all()});
+});
+app.post('/api/platform/notifications/run-reminders',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  const summary=db.transaction(()=>{
+    const expired=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at<=CURRENT_TIMESTAMP").all();
+    for(const school of expired) {
+      db.prepare("UPDATE schools SET status='expired',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='trial'").run(school.id);
+      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expired','trial-expired:'+school.id+':'+school.trial_ends_at,'স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে','আপনার স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে। সাবস্ক্রিপশন নবায়নের জন্য পেমেন্ট জমা দিন।');
+    }
+    const expiring=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at>CURRENT_TIMESTAMP AND trial_ends_at<=datetime('now','+7 days')").all();
+    for(const school of expiring)db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expiring','trial-expiring:'+school.id+':'+school.trial_ends_at,'ফ্রি ট্রায়াল শেষ হওয়ার পথে','আপনার স্কুলের ফ্রি ট্রায়াল '+school.trial_ends_at+' তারিখে শেষ হবে।');
+    const overdue=db.prepare("SELECT id,school_id,invoice_no FROM platform_invoices WHERE status='pending' AND due_date IS NOT NULL AND due_date<CURRENT_DATE").all();
+    for(const invoice of overdue) {
+      db.prepare("UPDATE platform_invoices SET status='overdue' WHERE id=? AND status='pending'").run(invoice.id);
+      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(invoice.school_id,'payment_overdue','payment-overdue:'+invoice.id,'সাবস্ক্রিপশন পেমেন্ট বকেয়া','ইনভয়েস '+invoice.invoice_no+'-এর পেমেন্ট বকেয়া রয়েছে।');
+    }
+    return {expiredTrials:expired.length,expiringTrials:expiring.length,overdueInvoices:overdue.length};
+  })();
+  writePlatformAudit(req,'subscription_reminders_processed','system','reminders',summary);
+  res.json({ok:true,...summary});
 });
 app.get('/api/platform/support-tickets',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();if(status&&!['open','in_progress','waiting','resolved','closed'].includes(status))return fail(res,400,'Invalid ticket status');
