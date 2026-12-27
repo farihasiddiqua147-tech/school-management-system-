@@ -349,6 +349,7 @@ app.post('/api/public/school-registration', validateBody, (req,res)=>{
 function requirePlatformOwner(req,res,next) {
   const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();
   if(ownerEmail&&req.user.email.toLowerCase()===ownerEmail)return next();
+  if(req.path.startsWith('/api/platform/backups'))return fail(res,403,'শুধু মূল মালিক অ্যাডমিন ব্যাকআপ পরিচালনা করতে পারবেন');
   if(req.path.startsWith('/api/platform/admins'))return fail(res,403,'শুধু মূল প্ল্যাটফর্ম মালিক অ্যাডমিন অ্যাকাউন্ট পরিচালনা করতে পারবেন');
   const rules=[
     ['/api/platform/school-registration-requests','schools'],['/api/platform/schools','schools'],
@@ -905,6 +906,32 @@ app.get('/api/school-admin/announcements',auth,(req,res)=>{
   if(!school)return fail(res,404,'School not found');
   const announcements=db.prepare("SELECT id,title,message,starts_at,ends_at,created_at FROM platform_announcements WHERE status='published' AND (starts_at IS NULL OR starts_at<=CURRENT_TIMESTAMP) AND (ends_at IS NULL OR ends_at>=CURRENT_TIMESTAMP) AND (audience='all' OR audience=?) ORDER BY id DESC LIMIT 100").all(school.status);
   res.json({announcements});
+});
+function platformBackupDir(){return path.resolve(process.env.BACKUP_DIR||'./backups');}
+function isPlatformOwnerRequest(req){const ownerEmail=String(process.env.PLATFORM_ADMIN_EMAIL||process.env.ADMIN_EMAIL||'').trim().toLowerCase();return Boolean(ownerEmail)&&req.user.email.toLowerCase()===ownerEmail;}
+app.get('/api/platform/backups',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  if(!isPlatformOwnerRequest(req))return fail(res,403,'শুধু মূল মালিক অ্যাডমিন ব্যাকআপ দেখতে পারবেন');
+  const dir=platformBackupDir();let backups=[];
+  if(fs.existsSync(dir))backups=fs.readdirSync(dir,{withFileTypes:true}).filter(x=>x.isFile()&&/^school-platform-[0-9TZ-]+\.sqlite$/.test(x.name)).map(x=>{const full=path.join(dir,x.name),stat=fs.statSync(full);return {name:x.name,sizeBytes:stat.size,createdAt:stat.mtime.toISOString()};}).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);
+  res.json({backupDirectory:dir,backups});
+});
+app.post('/api/platform/backups',auth,allow('admin'),requirePlatformOwner,asyncRoute(async(req,res)=>{
+  if(!isPlatformOwnerRequest(req))return fail(res,403,'শুধু মূল মালিক অ্যাডমিন ব্যাকআপ তৈরি করতে পারবেন');
+  const dir=platformBackupDir();fs.mkdirSync(dir,{recursive:true});
+  const filename='school-platform-'+new Date().toISOString().replace(/[:.]/g,'-')+'.sqlite';
+  const full=path.join(dir,filename);
+  await db.backup(full);
+  const stat=fs.statSync(full);
+  writePlatformAudit(req,'database_backup_created','backup',filename,{sizeBytes:stat.size});
+  res.status(201).json({ok:true,backup:{name:filename,sizeBytes:stat.size,createdAt:stat.mtime.toISOString()},message:'ডাটাবেস ব্যাকআপ তৈরি হয়েছে। BACKUP_DIR অবশ্যই persistent disk-এ রাখুন।'});
+}));
+app.get('/api/platform/backups/:name/download',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
+  if(!isPlatformOwnerRequest(req))return fail(res,403,'শুধু মূল মালিক অ্যাডমিন ব্যাকআপ ডাউনলোড করতে পারবেন');
+  const name=String(req.params.name||'');
+  if(!/^school-platform-[0-9TZ-]+\.sqlite$/.test(name))return fail(res,400,'Invalid backup name');
+  const full=path.join(platformBackupDir(),name);
+  if(!fs.existsSync(full)||!fs.statSync(full).isFile())return fail(res,404,'Backup not found');
+  res.download(full,name);
 });
 app.get('/api/platform/system-health',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   let integrity='unknown';try{integrity=db.pragma('quick_check',{simple:true});}catch(e){integrity='error';}
