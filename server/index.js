@@ -805,7 +805,7 @@ app.post('/api/school-admin/feature-requests',auth,validateBody,(req,res)=>{
 app.get('/api/platform/feature-requests',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();
   if(status&&!['open','reviewing','planned','completed','declined'].includes(status))return fail(res,400,'Invalid request status');
-  const query='SELECT f.*,s.name AS school_name,s.contact_email FROM platform_feature_requests f JOIN schools s ON s.id=f.school_id '+(status?'WHERE f.status=? ':'')+'ORDER BY CASE f.status WHEN \\'open\\' THEN 0 WHEN \\'reviewing\\' THEN 1 ELSE 2 END,f.created_at DESC LIMIT 500';
+  const query="SELECT f.*,s.name AS school_name,s.contact_email FROM platform_feature_requests f JOIN schools s ON s.id=f.school_id "+(status?"WHERE f.status=? ":"")+"ORDER BY CASE f.status WHEN 'open' THEN 0 WHEN 'reviewing' THEN 1 ELSE 2 END,f.created_at DESC LIMIT 500";
   res.json({requests:db.prepare(query).all(...(status?[status]:[]))});
 });
 app.patch('/api/platform/feature-requests/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
