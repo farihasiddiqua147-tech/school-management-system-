@@ -177,6 +177,34 @@ db.exec(`
    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
  );
  CREATE INDEX IF NOT EXISTS idx_platform_announcements_status ON platform_announcements(status,starts_at,ends_at);
+ CREATE TABLE IF NOT EXISTS platform_payment_requests (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   invoice_id INTEGER NOT NULL REFERENCES platform_invoices(id) ON DELETE CASCADE,
+   school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+   method TEXT NOT NULL CHECK(method IN ('bkash','bank','nagad','other')),
+   transaction_id TEXT NOT NULL COLLATE NOCASE UNIQUE,
+   proof_url TEXT NOT NULL DEFAULT '',
+   payer_note TEXT NOT NULL DEFAULT '',
+   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','refunded')),
+   reviewed_by TEXT NOT NULL DEFAULT '',
+   review_note TEXT NOT NULL DEFAULT '',
+   reviewed_at TEXT,
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE INDEX IF NOT EXISTS idx_platform_payment_requests_status ON platform_payment_requests(status,created_at);
+ CREATE TABLE IF NOT EXISTS platform_notifications (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE,
+   kind TEXT NOT NULL,
+   dedupe_key TEXT NOT NULL UNIQUE,
+   title TEXT NOT NULL,
+   message TEXT NOT NULL,
+   channel TEXT NOT NULL DEFAULT 'in_app',
+   status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','sent','failed','read')),
+   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   sent_at TEXT
+ );
+ CREATE INDEX IF NOT EXISTS idx_platform_notifications_school ON platform_notifications(school_id,status,created_at);
 `);
 const defaultPlans=[
  ['Trial','Trial',0,'BDT',100,10,JSON.stringify(['Free trial'])],
