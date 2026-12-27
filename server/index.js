@@ -990,7 +990,7 @@ app.post('/api/auth/login', validateBody, (req,res) => {
   res.json({token,expiresIn:28800,user:{id:schoolAdmin.id,name:schoolAdmin.name,email:schoolAdmin.email,role:'school_admin',schoolId:schoolAdmin.school_id,schoolStatus:schoolAdmin.school_status}});
 });
 app.get('/api/auth/me',auth,(req,res)=>res.json({user:safeUser(req.user)}));
-app.post('/api/users',auth,allow('admin'),validateBody,(req,res)=>{
+app.post('/api/users',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
   const name=String(req.body.name||'').trim(), email=String(req.body.email||'').trim().toLowerCase(), password=String(req.body.password||''), role=String(req.body.role||'');
   if(!name||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||!roles.includes(role)) return fail(res,400,'Name, valid email, role and password of at least 12 characters required');
   try {
