@@ -343,7 +343,7 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
     body: JSON.stringify({ modules: modules.body.modules.map(module => ({
       code: module.code,
       enabled: module.code !== 'attendance',
-      plans: { ...module.plans, Basic: module.code !== 'attendance' }
+      plans: { ...module.plans, Basic: module.code !== 'attendance', Trial: ['fees', 'library'].includes(module.code) ? true : module.plans.Trial }
     })) })
   });
   assert.equal(moduleSave.response.status, 200);
