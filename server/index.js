@@ -637,7 +637,7 @@ app.post('/api/school-admin/notices',auth,validateBody,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
   const title=String(req.body.title||'').trim(),body=String(req.body.body||'').trim(),audience=String(req.body.audience||'all');
   if(!title||title.length>200||!body||body.length>10000||!['all','school_admin','teacher','student','guardian','accountant'].includes(audience))return fail(res,400,'নোটিশের তথ্য সঠিকভাবে দিন');
-  const x=db.prepare('INSERT INTO notices(school_id,title,body,audience,published,created_by) VALUES(?,?,?,?,1,?)').run(req.user.school_id,title,body,audience,req.user.id);
+  const x=db.prepare('INSERT INTO notices(school_id,title,body,audience,published,created_by) VALUES(?,?,?,?,1,?)').run(req.user.school_id,title,body,audience,null);
   res.status(201).json({notice:db.prepare('SELECT id,title,body,audience,published,created_at FROM notices WHERE id=? AND school_id=?').get(x.lastInsertRowid,req.user.school_id)});
 });
 app.get('/api/school-admin/library/books',auth,(req,res)=>{
@@ -668,7 +668,7 @@ app.post('/api/school-admin/library/loans',auth,validateBody,(req,res)=>{
   if(!book||!student)return fail(res,404,'বই বা শিক্ষার্থী এই স্কুলের নয়');
   if(book.copies_available<1)return fail(res,409,'এই বইয়ের কোনো কপি এখন উপলব্ধ নেই');
   const tx=db.transaction(()=>{
-    const x=db.prepare('INSERT INTO library_loans(school_id,book_id,student_id,issued_on,due_on,issued_by) VALUES(?,?,?,?,?,?)').run(req.user.school_id,bookId,studentId,issuedOn,dueOn,req.user.id);
+    const x=db.prepare('INSERT INTO library_loans(school_id,book_id,student_id,issued_on,due_on,issued_by) VALUES(?,?,?,?,?,?)').run(req.user.school_id,bookId,studentId,issuedOn,dueOn,null);
     db.prepare('UPDATE library_books SET copies_available=copies_available-1 WHERE id=? AND school_id=?').run(bookId,req.user.school_id);
     return x;
   });
