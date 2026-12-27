@@ -843,21 +843,7 @@ app.get('/api/platform/notifications',auth,allow('admin'),requirePlatformOwner,(
   res.json({notifications:db.prepare('SELECT n.*,s.name AS school_name FROM platform_notifications n LEFT JOIN schools s ON s.id=n.school_id ORDER BY n.id DESC LIMIT 500').all()});
 });
 app.post('/api/platform/notifications/run-reminders',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
-  const summary=db.transaction(()=>{
-    const expired=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at<=CURRENT_TIMESTAMP").all();
-    for(const school of expired) {
-      db.prepare("UPDATE schools SET status='expired',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='trial'").run(school.id);
-      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expired','trial-expired:'+school.id+':'+school.trial_ends_at,'স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে','আপনার স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে। সাবস্ক্রিপশন নবায়নের জন্য পেমেন্ট জমা দিন।');
-    }
-    const expiring=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at>CURRENT_TIMESTAMP AND trial_ends_at<=datetime('now','+7 days')").all();
-    for(const school of expiring)db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expiring','trial-expiring:'+school.id+':'+school.trial_ends_at,'ফ্রি ট্রায়াল শেষ হওয়ার পথে','আপনার স্কুলের ফ্রি ট্রায়াল '+school.trial_ends_at+' তারিখে শেষ হবে।');
-    const overdue=db.prepare("SELECT id,school_id,invoice_no FROM platform_invoices WHERE status='pending' AND due_date IS NOT NULL AND due_date<CURRENT_DATE").all();
-    for(const invoice of overdue) {
-      db.prepare("UPDATE platform_invoices SET status='overdue' WHERE id=? AND status='pending'").run(invoice.id);
-      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(invoice.school_id,'payment_overdue','payment-overdue:'+invoice.id,'সাবস্ক্রিপশন পেমেন্ট বকেয়া','ইনভয়েস '+invoice.invoice_no+'-এর পেমেন্ট বকেয়া রয়েছে।');
-    }
-    return {expiredTrials:expired.length,expiringTrials:expiring.length,overdueInvoices:overdue.length};
-  })();
+  const summary=processSubscriptionAutomation();
   writePlatformAudit(req,'subscription_reminders_processed','system','reminders',summary);
   res.json({ok:true,...summary});
 });
