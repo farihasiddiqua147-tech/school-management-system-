@@ -411,6 +411,20 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   });
   assert.equal(autoLogin.response.status, 200);
 
+  token = autoLogin.body.token;
+  const otherSchoolFees = await request('/api/school-admin/fees');
+  assert.equal(otherSchoolFees.response.status, 200);
+  assert.equal(otherSchoolFees.body.fees.length, 0);
+  const crossTenantFee = await request('/api/school-admin/fees', {
+    method: 'POST',
+    body: JSON.stringify({ student_id: tenantStudentId, description: 'Should be blocked', amount: 10 })
+  });
+  assert.equal(crossTenantFee.response.status, 404);
+  const otherSchoolLibrary = await request('/api/school-admin/library/books');
+  assert.equal(otherSchoolLibrary.response.status, 200);
+  assert.equal(otherSchoolLibrary.body.books.length, 0);
+  token = ownerToken;
+
   await request('/api/platform/config', {
     method: 'PUT',
     body: JSON.stringify({ maintenanceMode: 'true' })
