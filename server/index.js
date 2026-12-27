@@ -24,6 +24,10 @@ const db = new Database(dbFile);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+// Subscription dates are distinct from the initial free-trial window.
+const schoolSubscriptionColumns=db.prepare('PRAGMA table_info(schools)').all().map(c=>c.name);
+if(!schoolSubscriptionColumns.includes('subscription_started_at'))db.exec('ALTER TABLE schools ADD COLUMN subscription_started_at TEXT');
+if(!schoolSubscriptionColumns.includes('subscription_ends_at'))db.exec('ALTER TABLE schools ADD COLUMN subscription_ends_at TEXT');
 // Idempotent school tenant-registry migrations.
 const registrationColumns = db.prepare("PRAGMA table_info(school_registration_requests)").all().map(c => c.name);
 if (!registrationColumns.includes('approved_school_id')) db.exec("ALTER TABLE school_registration_requests ADD COLUMN approved_school_id INTEGER REFERENCES schools(id)");
@@ -256,6 +260,8 @@ for(const plan of ['Trial','Basic','Standard','Premium']) for(const mod of defau
 const defaultConfig={freeTrialEnabled:'true',trialDays:'30',approvalRequired:'true',paymentAfterTrial:'true',maintenanceMode:'false',defaultCurrency:'BDT',defaultLanguage:'bn',supportEmail:'',supportPhone:'',whatsappNumber:'',companyName:'',siteName:'School Manager',siteTagline:'',footerText:'',vatPercent:'0'};
 const seedConfig=db.prepare('INSERT OR IGNORE INTO platform_system_config(key,value) VALUES(?,?)');
 Object.entries(defaultConfig).forEach(([k,v])=>seedConfig.run(k,v));
+const platformPlanColumns=db.prepare('PRAGMA table_info(platform_plans)').all().map(x=>x.name);
+if(!platformPlanColumns.includes('duration_days'))db.exec('ALTER TABLE platform_plans ADD COLUMN duration_days INTEGER NOT NULL DEFAULT 30');
 const platformInvoiceColumns=db.prepare('PRAGMA table_info(platform_invoices)').all().map(x=>x.name);
 if(!platformInvoiceColumns.includes('subtotal'))db.exec('ALTER TABLE platform_invoices ADD COLUMN subtotal REAL NOT NULL DEFAULT 0');
 if(!platformInvoiceColumns.includes('vat_amount'))db.exec('ALTER TABLE platform_invoices ADD COLUMN vat_amount REAL NOT NULL DEFAULT 0');
@@ -578,7 +584,7 @@ app.put('/api/school-admin/settings',auth,validateBody,(req,res)=>{
 app.get('/api/platform/schools',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const status=String(req.query.status||'').trim();
   if(status&&!['trial','active','suspended','expired'].includes(status)) return fail(res,400,'Invalid school status');
-  const schoolColumns='id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,created_at,(SELECT email FROM school_admin_accounts a WHERE a.school_id=schools.id LIMIT 1) AS admin_email,EXISTS(SELECT 1 FROM school_admin_accounts a WHERE a.school_id=schools.id) AS has_admin'; const schools=status?db.prepare('SELECT '+schoolColumns+' FROM schools WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT '+schoolColumns+' FROM schools ORDER BY created_at DESC LIMIT 500').all();
+  const schoolColumns='id,name,slug,contact_name,contact_email,contact_phone,country,plan,status,trial_started_at,trial_ends_at,subscription_started_at,subscription_ends_at,created_at,(SELECT email FROM school_admin_accounts a WHERE a.school_id=schools.id LIMIT 1) AS admin_email,EXISTS(SELECT 1 FROM school_admin_accounts a WHERE a.school_id=schools.id) AS has_admin'; const schools=status?db.prepare('SELECT '+schoolColumns+' FROM schools WHERE status=? ORDER BY created_at DESC LIMIT 500').all(status):db.prepare('SELECT '+schoolColumns+' FROM schools ORDER BY created_at DESC LIMIT 500').all();
   res.json({schools});
 });
 app.patch('/api/platform/schools/:id',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
@@ -627,16 +633,16 @@ app.put('/api/platform/config',auth,allow('admin'),requirePlatformOwner,validate
   res.json({ok:true,config:Object.fromEntries(db.prepare('SELECT key,value FROM platform_system_config').all().map(x=>[x.key,x.value]))});
 });
 app.get('/api/platform/plans',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
-  const plans=db.prepare("SELECT code,name,monthly_price,currency,max_students,max_staff,features_json,active,updated_at FROM platform_plans ORDER BY CASE code WHEN 'Trial' THEN 0 WHEN 'Basic' THEN 1 WHEN 'Standard' THEN 2 ELSE 3 END").all().map(p=>({...p,active:!!p.active,features:JSON.parse(p.features_json||'[]') }));
+  const plans=db.prepare("SELECT code,name,monthly_price,currency,max_students,max_staff,duration_days,features_json,active,updated_at FROM platform_plans ORDER BY CASE code WHEN 'Trial' THEN 0 WHEN 'Basic' THEN 1 WHEN 'Standard' THEN 2 ELSE 3 END").all().map(p=>({...p,active:!!p.active,features:JSON.parse(p.features_json||'[]') }));
   res.json({plans});
 });
 app.put('/api/platform/plans/:code',auth,allow('admin'),requirePlatformOwner,validateBody,(req,res)=>{
   const code=String(req.params.code||'');if(!['Trial','Basic','Standard','Premium'].includes(code))return fail(res,400,'Unsupported plan');
-  const name=String(req.body.name||code).trim(),price=Number(req.body.monthlyPrice),currency=String(req.body.currency||'BDT').toUpperCase(),students=Number(req.body.maxStudents),staff=Number(req.body.maxStaff),active=req.body.active===false?0:1,features=Array.isArray(req.body.features)?req.body.features.map(x=>String(x).trim()).filter(Boolean).slice(0,30):[];
-  if(!name||name.length>80||!Number.isFinite(price)||price<0||price>1e9||!/^[A-Z]{3}$/.test(currency)||!Number.isInteger(students)||students<0||students>1e7||!Number.isInteger(staff)||staff<0||staff>1e6)return fail(res,400,'Valid plan name, price, currency and limits are required');
-  db.prepare('UPDATE platform_plans SET name=?,monthly_price=?,currency=?,max_students=?,max_staff=?,features_json=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE code=?').run(name,price,currency,students,staff,JSON.stringify(features),active,code);
+  const name=String(req.body.name||code).trim(),price=Number(req.body.monthlyPrice),currency=String(req.body.currency||'BDT').toUpperCase(),students=Number(req.body.maxStudents),staff=Number(req.body.maxStaff),durationDays=Number(req.body.durationDays??30),active=req.body.active===false?0:1,features=Array.isArray(req.body.features)?req.body.features.map(x=>String(x).trim()).filter(Boolean).slice(0,30):[];
+  if(!name||name.length>80||!Number.isFinite(price)||price<0||price>1e9||!/^[A-Z]{3}$/.test(currency)||!Number.isInteger(students)||students<0||students>1e7||!Number.isInteger(staff)||staff<0||staff>1e6||!Number.isInteger(durationDays)||durationDays<1||durationDays>3650)return fail(res,400,'Valid plan name, price, currency, duration and limits are required');
+  db.prepare('UPDATE platform_plans SET name=?,monthly_price=?,currency=?,max_students=?,max_staff=?,duration_days=?,features_json=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE code=?').run(name,price,currency,students,staff,durationDays,JSON.stringify(features),active,code);
   writePlatformAudit(req,'platform_plan_updated','plan',code,{name,price,currency,students,staff,active});
-  res.json({ok:true,plan:db.prepare('SELECT code,name,monthly_price,currency,max_students,max_staff,features_json,active FROM platform_plans WHERE code=?').get(code)});
+  res.json({ok:true,plan:db.prepare('SELECT code,name,monthly_price,currency,max_students,max_staff,duration_days,features_json,active FROM platform_plans WHERE code=?').get(code)});
 });
 app.get('/api/platform/country-pricing',auth,allow('admin'),requirePlatformOwner,(req,res)=>{
   const prices=db.prepare('SELECT country,plan_code,monthly_price,currency,active,updated_at FROM platform_country_prices ORDER BY country,plan_code').all().map(x=>({...x,active:!!x.active}));
