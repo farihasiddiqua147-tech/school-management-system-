@@ -317,7 +317,7 @@ function auth(req,res,next) {
     }
     if (!user || !user.active) return fail(res,401,'Account unavailable');
     if(user.role==='school_admin'){
-      const routeModules=[['/api/school-admin/students','students'],['/api/school-admin/staff','staff'],['/api/school-admin/attendance','attendance'],['/api/school-admin/classes','classes'],['/api/school-admin/subjects','classes'],['/api/school-admin/fees','fees'],['/api/school-admin/exams','exams'],['/api/school-admin/results','exams'],['/api/school-admin/notices','notices'],['/api/school-admin/library','library'],['/api/school-admin/inventory','inventory']];
+      const routeModules=[['/api/school-admin/students','students'],['/api/school-admin/staff','staff'],['/api/school-admin/attendance','attendance'],['/api/school-admin/classes','classes'],['/api/school-admin/subjects','classes'],['/api/school-admin/fees','fees'],['/api/school-admin/exams','exams'],['/api/school-admin/results','exams'],['/api/school-admin/notices','notices'],['/api/school-admin/library','library'],['/api/school-admin/inventory','inventory'],['/api/school-admin/reports','reports']];
       const moduleMatch=routeModules.find(([prefix])=>req.path===prefix||req.path.startsWith(prefix+'/'));
       if(moduleMatch){
         const school=db.prepare('SELECT plan FROM schools WHERE id=?').get(user.school_id);
