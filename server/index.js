@@ -599,6 +599,14 @@ app.patch('/api/platform/schools/:id',auth,allow('admin'),requirePlatformOwner,v
 });
 
 
+function activateSchoolSubscription(schoolId){
+  const school=db.prepare('SELECT id,plan,subscription_started_at,subscription_ends_at FROM schools WHERE id=?').get(schoolId);
+  if(!school)return false;
+  const plan=db.prepare('SELECT duration_days FROM platform_plans WHERE code=?').get(school.plan);
+  const duration=Math.max(1,Math.min(3650,Number(plan?.duration_days)||30));
+  db.prepare("UPDATE schools SET status='active',subscription_started_at=CASE WHEN subscription_ends_at IS NULL OR subscription_ends_at<=CURRENT_TIMESTAMP THEN CURRENT_TIMESTAMP ELSE COALESCE(subscription_started_at,CURRENT_TIMESTAMP) END,subscription_ends_at=datetime(CASE WHEN subscription_ends_at IS NOT NULL AND subscription_ends_at>CURRENT_TIMESTAMP THEN subscription_ends_at ELSE CURRENT_TIMESTAMP END,'+'||?||' days'),updated_at=CURRENT_TIMESTAMP WHERE id=?").run(duration,schoolId);
+  return true;
+}
 function writePlatformAudit(req,action,entityType,entityId,details={}) {
   db.prepare('INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)')
     .run(req.user?.id||null,action,entityType,String(entityId??''),JSON.stringify(details));
@@ -711,7 +719,7 @@ app.patch('/api/platform/invoices/:id',auth,allow('admin'),requirePlatformOwner,
   if(!id||!['paid','pending','overdue','cancelled','refunded'].includes(status))return fail(res,400,'Invoice id and valid status required');
   const invoice=db.prepare('SELECT * FROM platform_invoices WHERE id=?').get(id);if(!invoice)return fail(res,404,'Invoice not found');
   db.prepare('UPDATE platform_invoices SET status=?,payment_method=?,payment_reference=?,paid_at=? WHERE id=?').run(status,method||null,reference||null,status==='paid'?(invoice.paid_at||new Date().toISOString()):null,id);
-  if(status==='paid')db.prepare("UPDATE schools SET status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(invoice.school_id);
+  if(status==='paid'&&invoice.status!=='paid')activateSchoolSubscription(invoice.school_id);
   writePlatformAudit(req,'invoice_status_changed','invoice',id,{status,method,reference});
   res.json({ok:true});
 });
@@ -831,7 +839,7 @@ app.patch('/api/platform/payment-requests/:id',auth,allow('admin'),requirePlatfo
       db.prepare('UPDATE platform_payment_requests SET status=?,reviewed_by=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?').run(status,req.user.email,reviewNote,id);
       if(status==='approved') {
         db.prepare("UPDATE platform_invoices SET status='paid',payment_method=?,payment_reference=?,paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP) WHERE id=?").run(request.method,request.transaction_id,request.invoice_id);
-        db.prepare("UPDATE schools SET status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(request.school_id);
+        activateSchoolSubscription(request.school_id);
         db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(request.school_id,'payment_confirmed','payment-confirmed:'+request.invoice_id,'পেমেন্ট নিশ্চিত হয়েছে','আপনার সাবস্ক্রিপশন পেমেন্ট যাচাই করে নিশ্চিত করা হয়েছে।');
       }
     })();
