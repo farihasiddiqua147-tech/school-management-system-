@@ -676,6 +676,11 @@ app.patch('/api/platform/invoices/:id',auth,allow('admin'),requirePlatformOwner,
   writePlatformAudit(req,'invoice_status_changed','invoice',id,{status,method,reference});
   res.json({ok:true});
 });
+app.get('/api/school-admin/notifications',auth,(req,res)=>{
+  if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
+  const notifications=db.prepare('SELECT id,kind,title,message,status,created_at FROM platform_notifications WHERE school_id=? ORDER BY id DESC LIMIT 100').all(req.user.school_id);
+  res.json({notifications});
+});
 app.get('/api/school-admin/invoices',auth,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
   const invoices=db.prepare('SELECT id,invoice_no,amount,currency,status,due_date,payment_method,payment_reference,paid_at,created_at,subtotal,vat_amount,discount_amount FROM platform_invoices WHERE school_id=? ORDER BY created_at DESC LIMIT 100').all(req.user.school_id);
@@ -1426,6 +1431,24 @@ app.use('/src', express.static(path.join(publicRoot, 'src'), { dotfiles: 'deny',
 app.use('/api',(req,res)=>fail(res,404,'API endpoint not found'));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:process.env.NODE_ENV==='production'?'Internal server error':err.message});});
 
+function processSubscriptionAutomation(){
+  const expired=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at<=CURRENT_TIMESTAMP").all();
+  const expiring=db.prepare("SELECT id,name,trial_ends_at FROM schools WHERE status='trial' AND trial_ends_at>CURRENT_TIMESTAMP AND trial_ends_at<=datetime('now','+7 days')").all();
+  const overdue=db.prepare("SELECT id,school_id,invoice_no FROM platform_invoices WHERE status='pending' AND due_date IS NOT NULL AND due_date<CURRENT_DATE").all();
+  const tx=db.transaction(()=>{
+    for(const school of expired){
+      db.prepare("UPDATE schools SET status='expired',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='trial'").run(school.id);
+      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expired','trial-expired:'+school.id+':'+school.trial_ends_at,'স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে','আপনার স্কুলের ফ্রি ট্রায়াল শেষ হয়েছে। সাবস্ক্রিপশন নবায়নের জন্য পেমেন্ট জমা দিন।');
+    }
+    for(const school of expiring)db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(school.id,'trial_expiring','trial-expiring:'+school.id+':'+school.trial_ends_at,'ফ্রি ট্রায়াল শেষ হওয়ার পথে','আপনার স্কুলের ফ্রি ট্রায়াল '+school.trial_ends_at+' তারিখে শেষ হবে।');
+    for(const invoice of overdue){
+      db.prepare("UPDATE platform_invoices SET status='overdue' WHERE id=? AND status='pending'").run(invoice.id);
+      db.prepare("INSERT OR IGNORE INTO platform_notifications(school_id,kind,dedupe_key,title,message) VALUES(?,?,?,?,?)").run(invoice.school_id,'payment_overdue','payment-overdue:'+invoice.id,'সাবস্ক্রিপশন পেমেন্ট বকেয়া','ইনভয়েস '+invoice.invoice_no+'-এর পেমেন্ট বকেয়া রয়েছে।');
+    }
+  });
+  tx();
+  return {expiredTrials:expired.length,expiringTrials:expiring.length,overdueInvoices:overdue.length};
+}
 function bootstrapAdmin(){
  const email=String(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),password=String(process.env.ADMIN_PASSWORD||''),name=String(process.env.ADMIN_NAME||'School Administrator');
  if(!email||!password)return;
@@ -1434,4 +1457,7 @@ function bootstrapAdmin(){
  if(!existing){db.prepare('INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,?)').run(name,email,bcrypt.hashSync(password,12),'admin');console.log('Initial admin account created for',email);}
 }
 bootstrapAdmin();
+try { processSubscriptionAutomation(); } catch (e) { console.error('Initial subscription automation failed:',e.message); }
+const subscriptionAutomationTimer=setInterval(()=>{try { processSubscriptionAutomation(); } catch (e) { console.error('Subscription automation failed:',e.message); }},60*60*1000);
+if(typeof subscriptionAutomationTimer.unref==='function')subscriptionAutomationTimer.unref();
 app.listen(PORT,()=>console.log('School Management API listening on port '+PORT));
