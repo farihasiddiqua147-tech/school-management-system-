@@ -31,7 +31,8 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
       PLATFORM_ADMIN_EMAIL: email,
       ADMIN_PASSWORD: password,
       ADMIN_NAME: 'Test Platform Owner',
-      DATABASE_FILE: path.join(temp, 'school.sqlite')
+      DATABASE_FILE: path.join(temp, 'school.sqlite'),
+      BACKUP_DIR: path.join(temp, 'backups')
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -269,6 +270,16 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   assert.match(await csv.text(), /Test School/);
+
+  const backup = await request('/api/platform/backups', { method: 'POST', body: JSON.stringify({}) });
+  assert.equal(backup.response.status, 201);
+  assert.ok(backup.body.backup.name.endsWith('.sqlite'));
+  const backups = await request('/api/platform/backups');
+  assert.equal(backups.response.status, 200);
+  assert.ok(backups.body.backups.some(item => item.name === backup.body.backup.name));
+  const backupDownload = await fetch(base + '/api/platform/backups/' + encodeURIComponent(backup.body.backup.name) + '/download', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(backupDownload.status, 200);
+  assert.ok((await backupDownload.arrayBuffer()).byteLength > 0);
 
   await request('/api/platform/config', {
     method: 'PUT',
