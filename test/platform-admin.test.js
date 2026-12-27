@@ -181,6 +181,14 @@ test('platform super-admin SaaS controls: config, plans, invoices, support and s
     body: JSON.stringify({ status: 'approved', reviewNote: 'Test provider transaction manually verified' })
   });
   assert.equal(approvedPayment.response.status, 200);
+  const activeSchoolRecord = await request('/api/platform/schools');
+  const activeSchoolDetails = activeSchoolRecord.body.schools.find(item => item.id === schoolId);
+  assert.equal(activeSchoolDetails.status, 'active');
+  assert.ok(activeSchoolDetails.subscription_started_at);
+  assert.ok(activeSchoolDetails.subscription_ends_at);
+  const planList = await request('/api/platform/plans');
+  assert.equal(planList.response.status, 200);
+  assert.equal(planList.body.plans.find(item => item.code === 'Basic').duration_days, 30);
   const paidInvoices = await request('/api/platform/invoices');
   assert.equal(paidInvoices.body.invoices.find(item => item.id === autoPricedInvoice.body.invoiceId).status, 'paid');
   const activeSchools = await request('/api/platform/schools');
