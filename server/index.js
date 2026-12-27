@@ -1357,7 +1357,7 @@ app.post('/api/timetable',auth,allow('admin'),validateBody,(req,res)=>{
  const b=req.body,teacherId=parseId(b.teacher_id),period=Number(b.period);
  if(!teacherId||!String(b.class_name||'').trim()||!String(b.weekday||'').trim()||!Number.isInteger(period)||period<1||!String(b.subject||'').trim())return fail(res,400,'শিক্ষক, ক্লাস, দিন, পিরিয়ড ও বিষয় দিতে হবে');
  const staff=db.prepare('SELECT id,school_id FROM staff WHERE id=? AND active=1').get(teacherId);if(!staff)return fail(res,404,'সক্রিয় শিক্ষক পাওয়া যায়নি');
- try{db.prepare(`INSERT INTO timetable(school_id,class_name,weekday,period,subject,teacher_id,starts_at,ends_at,room) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(class_name,weekday,period) DO UPDATE SET school_id=excluded.school_id,subject=excluded.subject,teacher_id=excluded.teacher_id,starts_at=excluded.starts_at,ends_at=excluded.ends_at,room=excluded.room`).run(staff.school_id,String(b.class_name).trim(),String(b.weekday),period,String(b.subject).trim(),teacherId,b.starts_at||null,b.ends_at||null,b.room||null);res.json({ok:true});
+ try{db.prepare(`INSERT INTO timetable(school_id,class_name,weekday,period,subject,teacher_id,starts_at,ends_at,room) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(class_name,weekday,period) DO UPDATE SET school_id=excluded.school_id,subject=excluded.subject,teacher_id=excluded.teacher_id,starts_at=excluded.starts_at,ends_at=excluded.ends_at,room=excluded.room`).run(staff.school_id,String(b.class_name).trim(),String(b.weekday),period,String(b.subject).trim(),teacherId,b.starts_at||null,b.ends_at||null,b.room||null);res.json({ok:true});}
  catch(e){return fail(res,400,'রুটিন সংরক্ষণ করা যায়নি: '+e.message);}
 });
 
