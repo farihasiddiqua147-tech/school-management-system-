@@ -662,7 +662,7 @@ app.get('/api/school-admin/library/loans',auth,(req,res)=>{
 app.post('/api/school-admin/library/loans',auth,validateBody,(req,res)=>{
   if(req.user.role!=='school_admin')return fail(res,403,'শুধু স্কুল অ্যাডমিনের জন্য');
   const bookId=parseId(req.body.book_id),studentId=parseId(req.body.student_id),issuedOn=String(req.body.issued_on||new Date().toISOString().slice(0,10)),dueOn=String(req.body.due_on||'');
-  if(!bookId||!studentId||!dueOn||!/^\\d{4}-\\d{2}-\\d{2}$/.test(issuedOn)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(dueOn)||dueOn<issuedOn)return fail(res,400,'বই, শিক্ষার্থী ও বৈধ ইস্যু/ফেরত তারিখ দিন');
+  if(!bookId||!studentId||!dueOn||!/^\d{4}-\d{2}-\d{2}$/.test(issuedOn)||!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)||dueOn<issuedOn)return fail(res,400,'বই, শিক্ষার্থী ও বৈধ ইস্যু/ফেরত তারিখ দিন');
   const book=db.prepare('SELECT id,copies_available FROM library_books WHERE id=? AND school_id=?').get(bookId,req.user.school_id);
   const student=db.prepare('SELECT id FROM students WHERE id=? AND school_id=?').get(studentId,req.user.school_id);
   if(!book||!student)return fail(res,404,'বই বা শিক্ষার্থী এই স্কুলের নয়');
