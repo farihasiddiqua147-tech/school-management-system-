@@ -45,7 +45,7 @@ if(!staffSchoolColumns.includes('school_id')) db.exec('ALTER TABLE staff ADD COL
 db.exec('CREATE INDEX IF NOT EXISTS idx_staff_school_active ON staff(school_id,active,name)');
 db.exec(`CREATE TABLE IF NOT EXISTS school_settings (school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE, key TEXT NOT NULL, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(school_id,key))`);
 // Tenant ownership for academic and operational tables. Legacy unscoped records remain unassigned until explicitly migrated.
-for(const table of ['fees','exams','results','notices','library_books','library_loans','inventory_items']){
+for(const table of ['fees','exams','results','notices','library_books','library_loans','inventory_items','attendance','homework','timetable']){
   const cols=db.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name);
   if(!cols.includes('school_id'))db.exec('ALTER TABLE '+table+' ADD COLUMN school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE');
 }
@@ -57,6 +57,9 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_library_books_school ON library_books(school_id,title);
   CREATE INDEX IF NOT EXISTS idx_library_loans_school ON library_loans(school_id,student_id,returned_on);
   CREATE INDEX IF NOT EXISTS idx_inventory_school ON inventory_items(school_id,item_name);
+  CREATE INDEX IF NOT EXISTS idx_attendance_school_student_date ON attendance(school_id,student_id,attendance_date);
+  CREATE INDEX IF NOT EXISTS idx_homework_school_class_due ON homework(school_id,class_name,due_date);
+  CREATE INDEX IF NOT EXISTS idx_timetable_school_teacher_class ON timetable(school_id,teacher_id,class_name);
 `);
 // Idempotent fee-module migrations for existing SQLite databases.
 const feeColumns = db.prepare("PRAGMA table_info(fees)").all().map(c => c.name);
@@ -522,8 +525,8 @@ app.post('/api/school-admin/attendance/bulk',auth,validateBody,(req,res)=>{
     if(!student)return fail(res,403,'অন্য স্কুলের বা নিষ্ক্রিয় শিক্ষার্থীর উপস্থিতি পরিবর্তন করা যাবে না');
     normalized.push({studentId,status,note:String(r.note||'').trim().slice(0,500)||null});
   }
-  const save=db.prepare("INSERT INTO attendance(student_id,attendance_date,status,note,marked_by) VALUES(?,?,?,?,NULL) ON CONFLICT(student_id,attendance_date) DO UPDATE SET status=excluded.status,note=excluded.note,marked_by=NULL");
-  const tx=db.transaction(()=>normalized.forEach(r=>save.run(r.studentId,date,r.status,r.note)));
+  const save=db.prepare("INSERT INTO attendance(school_id,student_id,attendance_date,status,note,marked_by) VALUES(?,?,?,?,?,NULL) ON CONFLICT(student_id,attendance_date) DO UPDATE SET school_id=excluded.school_id,status=excluded.status,note=excluded.note,marked_by=NULL");
+  const tx=db.transaction(()=>normalized.forEach(r=>save.run(req.user.school_id,r.studentId,date,r.status,r.note)));
   tx();
   res.json({ok:true,date,saved:normalized.length});
 });
@@ -1308,47 +1311,53 @@ app.put('/api/payment-gateways/:provider', auth, allow('admin'), requirePlatform
 
 // Student self-service panel API: every query is scoped to the authenticated student's linked record.
 app.get('/api/student/me',auth,allow('student'),(req,res)=>{
- const student=db.prepare("SELECT id,student_code,name,class_name,roll,status FROM students WHERE user_id=? AND status='active'").get(req.user.id);
+ const student=db.prepare("SELECT id,school_id,student_code,name,class_name,roll,status FROM students WHERE user_id=? AND status='active'").get(req.user.id);
  if(!student)return fail(res,404,'No active student profile is linked to this login');
- const attendance=db.prepare('SELECT attendance_date,status,note FROM attendance WHERE student_id=? ORDER BY attendance_date DESC LIMIT 120').all(student.id);
- const fees=db.prepare('SELECT id,description,fee_type,billing_period,amount,paid_amount,due_date,status FROM fees WHERE student_id=? ORDER BY due_date DESC,id DESC LIMIT 200').all(student.id);
- const homework=db.prepare('SELECT id,subject,title,description,due_date FROM homework WHERE class_name=? ORDER BY due_date DESC LIMIT 100').all(student.class_name);
- const results=db.prepare('SELECT r.subject,r.marks,r.max_marks,e.name AS exam_name,e.exam_date FROM results r JOIN exams e ON e.id=r.exam_id WHERE r.student_id=? ORDER BY e.exam_date DESC,r.subject').all(student.id);
- const timetable=db.prepare('SELECT weekday,period,subject,starts_at,ends_at,room FROM timetable WHERE class_name=? ORDER BY CASE weekday WHEN "Saturday" THEN 1 WHEN "Sunday" THEN 2 WHEN "Monday" THEN 3 WHEN "Tuesday" THEN 4 WHEN "Wednesday" THEN 5 WHEN "Thursday" THEN 6 ELSE 7 END,period').all(student.class_name);
+ if(!student.school_id)return fail(res,403,'এই শিক্ষার্থী প্রোফাইলটি এখনো কোনো স্কুলের সঙ্গে নিরাপদভাবে যুক্ত করা হয়নি');
+ const attendance=db.prepare('SELECT attendance_date,status,note FROM attendance WHERE student_id=? AND school_id=? ORDER BY attendance_date DESC LIMIT 120').all(student.id,student.school_id);
+ const fees=db.prepare('SELECT id,description,fee_type,billing_period,amount,paid_amount,due_date,status FROM fees WHERE student_id=? AND school_id=? ORDER BY due_date DESC,id DESC LIMIT 200').all(student.id,student.school_id);
+ const homework=db.prepare('SELECT id,subject,title,description,due_date FROM homework WHERE class_name=? AND school_id=? ORDER BY due_date DESC LIMIT 100').all(student.class_name,student.school_id);
+ const results=db.prepare('SELECT r.subject,r.marks,r.max_marks,e.name AS exam_name,e.exam_date FROM results r JOIN exams e ON e.id=r.exam_id AND e.school_id=r.school_id WHERE r.student_id=? AND r.school_id=? ORDER BY e.exam_date DESC,r.subject').all(student.id,student.school_id);
+ const timetable=db.prepare('SELECT weekday,period,subject,starts_at,ends_at,room FROM timetable WHERE class_name=? AND school_id=? ORDER BY CASE weekday WHEN "Saturday" THEN 1 WHEN "Sunday" THEN 2 WHEN "Monday" THEN 3 WHEN "Tuesday" THEN 4 WHEN "Wednesday" THEN 5 WHEN "Thursday" THEN 6 ELSE 7 END,period').all(student.class_name,student.school_id);
  res.json({student,attendance,fees,homework,results,timetable});
 });
-
-// Teacher self-service panel API, limited to classes associated with the teacher's staff record.
 app.get('/api/teacher/me',auth,allow('teacher'),(req,res)=>{
- const staff=db.prepare('SELECT id,name,designation FROM staff WHERE user_id=? AND active=1').get(req.user.id);
+ const staff=db.prepare('SELECT id,school_id,name,designation FROM staff WHERE user_id=? AND active=1').get(req.user.id);
  if(!staff)return fail(res,404,'No active teacher profile is linked to this login');
- const classes=db.prepare('SELECT DISTINCT class_name FROM timetable WHERE teacher_id=? ORDER BY class_name').all(staff.id).map(x=>x.class_name);
- res.json({teacher:staff,classes});
+ if(!staff.school_id)return fail(res,403,'এই শিক্ষক প্রোফাইলটি এখনো কোনো স্কুলের সঙ্গে নিরাপদভাবে যুক্ত করা হয়নি');
+ const classes=db.prepare('SELECT DISTINCT class_name FROM timetable WHERE teacher_id=? AND school_id=? ORDER BY class_name').all(staff.id,staff.school_id).map(x=>x.class_name);
+ res.json({teacher:{id:staff.id,name:staff.name,designation:staff.designation},classes});
 });
-function teacherStaffId(userId){const row=db.prepare('SELECT id FROM staff WHERE user_id=? AND active=1').get(userId);return row?row.id:null;}
-function teacherClassNames(userId){const staffId=teacherStaffId(userId);return staffId?db.prepare('SELECT DISTINCT class_name FROM timetable WHERE teacher_id=? ORDER BY class_name').all(staffId).map(r=>r.class_name):[];}
+function teacherStaffRecord(userId){return db.prepare('SELECT id,school_id FROM staff WHERE user_id=? AND active=1').get(userId)||null;}
+function teacherStaffId(userId){const row=teacherStaffRecord(userId);return row?row.id:null;}
+function teacherSchoolId(userId){const row=teacherStaffRecord(userId);return row?row.school_id:null;}
+function teacherClassNames(userId){const staff=teacherStaffRecord(userId);return staff&&staff.school_id?db.prepare('SELECT DISTINCT class_name FROM timetable WHERE teacher_id=? AND school_id=? ORDER BY class_name').all(staff.id,staff.school_id).map(r=>r.class_name):[];}
 function teacherCanAccessClass(userId,className){return teacherClassNames(userId).includes(String(className||''));}
 app.get('/api/teacher/class-students',auth,allow('teacher'),(req,res)=>{
- const className=String(req.query.class_name||'');if(!teacherCanAccessClass(req.user.id,className))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
- const rows=db.prepare("SELECT id,name,class_name,roll,student_code FROM students WHERE class_name=? AND status='active' ORDER BY CAST(roll AS INTEGER),roll,name").all(className);
+ const className=String(req.query.class_name||'');
+ if(!teacherCanAccessClass(req.user.id,className))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
+ const schoolId=teacherSchoolId(req.user.id);if(!schoolId)return fail(res,403,'শিক্ষক প্রোফাইলের স্কুল নির্ধারিত নেই');
+ const rows=db.prepare("SELECT id,name,class_name,roll,student_code FROM students WHERE class_name=? AND school_id=? AND status='active' ORDER BY CAST(roll AS INTEGER),roll,name").all(className,schoolId);
  res.json({students:rows});
 });
 app.get('/api/teacher/attendance',auth,allow('teacher'),(req,res)=>{
  const className=String(req.query.class_name||''),date=String(req.query.date||new Date().toISOString().slice(0,10));
  if(!teacherCanAccessClass(req.user.id,className))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
- const rows=db.prepare('SELECT s.id,s.name,s.roll,a.status,a.note FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.attendance_date=? WHERE s.class_name=? AND s.status=\'active\' ORDER BY CAST(s.roll AS INTEGER),s.roll,s.name').all(date,className);
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
+ const schoolId=teacherSchoolId(req.user.id);if(!schoolId)return fail(res,403,'শিক্ষক প্রোফাইলের স্কুল নির্ধারিত নেই');
+ const rows=db.prepare("SELECT s.id,s.name,s.roll,a.status,a.note FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.school_id=? AND a.attendance_date=? WHERE s.class_name=? AND s.school_id=? AND s.status='active' ORDER BY CAST(s.roll AS INTEGER),s.roll,s.name").all(schoolId,date,className,schoolId);
  res.json({date,className,students:rows});
 });
 app.get('/api/teacher/timetable',auth,allow('teacher'),(req,res)=>{
  const staffId=teacherStaffId(req.user.id);if(!staffId)return fail(res,404,'শিক্ষক প্রোফাইল পাওয়া যায়নি');
- res.json({timetable:db.prepare('SELECT class_name,weekday,period,subject,starts_at,ends_at,room FROM timetable WHERE teacher_id=? ORDER BY class_name,weekday,period').all(staffId)});
+ const schoolId=teacherSchoolId(req.user.id);if(!schoolId)return fail(res,403,'শিক্ষক প্রোফাইলের স্কুল নির্ধারিত নেই');
+ res.json({timetable:db.prepare('SELECT class_name,weekday,period,subject,starts_at,ends_at,room FROM timetable WHERE teacher_id=? AND school_id=? ORDER BY class_name,weekday,period').all(staffId,schoolId)});
 });
 app.post('/api/timetable',auth,allow('admin'),validateBody,(req,res)=>{
  const b=req.body,teacherId=parseId(b.teacher_id),period=Number(b.period);
  if(!teacherId||!String(b.class_name||'').trim()||!String(b.weekday||'').trim()||!Number.isInteger(period)||period<1||!String(b.subject||'').trim())return fail(res,400,'শিক্ষক, ক্লাস, দিন, পিরিয়ড ও বিষয় দিতে হবে');
- const staff=db.prepare('SELECT id FROM staff WHERE id=? AND active=1').get(teacherId);if(!staff)return fail(res,404,'সক্রিয় শিক্ষক পাওয়া যায়নি');
- try{db.prepare(`INSERT INTO timetable(class_name,weekday,period,subject,teacher_id,starts_at,ends_at,room) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(class_name,weekday,period) DO UPDATE SET subject=excluded.subject,teacher_id=excluded.teacher_id,starts_at=excluded.starts_at,ends_at=excluded.ends_at,room=excluded.room`).run(String(b.class_name).trim(),String(b.weekday),period,String(b.subject).trim(),teacherId,b.starts_at||null,b.ends_at||null,b.room||null);res.json({ok:true});}
+ const staff=db.prepare('SELECT id,school_id FROM staff WHERE id=? AND active=1').get(teacherId);if(!staff)return fail(res,404,'সক্রিয় শিক্ষক পাওয়া যায়নি');
+ try{db.prepare(`INSERT INTO timetable(school_id,class_name,weekday,period,subject,teacher_id,starts_at,ends_at,room) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(class_name,weekday,period) DO UPDATE SET school_id=excluded.school_id,subject=excluded.subject,teacher_id=excluded.teacher_id,starts_at=excluded.starts_at,ends_at=excluded.ends_at,room=excluded.room`).run(staff.school_id,String(b.class_name).trim(),String(b.weekday),period,String(b.subject).trim(),teacherId,b.starts_at||null,b.ends_at||null,b.room||null);res.json({ok:true});
  catch(e){return fail(res,400,'রুটিন সংরক্ষণ করা যায়নি: '+e.message);}
 });
 
@@ -1424,8 +1433,8 @@ app.get('/api/attendance',auth,allow('admin','teacher','guardian','student'),(re
 });
 app.post('/api/attendance/bulk',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const {date,records}=req.body;if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date))||!Array.isArray(records)||records.length>500)return fail(res,400,'Valid date and up to 500 records required');
- const save=db.prepare("INSERT INTO attendance(student_id,attendance_date,status,note,marked_by) VALUES(?,?,?,?,?) ON CONFLICT(student_id,attendance_date) DO UPDATE SET status=excluded.status,note=excluded.note,marked_by=excluded.marked_by");
- const tx=db.transaction(()=>records.forEach(r=>{if(!parseId(r.student_id)||!['present','absent','late','leave'].includes(r.status))throw new Error('Invalid attendance record');if(req.user.role==='teacher'){const student=db.prepare('SELECT class_name FROM students WHERE id=?').get(Number(r.student_id));if(!student||!teacherCanAccessClass(req.user.id,student.class_name))throw new Error('শুধু দায়িত্বপ্রাপ্ত ক্লাসের উপস্থিতি নেওয়া যাবে');}save.run(Number(r.student_id),date,r.status,r.note||null,req.user.id)}));
+ const save=db.prepare("INSERT INTO attendance(school_id,student_id,attendance_date,status,note,marked_by) VALUES(?,?,?,?,?,?) ON CONFLICT(student_id,attendance_date) DO UPDATE SET school_id=excluded.school_id,status=excluded.status,note=excluded.note,marked_by=excluded.marked_by");
+ const tx=db.transaction(()=>records.forEach(r=>{if(!parseId(r.student_id)||!['present','absent','late','leave'].includes(r.status))throw new Error('Invalid attendance record');const student=db.prepare('SELECT class_name,school_id FROM students WHERE id=?').get(Number(r.student_id));if(!student)throw new Error('Student not found');if(req.user.role==='teacher'){const schoolId=teacherSchoolId(req.user.id);if(!schoolId||student.school_id!==schoolId||!teacherCanAccessClass(req.user.id,student.class_name))throw new Error('শুধু নিজের স্কুলের দায়িত্বপ্রাপ্ত ক্লাসের উপস্থিতি নেওয়া যাবে');}save.run(student.school_id,Number(r.student_id),date,r.status,r.note||null,req.user.id)}));
  try{tx();res.json({ok:true,saved:records.length});}catch(e){return fail(res,400,e.message);}
 });
 app.get('/api/homework',auth,(req,res)=>{
@@ -1438,8 +1447,13 @@ app.get('/api/homework',auth,(req,res)=>{
 });
 app.post('/api/homework',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const b=req.body;if(!b.class_name||!b.subject||!b.title)return fail(res,400,'Class, subject and title required');
- if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,b.class_name))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
- const x=db.prepare('INSERT INTO homework(class_name,subject,title,description,due_date,created_by) VALUES(?,?,?,?,?,?)').run(b.class_name,b.subject,b.title,b.description||null,b.due_date||null,req.user.id);
+ let schoolId=null;
+ if(req.user.role==='teacher'){
+   schoolId=teacherSchoolId(req.user.id);
+   if(!schoolId)return fail(res,403,'শিক্ষক প্রোফাইলের স্কুল নির্ধারিত নেই');
+   if(!teacherCanAccessClass(req.user.id,b.class_name))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
+ }
+ const x=db.prepare('INSERT INTO homework(school_id,class_name,subject,title,description,due_date,created_by) VALUES(?,?,?,?,?,?,?)').run(schoolId,b.class_name,b.subject,b.title,b.description||null,b.due_date||null,req.user.id);
  res.status(201).json({homework:db.prepare('SELECT * FROM homework WHERE id=?').get(x.lastInsertRowid)});
 });
 app.get('/api/exams',auth,(req,res)=>{
