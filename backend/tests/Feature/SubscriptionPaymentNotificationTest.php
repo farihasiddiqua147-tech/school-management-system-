@@ -90,6 +90,22 @@ class SubscriptionPaymentNotificationTest extends TestCase
         });
     }
 
+    public function test_payment_approval_cannot_reactivate_a_rejected_school(): void
+    {
+        [$school, $admin, $superAdmin, $payment] = $this->paymentReviewFixture('rejected-school');
+        $school->update(['status' => 'rejected']);
+
+        $this->actingAs($superAdmin, 'sanctum')
+            ->postJson('/api/super-admin/subscription-payments/'.$payment->id.'/review', [
+                'decision' => 'approve', 'review_note' => 'Reference verified',
+            ])->assertStatus(409)
+            ->assertJsonPath('message', 'A rejected school registration cannot be reactivated by payment approval.');
+
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame('rejected', $school->fresh()->status);
+        $this->assertSame('expired', $school->fresh()->subscription->status);
+    }
+
     public function test_mail_transport_failure_does_not_reverse_the_payment_review(): void
     {
         [$school, $admin, $superAdmin, $payment] = $this->paymentReviewFixture('mail-failure');
