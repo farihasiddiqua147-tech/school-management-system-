@@ -82,6 +82,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
         Route::get('/schools', [SuperAdminController::class, 'schools']);
         Route::get('/schools/pending', [SuperAdminController::class, 'pendingSchools']);
         Route::post('/schools/{school}/approve', [SuperAdminController::class, 'approveSchool']);
+        Route::post('/schools/{school}/reject', [SuperAdminController::class, 'rejectSchool']);
         Route::post('/schools/{school}/suspend', [SuperAdminController::class, 'suspendSchool']);
         Route::patch('/schools/{school}/subscription', [SuperAdminController::class, 'updateSchoolSubscription']);
     });
