@@ -17,6 +17,8 @@ use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 class PlatformManagementTest extends TestCase
@@ -104,6 +106,40 @@ class PlatformManagementTest extends TestCase
         ])->assertCreated()->assertJsonPath('data.code', 'WELCOME10');
 
         $this->assertDatabaseHas('platform_coupons', ['code' => 'WELCOME10', 'discount_value' => 10]);
+    }
+
+    public function test_super_admin_can_save_email_notification_and_public_site_settings(): void
+    {
+        $admin = $this->user(null, 'extended-settings-admin@example.test', 'super_admin');
+
+        $this->actingAs($admin, 'sanctum')->patchJson('/api/super-admin/settings', [
+            'email_settings' => ['from_name' => 'Learning Cloud', 'from_address' => 'noreply@example.test', 'reply_to' => 'support@example.test'],
+            'notification_settings' => ['email_enabled' => true, 'sms_enabled' => false, 'in_app_enabled' => true, 'registration_alerts' => true, 'payment_alerts' => false],
+            'public_site_settings' => ['site_title' => 'Learning Cloud', 'hero_title' => 'A better school day', 'hero_description' => 'School tools in one place.', 'about_text' => 'About our platform.', 'contact_url' => 'https://example.test/contact', 'show_plans' => false, 'show_registration' => true],
+        ])->assertOk()
+            ->assertJsonPath('data.email_settings.from_name', 'Learning Cloud')
+            ->assertJsonPath('data.notification_settings.payment_alerts', false)
+            ->assertJsonPath('data.public_site_settings.show_plans', false);
+
+        $this->getJson('/api/platform-info')
+            ->assertOk()
+            ->assertJsonPath('public_site_settings.hero_title', 'A better school day')
+            ->assertJsonMissingPath('email_settings.from_address');
+    }
+
+    public function test_super_admin_can_upload_app_icon_and_it_is_available_in_public_info(): void
+    {
+        Storage::fake('public');
+        $admin = $this->user(null, 'app-icon-admin@example.test', 'super_admin');
+
+        $response = $this->actingAs($admin, 'sanctum')->post('/api/super-admin/settings/branding', [
+            'app_icon' => UploadedFile::fake()->image('app-icon.png', 64, 64),
+        ]);
+
+        $response->assertOk()->assertJsonPath('data.app_icon_path', fn ($path) => is_string($path) && str_ends_with($path, '.png'));
+        $path = $response->json('data.app_icon_path');
+        Storage::disk('public')->assertExists($path);
+        $this->getJson('/api/platform-info')->assertOk()->assertJsonPath('app_icon_path', $path);
     }
 
     public function test_super_admin_can_configure_country_vat_overrides(): void
