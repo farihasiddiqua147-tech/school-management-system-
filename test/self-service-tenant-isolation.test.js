@@ -102,6 +102,10 @@ test('student and teacher self-service endpoints isolate academic data by school
     db.prepare("INSERT INTO results(school_id,exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,'Math',90,100)").run(schoolA,examA,studentA);
     db.prepare("INSERT INTO results(school_id,exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,'Math',40,100)").run(schoolB,examB,studentB);
     db.prepare("INSERT INTO school_timetable(school_id,class_name,weekday,period,subject,teacher_id,room) VALUES(?, 'Class 5','Monday',1,'Math',?,'Room A')").run(schoolA,teacherStaff);
+    db.prepare("INSERT INTO notices(school_id,title,body,audience,published) VALUES(?, 'School A notice','A-only','all',1)").run(schoolA);
+    db.prepare("INSERT INTO notices(school_id,title,body,audience,published) VALUES(?, 'School B notice','B-only','all',1)").run(schoolB);
+    db.prepare("INSERT INTO library_books(school_id,isbn,title,author,category,copies_total,copies_available) VALUES(?,NULL,'School A book','Author A','Textbook',1,1)").run(schoolA);
+    db.prepare("INSERT INTO library_books(school_id,isbn,title,author,category,copies_total,copies_available) VALUES(?,NULL,'School B book','Author B','Textbook',1,1)").run(schoolB);
   } finally {
     db.close();
   }
@@ -155,4 +159,31 @@ test('student and teacher self-service endpoints isolate academic data by school
     body: JSON.stringify({ date: today, records: [{ student_id: 2, status: 'present' }] })
   }, teacherTokenA);
   assert.equal(crossSchoolAttendance.response.status, 400);
+
+  const studentHomework = await request('/api/homework', {}, studentTokenA);
+  assert.deepEqual(studentHomework.body.homework.map(row => row.title), ['School A homework']);
+  const studentExams = await request('/api/exams', {}, studentTokenA);
+  assert.deepEqual(studentExams.body.exams.map(row => row.name), ['School A exam']);
+  const studentResults = await request('/api/results', {}, studentTokenA);
+  assert.deepEqual(studentResults.body.results.map(row => row.exam_name), ['School A exam']);
+  const studentNotices = await request('/api/notices', {}, studentTokenA);
+  assert.deepEqual(studentNotices.body.notices.map(row => row.title), ['School A notice']);
+  const studentBooks = await request('/api/library/books', {}, studentTokenA);
+  assert.deepEqual(studentBooks.body.books.map(row => row.title), ['School A book']);
+
+  const studentBHomework = await request('/api/homework', {}, studentTokenB);
+  assert.deepEqual(studentBHomework.body.homework.map(row => row.title), ['School B homework']);
+  const studentBExams = await request('/api/exams', {}, studentTokenB);
+  assert.deepEqual(studentBExams.body.exams.map(row => row.name), ['School B exam']);
+  const studentBResults = await request('/api/results', {}, studentTokenB);
+  assert.deepEqual(studentBResults.body.results.map(row => row.exam_name), ['School B exam']);
+  const studentBNotices = await request('/api/notices', {}, studentTokenB);
+  assert.deepEqual(studentBNotices.body.notices.map(row => row.title), ['School B notice']);
+  const studentBBooks = await request('/api/library/books', {}, studentTokenB);
+  assert.deepEqual(studentBBooks.body.books.map(row => row.title), ['School B book']);
+
+  const teacherHomework = await request('/api/homework', {}, teacherTokenA);
+  assert.deepEqual(teacherHomework.body.homework.map(row => row.title), ['School A homework']);
+  const teacherExams = await request('/api/exams', {}, teacherTokenA);
+  assert.deepEqual(teacherExams.body.exams.map(row => row.name), ['School A exam']);
 });

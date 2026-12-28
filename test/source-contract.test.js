@@ -64,10 +64,15 @@ test('marksheet GPA is zero when any subject is failed', () => {
 
 test('teacher reads for homework, exams, attendance and results are scoped to assigned classes', () => {
   const server = read('server/index.js');
-  assert.match(server, /app\.get\('\/api\/homework',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
-  assert.match(server, /app\.get\('\/api\/exams',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
-  assert.match(server, /app\.get\('\/api\/attendance',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
-  assert.match(server, /app\.get\('\/api\/results',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
+  for (const route of ['/api/homework', '/api/exams', '/api/attendance', '/api/results']) {
+    const start = server.indexOf("app.get('" + route + "'");
+    const next = server.indexOf("\napp.", start + 1);
+    assert.ok(start >= 0 && next > start, route + ' read route exists');
+    const block = server.slice(start, next);
+    assert.match(block, /teacherSchoolId\(req\.user\.id\)/);
+    assert.match(block, /teacherClassNames\(req\.user\.id\)/);
+    assert.match(block, /school_id/);
+  }
   assert.match(server, /এই শিক্ষার্থীর মার্কশিট দেখার অনুমতি নেই/);
 });
 
@@ -88,7 +93,8 @@ test('student and guardian homework and exam lists are restricted to linked clas
 test('notices are filtered by the authenticated role and validate audience values', () => {
   const server = read('server/index.js');
   assert.match(server, /WHERE published=1 AND \(audience='all' OR audience=\?\)/);
-  assert.match(server, /\.all\(req\.user\.role\)/);
+  assert.match(server, /args=\[req\.user\.role\]/);
+  assert.match(server, /school_id IS NOT NULL/);
   assert.match(server, /\['all','admin','teacher','student','guardian','accountant'\]\.includes\(audience\)/);
   assert.match(server, /title\.length>200\|\|body\.length>10000/);
 });
@@ -98,10 +104,10 @@ test('library catalogue and loan APIs enforce roles, availability, class access,
   const server = read('server/index.js');
   assert.match(server, /app\.get\('\/api\/library\/books',auth,allow\('admin','teacher','student','guardian'\)/);
   assert.match(server, /app\.post\('\/api\/library\/books',auth,allow\('admin'\)/);
-  assert.match(server, /copies_available=copies_available-1 WHERE id=\? AND copies_available>0/);
+  assert.match(server, /copies_available=copies_available-1 WHERE id=\? AND school_id=\? AND copies_available>0/);
   assert.match(server, /teacherCanAccessClass\(req\.user\.id,student\.class_name\)/);
   assert.match(server, /app\.post\('\/api\/library\/loans\/:id\/return',auth,allow\('admin','teacher'\)/);
-  assert.match(server, /WHERE id=\? AND returned_on IS NULL/);
+  assert.match(server, /WHERE id=\? AND school_id=\? AND returned_on IS NULL/);
   assert.match(server, /copies_available=MIN\(copies_total,copies_available\+1\)/);
   assert.match(server, /req\.user\.role==='guardian'/);
 });
