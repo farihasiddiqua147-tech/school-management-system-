@@ -43,7 +43,7 @@ class SubscriptionPaymentReviewed extends Notification
             $mail->line('Review note: '.$this->reviewNote);
         }
 
-        return $mail->line('This is an automated subscription review notification.');
+        $replyTo = PlatformSetting::query()->first()?->email_settings['reply_to'] ?? null;\n        if ($replyTo) { $mail->replyTo($replyTo); }\n        return $mail->line('This is an automated subscription review notification.');
     }
 
     public function toArray(object $notifiable): array
