@@ -57,7 +57,7 @@ class SuperAdminController extends Controller
                 'rejected' => School::where('status', 'rejected')->count(),
             ],
             'subscribers' => [
-                'total' => Subscription::whereIn('status', ['trial', 'active', 'expired', 'suspended'])->distinct('school_id')->count('school_id'),
+                'total' => Subscription::query()->distinct('school_id')->count('school_id'),
                 'active' => Subscription::where('status', 'active')->distinct('school_id')->count('school_id'),
                 'trial' => Subscription::where('status', 'trial')->distinct('school_id')->count('school_id'),
             ],
