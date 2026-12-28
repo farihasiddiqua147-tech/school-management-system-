@@ -22,6 +22,8 @@
 <div class="stats">
 <div class="card stat"><div class="muted">Pending schools</div><div id="pending-count" class="number">—</div></div>
 <div class="card stat"><div class="muted">Active schools</div><div id="active-count" class="number">—</div><small class="muted">Currently approved</small></div>
+<div class="card stat"><div class="muted">Active subscribers</div><div id="subscriber-count" class="number">—</div></div>
+<div class="card stat"><div class="muted">Approved revenue by currency</div><div id="revenue-count" class="number" style="font-size:18px">—</div></div>
 <div class="card stat"><div class="muted">Suspended schools</div><div id="suspended-count" class="number">—</div><small class="muted">Records are retained</small></div>
 <div class="card stat"><div class="muted">Trial subscriptions</div><div id="trial-count" class="number">—</div></div>
 <div class="card stat"><div class="muted">Expiring in 7 days</div><div id="expiring-count" class="number">—</div></div>
@@ -136,7 +138,7 @@ try{
 const params=new URLSearchParams();const search=document.getElementById('school-search')?.value?.trim();const status=document.getElementById('school-status-filter')?.value;if(search)params.set('search',search);if(status)params.set('status',status);const query=params.toString();const [overview,data]=await Promise.all([api('/super-admin/overview'),api('/super-admin/schools'+(query?'?'+query:''))]);
 const schools=data.data?.data||[];
 document.getElementById('pending-count').textContent=overview.schools?.pending??0;
-document.getElementById('active-count').textContent=overview.schools?.active??0;
+document.getElementById('active-count').textContent=overview.schools?.active??0;document.getElementById('subscriber-count').textContent=overview.subscribers??0;document.getElementById('revenue-count').innerHTML=(overview.revenue_by_currency||[]).map(x=>escapeHtml(x.currency)+': '+escapeHtml(Number(x.amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}))).join('<br>')||'0';
 document.getElementById('suspended-count').textContent=overview.schools?.suspended??0;document.getElementById('trial-count').textContent=overview.subscriptions?.trial??0;document.getElementById('expiring-count').textContent=overview.subscriptions?.expiring_7_days??0;document.getElementById('pending-payment-count').textContent=overview.subscriptions?.pending_payments??0;document.getElementById('open-ticket-count').textContent=overview.subscriptions?.open_support_tickets??0;document.getElementById('open-alert-count').textContent=overview.subscriptions?.open_security_alerts??0;document.getElementById('pending-verification-count').textContent=overview.subscriptions?.pending_identity_verifications??0;
 document.getElementById('school-rows').innerHTML=schools.map(s=>{
 const sub=s.subscription||{};
