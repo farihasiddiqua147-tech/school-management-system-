@@ -36,6 +36,7 @@
 <div class="card stat"><div class="muted">Security alerts</div><div id="open-alert-count" class="number">—</div></div>
 <div class="card stat"><div class="muted">Verification pending</div><div id="pending-verification-count" class="number">—</div></div>
 </div>
+<section class="card" style="margin-bottom:16px"><div class="section-head"><div><h2 style="margin-bottom:3px">Recent registrations</h2><div class="muted">The five newest school registration requests.</div></div></div><div class="table-wrap"><table><thead><tr><th>School</th><th>Email</th><th>Status</th><th>Country</th><th>Registered</th></tr></thead><tbody id="recent-registration-rows"></tbody></table></div><div id="recent-registration-empty" class="empty hidden">No registrations yet.</div></section>
 <section class="card"><div class="section-head"><div><h2 style="margin-bottom:3px">School registrations & access</h2><div class="muted">Approve pending schools, or suspend active access without deleting records.</div></div><div class="actions"><input id="school-search" placeholder="Search school or email"><select id="school-status-filter"><option value="">All statuses</option><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option></select><button id="search-schools" class="secondary">Search</button></div></div><div id="message" class="notice" role="status"></div><div class="table-wrap"><table><thead><tr><th>School</th><th>Owner / Email</th><th>Plan</th><th>Requested</th><th>Actions</th></tr></thead><tbody id="school-rows"></tbody></table></div><div id="empty" class="empty hidden">No pending registrations found.</div></section>
 <section class="card" style="margin-top:16px"><div class="section-head"><div><h2 style="margin-bottom:3px">Subscription plans</h2><div class="muted">Create plans, edit module limits and set country-specific prices.</div></div></div>
 <form id="plan-create-form"><div class="settings-grid">
@@ -157,7 +158,7 @@ const adminTranslations={
 'Sign in to review school registrations and subscriptions.':'স্কুল নিবন্ধন ও সাবস্ক্রিপশন পর্যালোচনা করতে লগইন করুন।',
 'Admin email':'অ্যাডমিন ইমেইল','Password':'পাসওয়ার্ড','Sign in':'লগইন',
 'Admin credentials must be configured securely on the server. Do not use a public or shared password.':'অ্যাডমিনের লগইন তথ্য সার্ভারে নিরাপদভাবে সেট করতে হবে। সবার ব্যবহারের পাসওয়ার্ড ব্যবহার করবেন না।',
-'Platform overview':'প্ল্যাটফর্মের সারসংক্ষেপ','Review new schools and control access without deleting school records.':'নতুন স্কুল পর্যালোচনা করুন এবং রেকর্ড মুছে না ফেলে অ্যাক্সেস নিয়ন্ত্রণ করুন।',
+'Platform overview':'প্ল্যাটফর্মের সারসংক্ষেপ','Review new schools and control access without deleting school records.':'নতুন স্কুল পর্যালোচনা করুন এবং রেকর্ড মুছে না ফেলে অ্যাক্সেস নিয়ন্ত্রণ করুন।',,'Recent registrations':'সাম্প্রতিক নিবন্ধন','The five newest school registration requests.':'সর্বশেষ পাঁচটি স্কুল নিবন্ধনের অনুরোধ।','No registrations yet.':'এখনো কোনো নিবন্ধন নেই.'
 'Refresh list':'তালিকা রিফ্রেশ','Pending schools':'অনুমোদনের অপেক্ষায়','Active schools':'সক্রিয় স্কুল','Currently approved':'বর্তমানে অনুমোদিত',
 'Suspended schools':'স্থগিত স্কুল','Records are retained':'রেকর্ড সংরক্ষিত থাকে','Trial subscriptions':'ট্রায়াল সাবস্ক্রিপশন',
 'Expiring in 7 days':'৭ দিনের মধ্যে মেয়াদ শেষ','Pending payments':'পেমেন্ট অনুমোদনের অপেক্ষায়','Open support tickets':'খোলা সাপোর্ট টিকিট',
@@ -289,6 +290,9 @@ msg('message','Loading schools…');document.getElementById('school-rows').inner
 try{
 const params=new URLSearchParams();const search=document.getElementById('school-search')?.value?.trim();const status=document.getElementById('school-status-filter')?.value;if(search)params.set('search',search);if(status)params.set('status',status);const query=params.toString();const [overview,data]=await Promise.all([api('/super-admin/overview'),api('/super-admin/schools'+(query?'?'+query:''))]);
 const schools=data.data?.data||[];
+const recentRows=overview.recent_registrations||[];
+document.getElementById('recent-registration-rows').innerHTML=recentRows.map(s=>'<tr><td><strong>'+escapeHtml(s.name)+'</strong></td><td>'+escapeHtml(s.email)+'</td><td><span class="pill">'+escapeHtml(s.status)+'</span></td><td>'+escapeHtml(s.country_code||'—')+'</td><td>'+escapeHtml(s.created_at?new Date(s.created_at).toLocaleString():'—')+'</td></tr>').join('');
+document.getElementById('recent-registration-empty').classList.toggle('hidden',recentRows.length>0);
 document.getElementById('total-school-count').textContent=overview.schools?.total??0;
 document.getElementById('total-subscriber-count').textContent=overview.subscribers?.total??0;
 document.getElementById('active-subscriber-count').textContent=overview.subscribers?.active??0;
