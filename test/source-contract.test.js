@@ -64,10 +64,10 @@ test('marksheet GPA is zero when any subject is failed', () => {
 
 test('teacher reads for homework, exams, attendance and results are scoped to assigned classes', () => {
   const server = read('server/index.js');
-  assert.match(server, /app\.get\('\/api\/homework',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
-  assert.match(server, /app\.get\('\/api\/exams',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
-  assert.match(server, /app\.get\('\/api\/attendance',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
-  assert.match(server, /app\.get\('\/api\/results',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const classes=teacherClassNames\(req\.user\.id\)/);
+  assert.match(server, /app\.get\('\/api\/homework',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const schoolId=teacherSchoolId\(req\.user\.id\),classes=teacherClassNames\(req\.user\.id\)/);
+  assert.match(server, /app\.get\('\/api\/exams',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const schoolId=teacherSchoolId\(req\.user\.id\),classes=teacherClassNames\(req\.user\.id\)/);
+  assert.match(server, /app\.get\('\/api\/attendance',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const schoolId=teacherSchoolId\(req\.user\.id\),classes=teacherClassNames\(req\.user\.id\)/);
+  assert.match(server, /app\.get\('\/api\/results',[ \s\S]*?if\(req\.user\.role==='teacher'\)\{const schoolId=teacherSchoolId\(req\.user\.id\),classes=teacherClassNames\(req\.user\.id\)/);
   assert.match(server, /এই শিক্ষার্থীর মার্কশিট দেখার অনুমতি নেই/);
 });
 
