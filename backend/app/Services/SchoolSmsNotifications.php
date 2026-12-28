@@ -46,7 +46,12 @@ class SchoolSmsNotifications
             return;
         }
 
-        $options = PlatformSetting::query()->first()?->notification_settings ?? [];
+        try {
+            $options = PlatformSetting::query()->first()?->notification_settings ?? [];
+        } catch (Throwable) {
+            // Keep SMS delivery backward-compatible before platform settings are migrated.
+            $options = [];
+        }
         if (($options['sms_enabled'] ?? true) !== true) {
             return;
         }
