@@ -2,9 +2,11 @@
 
 namespace App\Notifications;
 
+use App\Models\PlatformSetting;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Throwable;
 
 class SubscriptionPaymentReviewed extends Notification
 {
@@ -21,7 +23,19 @@ class SubscriptionPaymentReviewed extends Notification
 
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        try {
+            $options = PlatformSetting::query()->first()?->notification_settings ?? [];
+            $channels = [];
+            if (($options['email_enabled'] ?? true) && ($options['payment_alerts'] ?? true)) {
+                $channels[] = 'mail';
+            }
+            if ($options['in_app_enabled'] ?? true) {
+                $channels[] = 'database';
+            }
+            return $channels;
+        } catch (Throwable) {
+            return ['mail'];
+        }
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -43,7 +57,12 @@ class SubscriptionPaymentReviewed extends Notification
             $mail->line('Review note: '.$this->reviewNote);
         }
 
-        $replyTo = PlatformSetting::query()->first()?->email_settings['reply_to'] ?? null;\n        if ($replyTo) { $mail->replyTo($replyTo); }\n        return $mail->line('This is an automated subscription review notification.');
+        $replyTo = PlatformSetting::query()->first()?->email_settings['reply_to'] ?? null;
+        if ($replyTo) {
+            $mail->replyTo($replyTo);
+        }
+
+        return $mail->line('This is an automated subscription review notification.');
     }
 
     public function toArray(object $notifiable): array
