@@ -26,14 +26,10 @@ class SchoolStatusChanged extends Notification
         $approved = $this->status === 'approved';
 
         $mail = (new MailMessage)
-            ->subject($approved ? 'Your school account has been approved' : 'Your school account has been suspended')
+            ->subject(match ($this->status) { 'approved' => 'Your school account has been approved', 'rejected' => 'Your school registration was not approved', default => 'Your school account has been suspended' })
             ->greeting('Hello '.($notifiable->name ?: 'School Administrator').',')
-            ->line($approved
-                ? 'Your school, '.$this->schoolName.', has been approved on the school management platform.'
-                : 'Access to '.$this->schoolName.' has been suspended by the platform administrator.')
-            ->line($approved
-                ? 'Your 30-day trial has started. You can now sign in and configure your school.'
-                : 'Your school records have not been deleted. Please contact platform support if you believe this action was made in error.');
+            ->line(match ($this->status) { 'approved' => 'Your school, '.$this->schoolName.', has been approved on the school management platform.', 'rejected' => 'The registration for '.$this->schoolName.' was not approved by the platform administrator.', default => 'Access to '.$this->schoolName.' has been suspended by the platform administrator.' })
+            ->line(match ($this->status) { 'approved' => 'Your 30-day trial has started. You can now sign in and configure your school.', 'rejected' => 'Reason: '.($this->details ?? 'Please contact platform support for more information.'), default => 'Your school records have not been deleted. Please contact platform support if you believe this action was made in error.' });
 
         if ($this->details) {
             $mail->line($this->details);
