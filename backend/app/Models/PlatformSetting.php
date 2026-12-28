@@ -10,7 +10,8 @@ class PlatformSetting extends Model
     protected $fillable = [
         'product_name', 'company_name', 'support_email', 'whatsapp_support_phone',
         'default_locale', 'default_currency', 'logo_path', 'favicon_path',
-        'maintenance_mode', 'payment_methods', 'country_pricing', 'banner_path', 'primary_color', 'tagline', 'footer_text', 'vat_rate', 'bkash_merchant_number', 'bank_payment_instructions', 'country_vat_rates',
+        'maintenance_mode', 'payment_methods', 'country_pricing', 'banner_path', 'app_icon_path', 'primary_color', 'tagline', 'footer_text', 'vat_rate', 'bkash_merchant_number', 'bank_payment_instructions', 'country_vat_rates',
+        'email_settings', 'notification_settings', 'public_site_settings',
     ];
 
     protected function casts(): array
@@ -21,6 +22,9 @@ class PlatformSetting extends Model
             'payment_methods' => 'array',
             'country_pricing' => 'array',
             'country_vat_rates' => 'array',
+            'email_settings' => 'array',
+            'notification_settings' => 'array',
+            'public_site_settings' => 'array',
         ];
     }
 
