@@ -42,8 +42,15 @@ class SchoolRecordController extends Controller
         $scheme = $request->user()->school->grading_scheme ?: $defaultScheme;
         $band = collect($scheme)->first(fn ($item) => $percentage >= (float) $item['min'] && $percentage <= (float) $item['max']);
         $data['payload']['percentage'] = $percentage;
-        if (!array_key_exists('grade', $data['payload']) && $band) $data['payload']['grade'] = $band['grade'];
-        if (!array_key_exists('gpa', $data['payload']) && $band) $data['payload']['gpa'] = (float) $band['gpa'];
+        // Grades and GPA are derived from the school's grading scheme. Never trust
+        // client-supplied values, otherwise a user could submit full marks with an F
+        // (or low marks with an A+) and corrupt reports and transcripts.
+        if ($band) {
+            $data['payload']['grade'] = $band['grade'];
+            $data['payload']['gpa'] = (float) $band['gpa'];
+        } else {
+            unset($data['payload']['grade'], $data['payload']['gpa']);
+        }
     }
 
 
