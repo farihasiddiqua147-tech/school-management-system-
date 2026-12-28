@@ -44,7 +44,7 @@ class SchoolStatusChanged extends Notification
             $mail->line($this->details);
         }
 
-        return $mail->line('This is an automated account-status notification.');
+        $replyTo = PlatformSetting::query()->first()?->email_settings['reply_to'] ?? null;\n        if ($replyTo) { $mail->replyTo($replyTo); }\n        return $mail->line('This is an automated account-status notification.');
     }
 
     public function toArray(object $notifiable): array
