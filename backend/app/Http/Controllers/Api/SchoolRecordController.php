@@ -381,10 +381,10 @@ class SchoolRecordController extends Controller
                 $attendanceDate = $data['record_date'] ?? $record->record_date?->toDateString() ?? now()->toDateString();
                 $duplicate = SchoolRecord::where('school_id', $schoolId)
                     ->where('module', 'attendance')
-                    ->where('record_date', $attendanceDate)
-                    ->where('payload->student_id', $studentId)
+                    ->whereDate('record_date', $attendanceDate)
                     ->where('id', '!=', $record->id)
-                    ->exists();
+                    ->get(['payload'])
+                    ->contains(fn (SchoolRecord $attendance): bool => (int) data_get($attendance->payload, 'student_id') === $studentId);
                 abort_if($duplicate, 409, 'Attendance dates must be unique per student.');
                 $data['record_date'] = $attendanceDate;
                 $record->update($data);
