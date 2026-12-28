@@ -14,7 +14,7 @@ class SchoolRejectionTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_super_admin_can_reject_pending_school_with_a_reason(): void
+    private function createPendingSchool(): School
     {
         $plan = Plan::create([
             'name' => 'Basic',
@@ -37,22 +37,31 @@ class SchoolRejectionTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $subscription = Subscription::create([
+        Subscription::create([
             'school_id' => $school->id,
             'plan_id' => $plan->id,
-            'status' => 'trial',
-            'starts_at' => null,
-            'trial_ends_at' => null,
+            'status' => 'pending_approval',
         ]);
 
-        $admin = User::create([
+        return $school;
+    }
+
+    private function createSuperAdmin(string $email): User
+    {
+        return User::create([
             'school_id' => null,
             'name' => 'Platform Admin',
-            'email' => 'platform-admin@example.test',
+            'email' => $email,
             'password' => Hash::make('StrongPassword123!'),
             'role' => 'super_admin',
             'is_active' => true,
         ]);
+    }
+
+    public function test_super_admin_can_reject_pending_school_with_a_reason(): void
+    {
+        $school = $this->createPendingSchool();
+        $admin = $this->createSuperAdmin('platform-admin@example.test');
 
         $this->actingAs($admin, 'sanctum')
             ->postJson('/api/super-admin/schools/'.$school->id.'/reject', [
@@ -66,7 +75,7 @@ class SchoolRejectionTest extends TestCase
             'status' => 'rejected',
         ]);
         $this->assertDatabaseHas('subscriptions', [
-            'id' => $subscription->id,
+            'school_id' => $school->id,
             'status' => 'suspended',
         ]);
         $this->assertDatabaseHas('platform_audit_logs', [
@@ -76,19 +85,13 @@ class SchoolRejectionTest extends TestCase
         ]);
     }
 
-    public function test_school_rejection_requires_a_reason_and_only_accepts_pending_schools(): void
+    public function test_school_rejection_requires_a_reason(): void
     {
-        $admin = User::create([
-            'school_id' => null,
-            'name' => 'Platform Admin',
-            'email' => 'platform-admin2@example.test',
-            'password' => Hash::make('StrongPassword123!'),
-            'role' => 'super_admin',
-            'is_active' => true,
-        ]);
+        $school = $this->createPendingSchool();
+        $admin = $this->createSuperAdmin('platform-admin2@example.test');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/api/super-admin/schools/999/reject', [])
+            ->postJson('/api/super-admin/schools/'.$school->id.'/reject', [])
             ->assertUnprocessable();
     }
 }
