@@ -10,14 +10,15 @@ This checklist is for the separate Laravel migration service. It does not deploy
 - [ ] Decide the final service hostname and configure a real SMTP provider. Password reset and account notifications cannot be verified with the local log mail driver.
 - [ ] Generate a unique Laravel APP_KEY and a unique Super Admin password of at least 16 characters. Store secrets only in the hosting provider's environment settings.
 
-## Render web service settings
+## Hosting requirements (provider-neutral; verify before deployment)
 
-- [ ] Create a new Docker web service for the Laravel app.
-- [ ] Root directory: backend.
-- [ ] Dockerfile path: ./Dockerfile relative to the backend root.
-- [ ] Build/deploy from saas-laravel-migration only after reviewing the CI results.
-- [ ] Attach a persistent disk at /var/www/html/storage/app/public for school logos, covers, and uploaded branding.
-- [ ] Keep the existing Node.js service and root Render Blueprint unchanged until rollback has been reviewed.
+- [ ] Use a separate PHP/Laravel-capable service and a separate managed PostgreSQL database; do not assume a Node-only hosting service can run Laravel.
+- [ ] Build from the `backend/` directory using its Dockerfile, or follow the provider's documented PHP container workflow.
+- [ ] Confirm the selected provider supports PHP 8.3, Composer, PostgreSQL connections, HTTPS, scheduled commands, and persistent/object storage for uploads before choosing it.
+- [ ] Build/deploy from `saas-laravel-migration` only after reviewing the CI results.
+- [ ] Configure persistent or object storage for school logos, covers, and uploaded branding.
+- [ ] Keep the existing Node.js service and its database unchanged until rollback and data mapping have been reviewed.
+- [ ] If using EthioDeploy, first verify that the current account/service supports the required Laravel container, persistent uploads, and scheduler. Do not assume support or replace the current live Node.js service.
 
 Configure these environment variables in the new service:
 
@@ -36,8 +37,8 @@ The container entrypoint runs migrations and seeds plans/Super Admin on startup.
 
 ## Scheduler
 
-- [ ] Create a separate Render Cron Job with the same Laravel environment and database.
-- [ ] Run cd backend && php artisan schedule:run every minute, or configure the cron service root directory to backend and command php artisan schedule:run.
+- [ ] Create a separate scheduled/cron task on the chosen host with the same Laravel environment and database.
+- [ ] Run `php artisan schedule:run` every minute from the Laravel `backend/` directory, using the provider's documented scheduler mechanism.
 - [ ] Verify the scheduler invokes schools:expire-subscriptions and inspect logs after an expiry test in staging.
 
 ## Staging acceptance checks
