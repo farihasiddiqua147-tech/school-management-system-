@@ -101,6 +101,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
         Route::post('/schools/{school}/approve', [SuperAdminController::class, 'approveSchool']);
         Route::post('/schools/{school}/reject', [SuperAdminController::class, 'rejectSchool']);
         Route::post('/schools/{school}/suspend', [SuperAdminController::class, 'suspendSchool']);
+        Route::post('/schools/{school}/reactivate', [SuperAdminController::class, 'reactivateSchool']);
         Route::patch('/schools/{school}/subscription', [SuperAdminController::class, 'updateSchoolSubscription']);
     });
 });
