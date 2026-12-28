@@ -8,6 +8,7 @@ use App\Models\PlatformAuditLog;
 use App\Models\PlatformSecurityAlert;
 use App\Models\School;
 use App\Models\Subscription;
+use App\Models\SubscriptionPaymentRequest;
 use App\Models\User;
 use App\Notifications\SchoolStatusChanged;
 use Illuminate\Support\Facades\Log;
@@ -50,7 +51,7 @@ class SuperAdminController extends Controller
             'subscribers' => Subscription::where('status', 'active')->count(),
             // Revenue is grouped by currency. Adding USD, BDT, and other
             // currencies into one number would produce a misleading total.
-            'revenue_by_currency' => \\App\\Models\\SubscriptionPaymentRequest::query()
+            'revenue_by_currency' => SubscriptionPaymentRequest::query()
                 ->where('status', 'approved')
                 ->select('currency', DB::raw('SUM(amount) as total_amount'))
                 ->groupBy('currency')
