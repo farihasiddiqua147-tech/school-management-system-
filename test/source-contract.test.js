@@ -66,7 +66,7 @@ test('teacher reads for homework, exams, attendance and results are scoped to as
   const server = read('server/index.js');
   for (const route of ['/api/homework', '/api/exams', '/api/attendance', '/api/results']) {
     const start = server.indexOf("app.get('" + route + "'");
-    const next = server.indexOf("\\napp.", start + 1);
+    const next = server.indexOf("\napp.", start + 1);
     assert.ok(start >= 0 && next > start, route + ' read route exists');
     const block = server.slice(start, next);
     assert.match(block, /teacherSchoolId\\(req\\.user\\.id\\)/);
