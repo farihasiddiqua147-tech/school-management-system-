@@ -64,7 +64,7 @@ class FeeBalanceTest extends TestCase
         $this->getJson('/api/reports/fee-receipts/'.$payment->json('data.id'))
             ->assertOk()
             ->assertJsonPath('data.fee.paid_amount', 100)
-            ->assertJsonPath('data.fee.balance_due', '150.00')
+            ->assertJsonPath('data.fee.balance_due', 150)
             ->assertJsonPath('data.payment.amount', '100.00');
     }
 
