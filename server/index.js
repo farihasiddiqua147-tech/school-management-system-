@@ -1580,12 +1580,13 @@ app.post('/api/results',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const pair=db.prepare('SELECT e.class_name,e.school_id exam_school,s.class_name student_class,s.school_id student_school FROM exams e JOIN students s ON s.id=? WHERE e.id=?').get(studentId,examId);
  if(!pair)return fail(res,404,'Exam or student not found');
  if(pair.class_name!==pair.student_class)return fail(res,400,'Exam and student must belong to the same class');
- if(!pair.exam_school||pair.exam_school!==pair.student_school)return fail(res,403,'পরীক্ষা ও শিক্ষার্থী একই স্কুলের হতে হবে');
+ const legacyUnassigned=req.user.role==='admin'&&!req.user.school_id&&!pair.exam_school&&!pair.student_school;
+ if(!legacyUnassigned&&(!pair.exam_school||pair.exam_school!==pair.student_school))return fail(res,403,'পরীক্ষা ও শিক্ষার্থী একই স্কুলের হতে হবে');
  if(req.user.role==='teacher'){
   const schoolId=teacherSchoolId(req.user.id);
   if(!schoolId||pair.exam_school!==schoolId||!teacherCanAccessClass(req.user.id,pair.class_name))return fail(res,403,'এই শিক্ষার্থীর ফলাফল সম্পাদনার অনুমতি নেই');
  }else if(req.user.role==='admin'&&req.user.school_id&&pair.exam_school!==req.user.school_id)return fail(res,403,'অন্য স্কুলের ফলাফল সম্পাদনার অনুমতি নেই');
- db.prepare('INSERT INTO results(school_id,exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET school_id=excluded.school_id,marks=excluded.marks,max_marks=excluded.max_marks').run(pair.exam_school,examId,studentId,subject,marks,maxMarks);
+ db.prepare('INSERT INTO results(school_id,exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET school_id=excluded.school_id,marks=excluded.marks,max_marks=excluded.max_marks').run(pair.exam_school||null,examId,studentId,subject,marks,maxMarks);
  res.json({ok:true});
 });
 app.get('/api/results',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
