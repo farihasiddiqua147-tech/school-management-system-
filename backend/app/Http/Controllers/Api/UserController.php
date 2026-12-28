@@ -60,6 +60,18 @@ class UserController extends Controller
         if ($data['role'] === 'student' && empty($data['student_id'])) {
             return response()->json(['message' => 'Link a student account to an existing student record.', 'errors' => ['student_id' => ['Student record is required for student accounts.']]], 422);
         }
+        if ($data['role'] === 'student' && !empty($data['student_id'])) {
+            $studentIsActive = \App\Models\Student::where('school_id', $schoolId)
+                ->whereKey($data['student_id'])
+                ->where('status', 'active')
+                ->exists();
+            if (!$studentIsActive) {
+                return response()->json([
+                    'message' => 'A student login can only be created for an active student record.',
+                    'errors' => ['student_id' => ['Reactivate the student record before creating a login.']],
+                ], 422);
+            }
+        }
         if ($data['role'] === 'guardian' && empty($data['student_ids'])) {
             return response()->json(['message' => 'Select at least one student for the guardian account.', 'errors' => ['student_ids' => ['At least one linked student is required.']]], 422);
         }
