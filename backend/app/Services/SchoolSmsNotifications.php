@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\School;
+use App\Models\PlatformSetting;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -45,8 +46,7 @@ class SchoolSmsNotifications
             return;
         }
 
-        $settings = \\App\\Models\\PlatformSetting::query()->first();
-        $options = $settings?->notification_settings ?? [];
+        $options = PlatformSetting::query()->first()?->notification_settings ?? [];
         if (($options['sms_enabled'] ?? true) !== true) {
             return;
         }
