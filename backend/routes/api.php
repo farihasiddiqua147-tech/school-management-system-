@@ -58,6 +58,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
     Route::get('/users', [UserController::class, 'index']);
     Route::post('/users', [UserController::class, 'store']);
     Route::patch('/users/{user}/status', [UserController::class, 'updateStatus']);
+    Route::patch('/users/{user}/guardian-students', [UserController::class, 'updateGuardianStudents']);
 
     Route::get('/records/{module}', [SchoolRecordController::class, 'index']);
     Route::post('/records/{module}', [SchoolRecordController::class, 'store']);
