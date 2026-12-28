@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
+use App\Models\School;
 use App\Models\PlatformCoupon;
 use App\Models\PlatformAuditLog;
 use App\Models\PlatformSecurityAlert;
