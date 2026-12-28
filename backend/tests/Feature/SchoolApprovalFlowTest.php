@@ -99,6 +99,21 @@ class SchoolApprovalFlowTest extends TestCase
         $this->assertSame('rejected', $school->fresh()->status);
         $this->assertSame('suspended', $school->fresh()->subscription->status);
 
+        User::create([
+            'school_id' => $school->id,
+            'name' => 'Rejected School Owner',
+            'email' => 'rejected-owner@example.test',
+            'password' => 'school-owner-password',
+            'role' => 'school_admin',
+            'is_active' => true,
+        ]);
+
+        $this->postJson('/api/login', [
+            'email' => 'rejected-owner@example.test',
+            'password' => 'school-owner-password',
+        ])->assertForbidden()
+            ->assertJsonPath('message', 'School registration was rejected. Please contact platform support for clarification.');
+
         $this->actingAs($admin, 'sanctum')
             ->postJson('/api/super-admin/schools/'.$school->id.'/reject')
             ->assertStatus(409);
