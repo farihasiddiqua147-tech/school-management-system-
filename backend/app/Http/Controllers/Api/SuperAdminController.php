@@ -45,6 +45,7 @@ class SuperAdminController extends Controller
                 'pending' => School::where('status', 'pending')->count(),
                 'active' => School::where('status', 'active')->count(),
                 'suspended' => School::where('status', 'suspended')->count(),
+                'rejected' => School::where('status', 'rejected')->count(),
             ],
             'subscriptions' => [
                 'trial' => Subscription::where('status', 'trial')->count(),
@@ -63,7 +64,7 @@ class SuperAdminController extends Controller
     {
         $this->requireSuperAdmin($request);
         $filters = $request->validate([
-            'status' => ['nullable', Rule::in(['pending', 'active', 'suspended'])],
+            'status' => ['nullable', Rule::in(['pending', 'active', 'suspended', 'rejected'])],
             'search' => ['nullable', 'string', 'max:120'],
         ]);
         $query = School::with(['subscription.plan', 'users' => fn ($q) => $q->where('role', 'school_admin')->select('id', 'school_id', 'name', 'email')])
