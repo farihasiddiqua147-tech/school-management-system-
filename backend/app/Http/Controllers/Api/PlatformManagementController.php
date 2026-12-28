@@ -129,6 +129,19 @@ class PlatformManagementController extends Controller
             'public_site_settings.show_plans' => ['sometimes','boolean'],
             'public_site_settings.show_registration' => ['sometimes','boolean'],
         ]);
+        if (isset($data['country_pricing'])) {
+            $normalizedPricing = [];
+            foreach ($data['country_pricing'] as $country => $pricing) {
+                $code = strtoupper(trim((string) $country));
+                abort_unless(preg_match('/^[A-Z]{2}$/', $code) === 1, 422, 'Country pricing keys must be two-letter ISO country codes.');
+                $normalizedPricing[$code] = [
+                    'currency' => strtoupper(trim((string) $pricing['currency'])),
+                    'symbol' => isset($pricing['symbol']) ? trim((string) $pricing['symbol']) : null,
+                ];
+            }
+            $data['country_pricing'] = $normalizedPricing;
+        }
+
         if (isset($data['country_vat_rates'])) {
             $normalizedRates = [];
             foreach ($data['country_vat_rates'] as $country => $rate) {
