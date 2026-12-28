@@ -1436,8 +1436,13 @@ app.post('/api/students',auth,allow('admin','teacher'),validateBody,(req,res)=>{
     const create=db.transaction(()=>{
       let userId=null;
       if(email){const u=db.prepare("INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,'student')").run(name,email,bcrypt.hashSync(password,12));userId=u.lastInsertRowid;}
-      const x=db.prepare('INSERT INTO students(student_code,name,class_name,roll,guardian_name,guardian_phone,guardian_user_id,user_id) VALUES(?,?,?,?,?,?,?,?)').run(b.student_code||null,name,cls,roll,b.guardian_name||null,b.guardian_phone||null,b.guardian_user_id||null,userId);
-      return db.prepare('SELECT id,student_code,name,class_name,roll,guardian_name,guardian_phone,status,user_id FROM students WHERE id=?').get(x.lastInsertRowid);
+      let schoolId=null;
+      if(req.user.role==='teacher')schoolId=teacherSchoolId(req.user.id);
+      else if(req.user.role==='admin'&&req.user.school_id)schoolId=req.user.school_id;
+      if(req.user.role==='teacher'&&!schoolId)throw new Error('শিক্ষক প্রোফাইলের স্কুল নির্ধারিত নেই');
+      if(schoolId&&!db.prepare('SELECT id FROM school_classes WHERE school_id=? AND class_name=? AND active=1 LIMIT 1').get(schoolId,cls))throw new Error('এই শ্রেণিটি আপনার স্কুলের ক্লাস তালিকায় নেই');
+      const x=db.prepare('INSERT INTO students(school_id,student_code,name,class_name,roll,guardian_name,guardian_phone,guardian_user_id,user_id) VALUES(?,?,?,?,?,?,?,?,?)').run(schoolId,b.student_code||null,name,cls,roll,b.guardian_name||null,b.guardian_phone||null,b.guardian_user_id||null,userId);
+      return db.prepare('SELECT id,student_code,name,class_name,roll,guardian_name,guardian_phone,status,user_id,school_id FROM students WHERE id=?').get(x.lastInsertRowid);
     });
     res.status(201).json({student:create()});
   } catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'Email or student code already exists');throw e;}
