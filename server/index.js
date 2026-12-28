@@ -1562,18 +1562,30 @@ app.get('/api/exams',auth,(req,res)=>{
  res.json({exams:db.prepare(sql+' ORDER BY exam_date DESC LIMIT 300').all(...args)});
 });
 app.post('/api/exams',auth,allow('admin','teacher'),validateBody,(req,res)=>{
- const b=req.body;if(!b.name||!b.class_name)return fail(res,400,'Exam name and class required');
- if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,b.class_name))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
- const x=db.prepare('INSERT INTO exams(name,class_name,exam_date,academic_year) VALUES(?,?,?,?)').run(b.name,b.class_name,b.exam_date||null,b.academic_year||null);
+ const b=req.body,name=String(b.name||'').trim(),className=String(b.class_name||'').trim();
+ if(!name||!className)return fail(res,400,'Exam name and class required');
+ let schoolId=null;
+ if(req.user.role==='teacher'){
+  schoolId=teacherSchoolId(req.user.id);
+  if(!schoolId)return fail(res,403,'শিক্ষক প্রোফাইলের স্কুল নির্ধারিত নেই');
+  if(!teacherCanAccessClass(req.user.id,className))return fail(res,403,'এই ক্লাসটি আপনার দায়িত্বে বরাদ্দ নেই');
+ }else if(req.user.role==='admin'&&req.user.school_id){schoolId=req.user.school_id;}
+ if(schoolId&&!db.prepare('SELECT id FROM school_classes WHERE school_id=? AND class_name=? AND active=1 LIMIT 1').get(schoolId,className))return fail(res,400,'এই শ্রেণিটি আপনার স্কুলের ক্লাস তালিকায় নেই');
+ const x=db.prepare('INSERT INTO exams(school_id,name,class_name,exam_date,academic_year) VALUES(?,?,?,?,?)').run(schoolId,name,className,b.exam_date||null,b.academic_year||null);
  res.status(201).json({exam:db.prepare('SELECT * FROM exams WHERE id=?').get(x.lastInsertRowid)});
 });
 app.post('/api/results',auth,allow('admin','teacher'),validateBody,(req,res)=>{
- const b=req.body;if(!parseId(b.exam_id)||!parseId(b.student_id)||!String(b.subject||'').trim()||!Number.isFinite(Number(b.marks))||!Number.isFinite(Number(b.max_marks))||Number(b.max_marks)<=0||Number(b.marks)<0||Number(b.marks)>Number(b.max_marks))return fail(res,400,'Valid exam, student, subject and marks are required');
- const pair=db.prepare('SELECT e.class_name,s.class_name student_class FROM exams e JOIN students s ON s.id=? WHERE e.id=?').get(b.student_id,b.exam_id);
+ const b=req.body,examId=parseId(b.exam_id),studentId=parseId(b.student_id),subject=String(b.subject||'').trim(),marks=Number(b.marks),maxMarks=Number(b.max_marks);
+ if(!examId||!studentId||!subject||subject.length>120||!Number.isFinite(marks)||!Number.isFinite(maxMarks)||maxMarks<=0||marks<0||marks>maxMarks)return fail(res,400,'Valid exam, student, subject and marks are required');
+ const pair=db.prepare('SELECT e.class_name,e.school_id exam_school,s.class_name student_class,s.school_id student_school FROM exams e JOIN students s ON s.id=? WHERE e.id=?').get(studentId,examId);
  if(!pair)return fail(res,404,'Exam or student not found');
  if(pair.class_name!==pair.student_class)return fail(res,400,'Exam and student must belong to the same class');
- if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,pair.class_name))return fail(res,403,'এই শিক্ষার্থীর ফলাফল সম্পাদনার অনুমতি নেই');
- db.prepare('INSERT INTO results(exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET marks=excluded.marks,max_marks=excluded.max_marks').run(b.exam_id,b.student_id,String(b.subject).trim(),b.marks,b.max_marks);
+ if(!pair.exam_school||pair.exam_school!==pair.student_school)return fail(res,403,'পরীক্ষা ও শিক্ষার্থী একই স্কুলের হতে হবে');
+ if(req.user.role==='teacher'){
+  const schoolId=teacherSchoolId(req.user.id);
+  if(!schoolId||pair.exam_school!==schoolId||!teacherCanAccessClass(req.user.id,pair.class_name))return fail(res,403,'এই শিক্ষার্থীর ফলাফল সম্পাদনার অনুমতি নেই');
+ }else if(req.user.role==='admin'&&req.user.school_id&&pair.exam_school!==req.user.school_id)return fail(res,403,'অন্য স্কুলের ফলাফল সম্পাদনার অনুমতি নেই');
+ db.prepare('INSERT INTO results(school_id,exam_id,student_id,subject,marks,max_marks) VALUES(?,?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET school_id=excluded.school_id,marks=excluded.marks,max_marks=excluded.max_marks').run(pair.exam_school,examId,studentId,subject,marks,maxMarks);
  res.json({ok:true});
 });
 app.get('/api/results',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
@@ -1696,14 +1708,14 @@ app.get('/api/library/books',auth,allow('admin','teacher','student','guardian'),
  res.json({books:rows});
 });
 app.post('/api/library/books',auth,allow('admin'),validateBody,(req,res)=>{
- const b=req.body,title=String(b.title||'').trim(),author=String(b.author||'').trim(),isbn=String(b.isbn||'').trim(),category=String(b.category||'').trim();
- const copies=Number(b.copies_total??1);
+ const b=req.body,title=String(b.title||'').trim(),author=String(b.author||'').trim(),isbn=String(b.isbn||'').trim(),category=String(b.category||'').trim(),copies=Number(b.copies_total??1);
  if(!title||title.length>200||author.length>160||isbn.length>40||category.length>100)return fail(res,400,'বইয়ের তথ্য সঠিকভাবে দিন');
  if(!Number.isInteger(copies)||copies<1||copies>10000)return fail(res,400,'বইয়ের কপি ১ থেকে ১০,০০০ এর মধ্যে হতে হবে');
- try {
-  const x=db.prepare('INSERT INTO library_books(isbn,title,author,category,copies_total,copies_available) VALUES(?,?,?,?,?,?)').run(isbn||null,title,author||null,category||null,copies,copies);
+ const schoolId=req.user.school_id||null;
+ try{
+  const x=db.prepare('INSERT INTO library_books(school_id,isbn,title,author,category,copies_total,copies_available) VALUES(?,?,?,?,?,?,?)').run(schoolId,isbn||null,title,author||null,category||null,copies,copies);
   res.status(201).json({book:db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE id=?').get(x.lastInsertRowid)});
- } catch(e) { if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই ISBN দিয়ে বই আগে থেকেই আছে'); throw e; }
+ }catch(e){if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই ISBN দিয়ে বই আগে থেকেই আছে');throw e;}
 });
 app.get('/api/library/loans',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
  let sql='SELECT l.id,l.school_id,l.book_id,l.student_id,l.issued_on,l.due_on,l.returned_on,b.title book_title,s.name student_name,s.class_name,s.roll FROM library_loans l JOIN library_books b ON b.id=l.book_id AND b.school_id=l.school_id JOIN students s ON s.id=l.student_id AND s.school_id=l.school_id WHERE l.school_id IS NOT NULL',args=[];
@@ -1728,35 +1740,43 @@ app.get('/api/library/loans',auth,allow('admin','teacher','student','guardian'),
 });
 app.post('/api/library/loans',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const bookId=parseId(req.body.book_id),studentId=parseId(req.body.student_id),issuedOn=String(req.body.issued_on||new Date().toISOString().slice(0,10)),dueOn=String(req.body.due_on||'');
- if(!bookId||!studentId||!/^\d{4}-\d{2}-\d{2}$/.test(issuedOn)||!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)||dueOn<issuedOn)return fail(res,400,'বই, শিক্ষার্থী ও সঠিক ইস্যু/ফেরতের তারিখ দিন');
- const student=db.prepare('SELECT id,class_name FROM students WHERE id=? AND active=1').get(studentId);
+ if(!bookId||!studentId||!/^\\d{4}-\\d{2}-\\d{2}$/.test(issuedOn)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(dueOn)||dueOn<issuedOn)return fail(res,400,'বই, শিক্ষার্থী ও সঠিক ইস্যু/ফেরতের তারিখ দিন');
+ const student=db.prepare("SELECT id,class_name,school_id FROM students WHERE id=? AND status='active'").get(studentId);
  if(!student)return fail(res,404,'সক্রিয় শিক্ষার্থী পাওয়া যায়নি');
- if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,student.class_name))return fail(res,403,'শুধু দায়িত্বপ্রাপ্ত ক্লাসের শিক্ষার্থীকে বই দেওয়া যাবে');
+ let schoolId=student.school_id;
+ if(!schoolId)return fail(res,403,'শিক্ষার্থীর স্কুল প্রোফাইল যুক্ত করা হয়নি');
+ if(req.user.role==='teacher'){
+  const teacherSchool=teacherSchoolId(req.user.id);
+  if(!teacherSchool||teacherSchool!==schoolId||!teacherCanAccessClass(req.user.id,student.class_name))return fail(res,403,'শুধু নিজের স্কুলের দায়িত্বপ্রাপ্ত ক্লাসের শিক্ষার্থীকে বই দেওয়া যাবে');
+ }else if(req.user.role==='admin'&&req.user.school_id&&req.user.school_id!==schoolId)return fail(res,403,'অন্য স্কুলের শিক্ষার্থীকে বই দেওয়া যাবে না');
  const issue=db.transaction(()=>{
-  const book=db.prepare('SELECT id,copies_available FROM library_books WHERE id=?').get(bookId);
-  if(!book)throw new Error('বই পাওয়া যায়নি');
+  const book=db.prepare('SELECT id,copies_available FROM library_books WHERE id=? AND school_id=?').get(bookId,schoolId);
+  if(!book)throw new Error('এই স্কুলের বই পাওয়া যায়নি');
   if(book.copies_available<1)throw new Error('এই বইয়ের কোনো কপি বর্তমানে উপলব্ধ নেই');
-  const active=db.prepare('SELECT id FROM library_loans WHERE book_id=? AND student_id=? AND returned_on IS NULL').get(bookId,studentId);
+  const active=db.prepare('SELECT id FROM library_loans WHERE book_id=? AND student_id=? AND school_id=? AND returned_on IS NULL').get(bookId,studentId,schoolId);
   if(active)throw new Error('এই শিক্ষার্থীর কাছে বইটির একটি কপি আগে থেকেই ইস্যু করা আছে');
-  db.prepare('UPDATE library_books SET copies_available=copies_available-1 WHERE id=? AND copies_available>0').run(bookId);
-  const x=db.prepare('INSERT INTO library_loans(book_id,student_id,issued_on,due_on,issued_by) VALUES(?,?,?,?,?)').run(bookId,studentId,issuedOn,dueOn,req.user.id);
-  return db.prepare('SELECT * FROM library_loans WHERE id=?').get(x.lastInsertRowid);
+  db.prepare('UPDATE library_books SET copies_available=copies_available-1 WHERE id=? AND school_id=? AND copies_available>0').run(bookId,schoolId);
+  const x=db.prepare('INSERT INTO library_loans(school_id,book_id,student_id,issued_on,due_on,issued_by) VALUES(?,?,?,?,?,?)').run(schoolId,bookId,studentId,issuedOn,dueOn,req.user.id);
+  return db.prepare('SELECT * FROM library_loans WHERE id=? AND school_id=?').get(x.lastInsertRowid,schoolId);
  });
- try {res.status(201).json({loan:issue()});}catch(e){return fail(res,400,e.message);}
+ try{res.status(201).json({loan:issue()});}catch(e){return fail(res,400,e.message);}
 });
 app.post('/api/library/loans/:id/return',auth,allow('admin','teacher'),(req,res)=>{
  const id=parseId(req.params.id);if(!id)return fail(res,400,'সঠিক loan ID দিন');
  const ret=db.transaction(()=>{
-  const loan=db.prepare('SELECT l.*,s.class_name FROM library_loans l JOIN students s ON s.id=l.student_id WHERE l.id=?').get(id);
+  const loan=db.prepare('SELECT l.*,s.class_name,s.school_id student_school FROM library_loans l JOIN students s ON s.id=l.student_id AND s.school_id=l.school_id WHERE l.id=? AND l.school_id IS NOT NULL').get(id);
   if(!loan)throw new Error('বই ইস্যুর রেকর্ড পাওয়া যায়নি');
   if(loan.returned_on)return {alreadyReturned:true};
-  if(req.user.role==='teacher'&&!teacherCanAccessClass(req.user.id,loan.class_name))throw new Error('এই বই ফেরত নেওয়ার অনুমতি নেই');
+  if(req.user.role==='teacher'){
+   const schoolId=teacherSchoolId(req.user.id);
+   if(!schoolId||loan.school_id!==schoolId||!teacherCanAccessClass(req.user.id,loan.class_name))throw new Error('এই বই ফেরত নেওয়ার অনুমতি নেই');
+  }else if(req.user.role==='admin'&&req.user.school_id&&loan.school_id!==req.user.school_id)throw new Error('অন্য স্কুলের বই ফেরত নেওয়ার অনুমতি নেই');
   const today=new Date().toISOString().slice(0,10);
-  db.prepare('UPDATE library_loans SET returned_on=? WHERE id=? AND returned_on IS NULL').run(today,id);
-  db.prepare('UPDATE library_books SET copies_available=MIN(copies_total,copies_available+1) WHERE id=?').run(loan.book_id);
+  db.prepare('UPDATE library_loans SET returned_on=? WHERE id=? AND school_id=? AND returned_on IS NULL').run(today,id,loan.school_id);
+  db.prepare('UPDATE library_books SET copies_available=MIN(copies_total,copies_available+1) WHERE id=? AND school_id=?').run(loan.book_id,loan.school_id);
   return {alreadyReturned:false};
  });
- try {const result=ret();res.json({ok:true,...result});}catch(e){return fail(res,e.message.includes('অনুমতি')?403:400,e.message);}
+ try{const result=ret();res.json({ok:true,...result});}catch(e){return fail(res,e.message.includes('অনুমতি')?403:400,e.message);}
 });
 app.get('/api/notices',auth,(req,res)=>{
  let sql="SELECT id,school_id,title,body,audience,published,created_at FROM notices WHERE published=1 AND (audience='all' OR audience=?) AND school_id IS NOT NULL",args=[req.user.role];
