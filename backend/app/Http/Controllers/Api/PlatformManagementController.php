@@ -93,14 +93,14 @@ class PlatformManagementController extends Controller
             'support_email' => ['sometimes','nullable','email','max:254'],
             'whatsapp_support_phone' => ['sometimes','nullable','string','max:32'],
             'default_locale' => ['sometimes','required',Rule::in(['en','bn'])],
-            'default_currency' => ['sometimes','required','string','size:3'],
+            'default_currency' => ['sometimes','required','string','regex:/^[A-Za-z]{3}$/'],
             'maintenance_mode' => ['sometimes','boolean'],
             'payment_methods' => ['sometimes','array'],
             'payment_methods.bkash' => ['sometimes','boolean'],
             'payment_methods.bank_transfer' => ['sometimes','boolean'],
             'payment_methods.nagad' => ['sometimes','boolean'],
             'country_pricing' => ['sometimes','array','max:100'],
-            'country_pricing.*.currency' => ['required_with:country_pricing','string','size:3'],
+            'country_pricing.*.currency' => ['required_with:country_pricing','string','regex:/^[A-Za-z]{3}$/'],
             'country_pricing.*.symbol' => ['nullable','string','max:8'],
             'primary_color' => ['sometimes','required','regex:/^#[0-9a-fA-F]{6}$/'],
             'tagline' => ['sometimes','nullable','string','max:160'],
@@ -129,6 +129,10 @@ class PlatformManagementController extends Controller
             'public_site_settings.show_plans' => ['sometimes','boolean'],
             'public_site_settings.show_registration' => ['sometimes','boolean'],
         ]);
+        if (isset($data['default_currency'])) {
+            $data['default_currency'] = strtoupper(trim($data['default_currency']));
+        }
+
         if (isset($data['country_pricing'])) {
             $normalizedPricing = [];
             foreach ($data['country_pricing'] as $country => $pricing) {
