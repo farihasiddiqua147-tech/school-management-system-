@@ -174,6 +174,13 @@ class SubscriptionPaymentController extends Controller
             $lockedPayment = SubscriptionPaymentRequest::whereKey($payment->id)->lockForUpdate()->firstOrFail();
             abort_unless($lockedPayment->status === 'pending', 409, 'This payment request has already been reviewed.');
 
+            // A payment submitted before registration rejection must not silently
+            // restore a rejected school. Support must resolve the registration first.
+            if ($data['decision'] === 'approve') {
+                $schoolForReview = School::whereKey($lockedPayment->school_id)->lockForUpdate()->firstOrFail();
+                abort_unless($schoolForReview->status !== 'rejected', 409, 'A rejected school registration cannot be reactivated by payment approval.');
+            }
+
             $lockedPayment->update([
                 'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected',
                 'reviewed_by' => $request->user()->id,
