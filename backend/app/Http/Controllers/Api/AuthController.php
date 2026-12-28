@@ -122,6 +122,9 @@ class AuthController extends Controller
         if ($user->role !== 'super_admin' && PlatformSetting::first()?->maintenance_mode) {
             return response()->json(['message' => 'The platform is temporarily under maintenance. Please try again later.'], 503);
         }
+        if ($user->role !== 'super_admin' && $user->school?->status === 'rejected') {
+            return response()->json(['message' => 'School registration was rejected. Please contact platform support for clarification.'], 403);
+        }
         if ($user->role !== 'super_admin' && (!$user->school || $user->school->status === 'pending')) {
             return response()->json(['message' => 'School registration is still awaiting approval.'], 403);
         }
