@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - saas-laravel-migration
+      - saas-laravel-audit-fixes
   pull_request:
     branches:
       - main
