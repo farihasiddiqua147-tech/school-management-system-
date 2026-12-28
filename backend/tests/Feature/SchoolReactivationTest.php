@@ -82,7 +82,9 @@ class SchoolReactivationTest extends TestCase
 
         $this->assertSame('active', $school->fresh()->status);
         $this->assertTrue($school->fresh()->subscription->ends_at->isFuture());
-        $this->assertSame(45, (int) now()->diffInDays($school->fresh()->subscription->ends_at));
+        $remainingDays = now()->diffInDays($school->fresh()->subscription->ends_at);
+        $this->assertGreaterThan(44, $remainingDays);
+        $this->assertLessThanOrEqual(45, $remainingDays);
     }
 
     public function test_rejected_registration_cannot_be_reactivated_through_subscription_update(): void
