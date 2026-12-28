@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Providers;
+namespace App\Providers;
 
-use App\\Models\\PlatformSetting;
-use Illuminate\\Support\\ServiceProvider;
+use App\Models\PlatformSetting;
+use Illuminate\Support\ServiceProvider;
 use Throwable;
 
 class AppServiceProvider extends ServiceProvider
