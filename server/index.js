@@ -1475,11 +1475,25 @@ app.post('/api/staff',auth,allow('admin'),validateBody,(req,res)=>{
 
 app.get('/api/attendance',auth,allow('admin','teacher','guardian','student'),(req,res)=>{
  const date=String(req.query.date||new Date().toISOString().slice(0,10));
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
- let sql='SELECT a.*,s.name student_name,s.class_name,s.roll FROM attendance a JOIN students s ON s.id=a.student_id WHERE attendance_date=?',args=[date];
- if(req.user.role==='student'){const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');sql+=' AND s.id=?';args.push(st.id);}
- if(req.user.role==='guardian'){const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);if(!ids.length)return res.json({date,attendance:[]});sql+=' AND s.id IN ('+ids.map(()=>'?').join(',')+')';args.push(...ids);}
- if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({date,attendance:[]});sql+=' AND s.class_name IN ('+classes.map(()=>'?').join(',')+')';args.push(...classes);}
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return fail(res,400,'সঠিক তারিখ দিন');
+ let sql='SELECT a.*,s.name student_name,s.class_name,s.roll FROM attendance a JOIN students s ON s.id=a.student_id AND s.school_id=a.school_id WHERE a.attendance_date=?',args=[date];
+ if(req.user.role==='student'){
+  const st=db.prepare('SELECT id,school_id FROM students WHERE user_id=? AND status=\'active\'').get(req.user.id);
+  if(!st)return fail(res,404,'Student profile not linked');
+  if(!st.school_id)return fail(res,403,'শিক্ষার্থীর স্কুল প্রোফাইল যুক্ত করা হয়নি');
+  sql+=' AND a.student_id=? AND a.school_id=?';args.push(st.id,st.school_id);
+ }else if(req.user.role==='guardian'){
+  const linked=db.prepare('SELECT id,school_id FROM students WHERE guardian_user_id=? AND status=\'active\' AND school_id IS NOT NULL').all(req.user.id);
+  if(!linked.length)return res.json({date,attendance:[]});
+  sql+=' AND ('+linked.map(()=>'(a.student_id=? AND a.school_id=?)').join(' OR ')+')';
+  linked.forEach(x=>args.push(x.id,x.school_id));
+ }else if(req.user.role==='teacher'){
+  const schoolId=teacherSchoolId(req.user.id),classes=teacherClassNames(req.user.id);
+  if(!schoolId||!classes.length)return res.json({date,attendance:[]});
+  sql+=' AND a.school_id=? AND s.class_name IN ('+classes.map(()=>'?').join(',')+')';args.push(schoolId,...classes);
+ }else if(req.user.role==='admin'&&req.user.school_id){
+  sql+=' AND a.school_id=?';args.push(req.user.school_id);
+ }
  res.json({date,attendance:db.prepare(sql+' ORDER BY s.class_name,s.roll').all(...args)});
 });
 app.post('/api/attendance/bulk',auth,allow('admin','teacher'),validateBody,(req,res)=>{
@@ -1489,11 +1503,27 @@ app.post('/api/attendance/bulk',auth,allow('admin','teacher'),validateBody,(req,
  try{tx();res.json({ok:true,saved:records.length});}catch(e){return fail(res,400,e.message);}
 });
 app.get('/api/homework',auth,(req,res)=>{
- let sql='SELECT * FROM homework',where=[],args=[];
- if(req.user.role==='student'){const st=db.prepare('SELECT class_name FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');where.push('class_name=?');args.push(st.class_name);}
- if(req.user.role==='guardian'){const classes=[...new Set(db.prepare('SELECT class_name FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.class_name).filter(Boolean))];if(!classes.length)return res.json({homework:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
- if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({homework:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
- if(where.length)sql+=' WHERE '+where.join(' AND ');
+ let sql='SELECT * FROM homework WHERE school_id IS NOT NULL',where=[],args=[];
+ if(req.user.role==='student'){
+  const st=db.prepare("SELECT class_name,school_id FROM students WHERE user_id=? AND status='active'").get(req.user.id);
+  if(!st)return fail(res,404,'Student profile not linked');
+  if(!st.school_id)return fail(res,403,'শিক্ষার্থীর স্কুল প্রোফাইল যুক্ত করা হয়নি');
+  where.push('school_id=? AND class_name=?');args.push(st.school_id,st.class_name);
+ }else if(req.user.role==='guardian'){
+  const linked=db.prepare("SELECT DISTINCT class_name,school_id FROM students WHERE guardian_user_id=? AND status='active' AND school_id IS NOT NULL AND class_name IS NOT NULL").all(req.user.id);
+  if(!linked.length)return res.json({homework:[]});
+  where.push('('+linked.map(()=>'(school_id=? AND class_name=?)').join(' OR ')+')');
+  linked.forEach(x=>args.push(x.school_id,x.class_name));
+ }else if(req.user.role==='teacher'){
+  const schoolId=teacherSchoolId(req.user.id),classes=teacherClassNames(req.user.id);
+  if(!schoolId||!classes.length)return res.json({homework:[]});
+  where.push('school_id=? AND class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(schoolId,...classes);
+ }else if(req.user.role==='school_admin'){
+  where.push('school_id=?');args.push(req.user.school_id);
+ }else if(req.user.role==='admin'&&req.user.school_id){
+  where.push('school_id=?');args.push(req.user.school_id);
+ }
+ if(where.length)sql+=' AND '+where.join(' AND ');
  res.json({homework:db.prepare(sql+' ORDER BY due_date DESC LIMIT 300').all(...args)});
 });
 app.post('/api/homework',auth,allow('admin','teacher'),validateBody,(req,res)=>{
@@ -1508,11 +1538,27 @@ app.post('/api/homework',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  res.status(201).json({homework:db.prepare('SELECT * FROM homework WHERE id=?').get(x.lastInsertRowid)});
 });
 app.get('/api/exams',auth,(req,res)=>{
- let sql='SELECT * FROM exams',where=[],args=[];
- if(req.user.role==='student'){const st=db.prepare('SELECT class_name FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');where.push('class_name=?');args.push(st.class_name);}
- if(req.user.role==='guardian'){const classes=[...new Set(db.prepare('SELECT class_name FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.class_name).filter(Boolean))];if(!classes.length)return res.json({exams:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
- if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({exams:[]});where.push('class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
- if(where.length)sql+=' WHERE '+where.join(' AND ');
+ let sql='SELECT * FROM exams WHERE school_id IS NOT NULL',where=[],args=[];
+ if(req.user.role==='student'){
+  const st=db.prepare("SELECT class_name,school_id FROM students WHERE user_id=? AND status='active'").get(req.user.id);
+  if(!st)return fail(res,404,'Student profile not linked');
+  if(!st.school_id)return fail(res,403,'শিক্ষার্থীর স্কুল প্রোফাইল যুক্ত করা হয়নি');
+  where.push('school_id=? AND class_name=?');args.push(st.school_id,st.class_name);
+ }else if(req.user.role==='guardian'){
+  const linked=db.prepare("SELECT DISTINCT class_name,school_id FROM students WHERE guardian_user_id=? AND status='active' AND school_id IS NOT NULL AND class_name IS NOT NULL").all(req.user.id);
+  if(!linked.length)return res.json({exams:[]});
+  where.push('('+linked.map(()=>'(school_id=? AND class_name=?)').join(' OR ')+')');
+  linked.forEach(x=>args.push(x.school_id,x.class_name));
+ }else if(req.user.role==='teacher'){
+  const schoolId=teacherSchoolId(req.user.id),classes=teacherClassNames(req.user.id);
+  if(!schoolId||!classes.length)return res.json({exams:[]});
+  where.push('school_id=? AND class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(schoolId,...classes);
+ }else if(req.user.role==='school_admin'){
+  where.push('school_id=?');args.push(req.user.school_id);
+ }else if(req.user.role==='admin'&&req.user.school_id){
+  where.push('school_id=?');args.push(req.user.school_id);
+ }
+ if(where.length)sql+=' AND '+where.join(' AND ');
  res.json({exams:db.prepare(sql+' ORDER BY exam_date DESC LIMIT 300').all(...args)});
 });
 app.post('/api/exams',auth,allow('admin','teacher'),validateBody,(req,res)=>{
@@ -1531,12 +1577,28 @@ app.post('/api/results',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  res.json({ok:true});
 });
 app.get('/api/results',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
- let sql='SELECT r.*,e.name exam_name,e.class_name,s.name student_name,s.roll FROM results r JOIN exams e ON e.id=r.exam_id JOIN students s ON s.id=r.student_id',where=[],args=[];
+ let sql='SELECT r.*,e.name exam_name,e.class_name,s.name student_name,s.roll FROM results r JOIN exams e ON e.id=r.exam_id AND e.school_id=r.school_id JOIN students s ON s.id=r.student_id AND s.school_id=r.school_id WHERE r.school_id IS NOT NULL',where=[],args=[];
  if(req.query.exam_id){where.push('r.exam_id=?');args.push(Number(req.query.exam_id));}
- if(req.user.role==='student'){const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);if(!st)return fail(res,404,'Student profile not linked');where.push('r.student_id=?');args.push(st.id);}
- if(req.user.role==='guardian'){const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);if(!ids.length)return res.json({results:[]});where.push('r.student_id IN ('+ids.map(()=>'?').join(',')+')');args.push(...ids);}
- if(req.user.role==='teacher'){const classes=teacherClassNames(req.user.id);if(!classes.length)return res.json({results:[]});where.push('e.class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(...classes);}
- if(where.length)sql+=' WHERE '+where.join(' AND ');
+ if(req.user.role==='student'){
+  const st=db.prepare("SELECT id,school_id FROM students WHERE user_id=? AND status='active'").get(req.user.id);
+  if(!st)return fail(res,404,'Student profile not linked');
+  if(!st.school_id)return fail(res,403,'শিক্ষার্থীর স্কুল প্রোফাইল যুক্ত করা হয়নি');
+  where.push('r.student_id=? AND r.school_id=?');args.push(st.id,st.school_id);
+ }else if(req.user.role==='guardian'){
+  const linked=db.prepare("SELECT id,school_id FROM students WHERE guardian_user_id=? AND status='active' AND school_id IS NOT NULL").all(req.user.id);
+  if(!linked.length)return res.json({results:[]});
+  where.push('('+linked.map(()=>'(r.student_id=? AND r.school_id=?)').join(' OR ')+')');
+  linked.forEach(x=>args.push(x.id,x.school_id));
+ }else if(req.user.role==='teacher'){
+  const schoolId=teacherSchoolId(req.user.id),classes=teacherClassNames(req.user.id);
+  if(!schoolId||!classes.length)return res.json({results:[]});
+  where.push('r.school_id=? AND e.class_name IN ('+classes.map(()=>'?').join(',')+')');args.push(schoolId,...classes);
+ }else if(req.user.role==='school_admin'){
+  where.push('r.school_id=?');args.push(req.user.school_id);
+ }else if(req.user.role==='admin'&&req.user.school_id){
+  where.push('r.school_id=?');args.push(req.user.school_id);
+ }
+ if(where.length)sql+=' AND '+where.join(' AND ');
  res.json({results:db.prepare(sql+' ORDER BY e.exam_date DESC,s.class_name,s.roll,r.subject LIMIT 2000').all(...args)});
 });
 app.get('/api/fees',auth,allow('admin','accountant'),(req,res)=>{
@@ -1612,10 +1674,26 @@ app.patch('/api/inventory/:id',auth,allow('admin','accountant'),validateBody,(re
 // Library management: catalogue, loans, and safe one-time returns.
 app.get('/api/library/books',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
  const q=String(req.query.q||'').trim().slice(0,100);
- const books=q
-  ?db.prepare("SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE title LIKE ? OR author LIKE ? OR isbn LIKE ? ORDER BY title LIMIT 300").all('%'+q+'%','%'+q+'%','%'+q+'%')
-  :db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books ORDER BY title LIMIT 300').all();
- res.json({books});
+ const clauses=['school_id IS NOT NULL'],args=[];
+ if(req.user.role==='student'){
+  const st=db.prepare("SELECT school_id FROM students WHERE user_id=? AND status='active'").get(req.user.id);
+  if(!st)return fail(res,404,'Student profile not linked');
+  if(!st.school_id)return fail(res,403,'শিক্ষার্থীর স্কুল প্রোফাইল যুক্ত করা হয়নি');
+  clauses.push('school_id=?');args.push(st.school_id);
+ }else if(req.user.role==='guardian'){
+  const schools=db.prepare("SELECT DISTINCT school_id FROM students WHERE guardian_user_id=? AND status='active' AND school_id IS NOT NULL").all(req.user.id).map(x=>x.school_id);
+  if(!schools.length)return res.json({books:[]});
+  clauses.push('school_id IN ('+schools.map(()=>'?').join(',')+')');args.push(...schools);
+ }else if(req.user.role==='teacher'){
+  const schoolId=teacherSchoolId(req.user.id);
+  if(!schoolId)return res.json({books:[]});
+  clauses.push('school_id=?');args.push(schoolId);
+ }else if(req.user.role==='school_admin'||(req.user.role==='admin'&&req.user.school_id)){
+  clauses.push('school_id=?');args.push(req.user.school_id);
+ }
+ if(q){clauses.push('(title LIKE ? OR author LIKE ? OR isbn LIKE ?)');args.push('%'+q+'%','%'+q+'%','%'+q+'%');}
+ const rows=db.prepare('SELECT id,isbn,title,author,category,copies_total,copies_available FROM library_books WHERE '+clauses.join(' AND ')+' ORDER BY title LIMIT 300').all(...args);
+ res.json({books:rows});
 });
 app.post('/api/library/books',auth,allow('admin'),validateBody,(req,res)=>{
  const b=req.body,title=String(b.title||'').trim(),author=String(b.author||'').trim(),isbn=String(b.isbn||'').trim(),category=String(b.category||'').trim();
@@ -1628,21 +1706,25 @@ app.post('/api/library/books',auth,allow('admin'),validateBody,(req,res)=>{
  } catch(e) { if(String(e.message).includes('UNIQUE'))return fail(res,409,'এই ISBN দিয়ে বই আগে থেকেই আছে'); throw e; }
 });
 app.get('/api/library/loans',auth,allow('admin','teacher','student','guardian'),(req,res)=>{
- let sql="SELECT l.id,l.book_id,l.student_id,l.issued_on,l.due_on,l.returned_on,b.title book_title,s.name student_name,s.class_name,s.roll FROM library_loans l JOIN library_books b ON b.id=l.book_id JOIN students s ON s.id=l.student_id WHERE 1=1",args=[];
+ let sql='SELECT l.id,l.school_id,l.book_id,l.student_id,l.issued_on,l.due_on,l.returned_on,b.title book_title,s.name student_name,s.class_name,s.roll FROM library_loans l JOIN library_books b ON b.id=l.book_id AND b.school_id=l.school_id JOIN students s ON s.id=l.student_id AND s.school_id=l.school_id WHERE l.school_id IS NOT NULL',args=[];
  if(req.user.role==='student'){
-  const st=db.prepare('SELECT id FROM students WHERE user_id=?').get(req.user.id);
+  const st=db.prepare("SELECT id,school_id FROM students WHERE user_id=? AND status='active'").get(req.user.id);
   if(!st)return fail(res,404,'Student profile not linked');
-  sql+=' AND l.student_id=?';args.push(st.id);
- } else if(req.user.role==='guardian'){
-  const ids=db.prepare('SELECT id FROM students WHERE guardian_user_id=?').all(req.user.id).map(x=>x.id);
-  if(!ids.length)return res.json({loans:[]});
-  sql+=' AND l.student_id IN ('+ids.map(()=>'?').join(',')+')';args.push(...ids);
- } else if(req.user.role==='teacher'){
-  const classes=teacherClassNames(req.user.id);
-  if(!classes.length)return res.json({loans:[]});
-  sql+=' AND s.class_name IN ('+classes.map(()=>'?').join(',')+')';args.push(...classes);
+  if(!st.school_id)return fail(res,403,'শিক্ষার্থীর স্কুল প্রোফাইল যুক্ত করা হয়নি');
+  sql+=' AND l.student_id=? AND l.school_id=?';args.push(st.id,st.school_id);
+ }else if(req.user.role==='guardian'){
+  const linked=db.prepare("SELECT id,school_id FROM students WHERE guardian_user_id=? AND status='active' AND school_id IS NOT NULL").all(req.user.id);
+  if(!linked.length)return res.json({loans:[]});
+  sql+=' AND ('+linked.map(()=>'(l.student_id=? AND l.school_id=?)').join(' OR ')+')';
+  linked.forEach(x=>args.push(x.id,x.school_id));
+ }else if(req.user.role==='teacher'){
+  const schoolId=teacherSchoolId(req.user.id),classes=teacherClassNames(req.user.id);
+  if(!schoolId||!classes.length)return res.json({loans:[]});
+  sql+=' AND l.school_id=? AND s.class_name IN ('+classes.map(()=>'?').join(',')+')';args.push(schoolId,...classes);
+ }else if(req.user.role==='school_admin'||(req.user.role==='admin'&&req.user.school_id)){
+  sql+=' AND l.school_id=?';args.push(req.user.school_id);
  }
- res.json({loans:db.prepare(sql+' ORDER BY l.created_at DESC LIMIT 500').all(...args)});
+ res.json({loans:db.prepare(sql+' ORDER BY l.issued_on DESC,l.id DESC LIMIT 500').all(...args)});
 });
 app.post('/api/library/loans',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const bookId=parseId(req.body.book_id),studentId=parseId(req.body.student_id),issuedOn=String(req.body.issued_on||new Date().toISOString().slice(0,10)),dueOn=String(req.body.due_on||'');
@@ -1677,8 +1759,20 @@ app.post('/api/library/loans/:id/return',auth,allow('admin','teacher'),(req,res)
  try {const result=ret();res.json({ok:true,...result});}catch(e){return fail(res,e.message.includes('অনুমতি')?403:400,e.message);}
 });
 app.get('/api/notices',auth,(req,res)=>{
- const notices=db.prepare("SELECT id,title,body,audience,published,created_at FROM notices WHERE published=1 AND (audience='all' OR audience=?) ORDER BY created_at DESC LIMIT 300").all(req.user.role);
- res.json({notices});
+ let sql="SELECT id,school_id,title,body,audience,published,created_at FROM notices WHERE published=1 AND (audience='all' OR audience=?) AND school_id IS NOT NULL",args=[req.user.role];
+ if(req.user.role==='school_admin'||(req.user.role==='admin'&&req.user.school_id)){sql+=' AND school_id=?';args.push(req.user.school_id);}
+ else if(req.user.role==='student'||req.user.role==='guardian'){
+  const linked=req.user.role==='student'
+   ? db.prepare("SELECT school_id FROM students WHERE user_id=? AND status='active'").all(req.user.id)
+   : db.prepare("SELECT DISTINCT school_id FROM students WHERE guardian_user_id=? AND status='active' AND school_id IS NOT NULL").all(req.user.id);
+  const schools=[...new Set(linked.map(x=>x.school_id).filter(Boolean))];
+  if(!schools.length)return res.json({notices:[]});
+  sql+=' AND school_id IN ('+schools.map(()=>'?').join(',')+')';args.push(...schools);
+ }else if(req.user.role==='teacher'){
+  const schoolId=teacherSchoolId(req.user.id);if(!schoolId)return res.json({notices:[]});
+  sql+=' AND school_id=?';args.push(schoolId);
+ }
+ res.json({notices:db.prepare(sql+' ORDER BY created_at DESC LIMIT 300').all(...args)});
 });
 app.post('/api/notices',auth,allow('admin','teacher'),validateBody,(req,res)=>{
  const b=req.body,title=String(b.title||'').trim(),body=String(b.body||'').trim(),audience=String(b.audience||'all');
