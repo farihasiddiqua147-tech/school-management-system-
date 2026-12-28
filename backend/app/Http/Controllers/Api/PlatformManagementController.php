@@ -60,6 +60,8 @@ class PlatformManagementController extends Controller
             'bank_payment_instructions' => $settings?->bank_payment_instructions,
             'logo_path' => $settings?->logo_path,
             'favicon_path' => $settings?->favicon_path,
+            'app_icon_path' => $settings?->app_icon_path,
+            'public_site_settings' => $settings?->public_site_settings ?? [],
             'banner_path' => $settings?->banner_path,
             'primary_color' => $settings?->primary_color ?? '#3659d9',
             'tagline' => $settings?->tagline,
@@ -108,6 +110,24 @@ class PlatformManagementController extends Controller
             'country_vat_rates.*' => ['numeric','min:0','max:100'],
             'bkash_merchant_number' => ['sometimes','nullable','string','max:32'],
             'bank_payment_instructions' => ['sometimes','nullable','string','max:2000'],
+            'email_settings' => ['sometimes','array'],
+            'email_settings.from_name' => ['sometimes','nullable','string','max:120'],
+            'email_settings.from_address' => ['sometimes','nullable','email','max:254'],
+            'email_settings.reply_to' => ['sometimes','nullable','email','max:254'],
+            'notification_settings' => ['sometimes','array'],
+            'notification_settings.email_enabled' => ['sometimes','boolean'],
+            'notification_settings.sms_enabled' => ['sometimes','boolean'],
+            'notification_settings.in_app_enabled' => ['sometimes','boolean'],
+            'notification_settings.registration_alerts' => ['sometimes','boolean'],
+            'notification_settings.payment_alerts' => ['sometimes','boolean'],
+            'public_site_settings' => ['sometimes','array'],
+            'public_site_settings.site_title' => ['sometimes','nullable','string','max:120'],
+            'public_site_settings.hero_title' => ['sometimes','nullable','string','max:180'],
+            'public_site_settings.hero_description' => ['sometimes','nullable','string','max:1000'],
+            'public_site_settings.about_text' => ['sometimes','nullable','string','max:2000'],
+            'public_site_settings.contact_url' => ['sometimes','nullable','url','max:500'],
+            'public_site_settings.show_plans' => ['sometimes','boolean'],
+            'public_site_settings.show_registration' => ['sometimes','boolean'],
         ]);
         if (isset($data['country_vat_rates'])) {
             $normalizedRates = [];
@@ -135,11 +155,12 @@ class PlatformManagementController extends Controller
         $data = $request->validate([
             'logo' => ['sometimes','image','mimes:png,jpg,jpeg,webp','max:2048'],
             'favicon' => ['sometimes','image','mimes:png,jpg,jpeg,webp','max:256'],
+            'app_icon' => ['sometimes','image','mimes:png,jpg,jpeg,webp','max:1024'],
             'banner' => ['sometimes','image','mimes:png,jpg,jpeg,webp','max:5120'],
         ]);
         abort_if(!$data, 422, 'Choose at least one branding image.');
         $settings = PlatformSetting::firstOrCreate(['id' => 1], ['product_name' => 'School SaaS', 'company_name' => 'SF-Core', 'default_locale' => 'en', 'default_currency' => 'BDT']);
-        foreach (['logo' => 'logo_path', 'favicon' => 'favicon_path', 'banner' => 'banner_path'] as $field => $column) {
+        foreach (['logo' => 'logo_path', 'favicon' => 'favicon_path', 'app_icon' => 'app_icon_path', 'banner' => 'banner_path'] as $field => $column) {
             if (isset($data[$field])) {
                 if ($settings->{$column}) Storage::disk('public')->delete($settings->{$column});
                 $settings->{$column} = $data[$field]->store('platform/branding', 'public');
