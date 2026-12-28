@@ -11,7 +11,7 @@ class SchoolRecord extends Model
 
     protected function casts(): array
     {
-        return ['payload' => 'array', 'record_date' => 'date', 'amount' => 'decimal:2'];
+        return ['payload' => 'array', 'record_date' => 'date:Y-m-d', 'amount' => 'decimal:2'];
     }
 
     public function school(): BelongsTo { return $this->belongsTo(School::class); }
