@@ -45,6 +45,18 @@ class SchoolSmsNotifications
             return;
         }
 
+        $settings = \\App\\Models\\PlatformSetting::query()->first();
+        $options = $settings?->notification_settings ?? [];
+        if (($options['sms_enabled'] ?? true) !== true) {
+            return;
+        }
+        if ($event === 'school_status' && ($options['registration_alerts'] ?? true) !== true) {
+            return;
+        }
+        if ($event === 'subscription_payment_review' && ($options['payment_alerts'] ?? true) !== true) {
+            return;
+        }
+
         try {
             $this->gateway->send($phone, $message);
         } catch (Throwable $exception) {
