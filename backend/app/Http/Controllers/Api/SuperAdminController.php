@@ -47,6 +47,17 @@ class SuperAdminController extends Controller
                 'suspended' => School::where('status', 'suspended')->count(),
                 'rejected' => School::where('status', 'rejected')->count(),
             ],
+            'subscribers' => Subscription::where('status', 'active')->count(),
+            // Revenue is grouped by currency. Adding USD, BDT, and other
+            // currencies into one number would produce a misleading total.
+            'revenue_by_currency' => \\App\\Models\\SubscriptionPaymentRequest::query()
+                ->where('status', 'approved')
+                ->select('currency', DB::raw('SUM(amount) as total_amount'))
+                ->groupBy('currency')
+                ->orderBy('currency')
+                ->get()
+                ->map(fn ($row) => ['currency' => $row->currency, 'amount' => (float) $row->total_amount])
+                ->values(),
             'subscriptions' => [
                 'trial' => Subscription::where('status', 'trial')->count(),
                 'active' => Subscription::where('status', 'active')->count(),
