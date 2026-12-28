@@ -85,6 +85,24 @@ class SchoolApprovalFlowTest extends TestCase
 
     }
 
+    public function test_super_admin_can_reject_only_pending_school_and_retain_records(): void
+    {
+        $school = $this->pendingSchool();
+
+        $this->actingAs($this->superAdmin(), 'sanctum')
+            ->postJson('/api/super-admin/schools/'.$school->id.'/reject')
+            ->assertOk()
+            ->assertJsonPath('school.status', 'rejected')
+            ->assertJsonPath('school.subscription.status', 'suspended');
+
+        $this->assertSame('rejected', $school->fresh()->status);
+        $this->assertSame('suspended', $school->fresh()->subscription->status);
+
+        $this->actingAs($this->superAdmin(), 'sanctum')
+            ->postJson('/api/super-admin/schools/'.$school->id.'/reject')
+            ->assertStatus(409);
+    }
+
     public function test_already_approved_school_cannot_be_approved_twice(): void
     {
         $school = $this->pendingSchool();
