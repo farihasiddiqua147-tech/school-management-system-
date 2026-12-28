@@ -69,8 +69,8 @@ test('teacher reads for homework, exams, attendance and results are scoped to as
     const next = server.indexOf("\napp.", start + 1);
     assert.ok(start >= 0 && next > start, route + ' read route exists');
     const block = server.slice(start, next);
-    assert.match(block, /teacherSchoolId\\(req\\.user\\.id\\)/);
-    assert.match(block, /teacherClassNames\\(req\\.user\\.id\\)/);
+    assert.match(block, /teacherSchoolId\(req\.user\.id\)/);
+    assert.match(block, /teacherClassNames\(req\.user\.id\)/);
     assert.match(block, /school_id/);
   }
   assert.match(server, /এই শিক্ষার্থীর মার্কশিট দেখার অনুমতি নেই/);
