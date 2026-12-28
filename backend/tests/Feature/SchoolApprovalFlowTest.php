@@ -88,8 +88,9 @@ class SchoolApprovalFlowTest extends TestCase
     public function test_super_admin_can_reject_only_pending_school_and_retain_records(): void
     {
         $school = $this->pendingSchool();
+        $admin = $this->superAdmin();
 
-        $this->actingAs($this->superAdmin(), 'sanctum')
+        $this->actingAs($admin, 'sanctum')
             ->postJson('/api/super-admin/schools/'.$school->id.'/reject')
             ->assertOk()
             ->assertJsonPath('school.status', 'rejected')
@@ -98,7 +99,7 @@ class SchoolApprovalFlowTest extends TestCase
         $this->assertSame('rejected', $school->fresh()->status);
         $this->assertSame('suspended', $school->fresh()->subscription->status);
 
-        $this->actingAs($this->superAdmin(), 'sanctum')
+        $this->actingAs($admin, 'sanctum')
             ->postJson('/api/super-admin/schools/'.$school->id.'/reject')
             ->assertStatus(409);
     }
