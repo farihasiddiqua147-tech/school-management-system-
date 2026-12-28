@@ -41,6 +41,10 @@ class StudentController extends Controller
     {
         $schoolId = $this->ensureSchoolAccess($request);
         $query = Student::where('school_id', $schoolId)->orderBy('name');
+        if ($request->filled('status')) {
+            $filters = $request->validate(['status' => ['string', Rule::in(['active', 'inactive', 'graduated', 'transferred'])]]);
+            $query->where('status', $filters['status']);
+        }
         if ($request->filled('class_name')) $query->where('class_name', $request->query('class_name'));
         if ($request->filled('search')) {
             $term = '%'.mb_strtolower((string) $request->query('search')).'%';
