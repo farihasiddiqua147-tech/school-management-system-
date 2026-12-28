@@ -2,9 +2,11 @@
 
 namespace App\Notifications;
 
+use App\Models\PlatformSetting;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Throwable;
 
 class SchoolStatusChanged extends Notification
 {
@@ -18,7 +20,19 @@ class SchoolStatusChanged extends Notification
 
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        try {
+            $options = PlatformSetting::query()->first()?->notification_settings ?? [];
+            $channels = [];
+            if (($options['email_enabled'] ?? true) && ($options['registration_alerts'] ?? true)) {
+                $channels[] = 'mail';
+            }
+            if ($options['in_app_enabled'] ?? true) {
+                $channels[] = 'database';
+            }
+            return $channels;
+        } catch (Throwable) {
+            return ['mail'];
+        }
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -44,7 +58,12 @@ class SchoolStatusChanged extends Notification
             $mail->line($this->details);
         }
 
-        $replyTo = PlatformSetting::query()->first()?->email_settings['reply_to'] ?? null;\n        if ($replyTo) { $mail->replyTo($replyTo); }\n        return $mail->line('This is an automated account-status notification.');
+        $replyTo = PlatformSetting::query()->first()?->email_settings['reply_to'] ?? null;
+        if ($replyTo) {
+            $mail->replyTo($replyTo);
+        }
+
+        return $mail->line('This is an automated account-status notification.');
     }
 
     public function toArray(object $notifiable): array
