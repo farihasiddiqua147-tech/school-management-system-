@@ -13,6 +13,15 @@ if [ -z "${SUPER_ADMIN_EMAIL:-}" ] || [ -z "${SUPER_ADMIN_PASSWORD:-}" ]; then
     echo "SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD must be configured before deployment." >&2
     exit 1
 fi
+if [ "${APP_DEBUG:-false}" = "true" ] && [ "${APP_ENV:-production}" = "production" ]; then
+    echo "APP_DEBUG must be false in production." >&2
+    exit 1
+fi
+
+# Run Laravel's scheduler every minute as the unprivileged web-server user.
+printf '* * * * * www-data cd /var/www/html && /usr/local/bin/php artisan schedule:run >> /dev/null 2>&1\n' > /etc/cron.d/laravel-scheduler
+chmod 0644 /etc/cron.d/laravel-scheduler
+cron
 
 php artisan storage:link || true
 php artisan migrate --force
