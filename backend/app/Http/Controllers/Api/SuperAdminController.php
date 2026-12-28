@@ -101,6 +101,26 @@ class SuperAdminController extends Controller
         return response()->json(['message' => 'School approved. Its 30-day trial starts now.', 'school' => $approvedSchool]);
     }
 
+    public function rejectSchool(Request $request, School $school): JsonResponse
+    {
+        $this->requireSuperAdmin($request);
+        abort_unless($school->status === 'pending', 409, 'Only pending schools can be rejected.');
+
+        DB::transaction(function () use ($school): void {
+            $school->update(['status' => 'rejected']);
+            $school->subscription()->update(['status' => 'suspended']);
+        });
+
+        $rejectedSchool = $school->fresh()->load('subscription.plan');
+        $this->notifySchoolAdmins(
+            $rejectedSchool,
+            new SchoolStatusChanged('rejected', $rejectedSchool->name, 'Your registration was rejected. Please contact support if you need clarification.'),
+        );
+        $this->audit($request, 'school.rejected', 'school', (string) $school->id, ['school_name' => $school->name]);
+
+        return response()->json(['message' => 'School registration rejected. The account is not approved, and its records have been retained.', 'school' => $rejectedSchool]);
+    }
+
     public function suspendSchool(Request $request, School $school): JsonResponse
     {
         $this->requireSuperAdmin($request);
