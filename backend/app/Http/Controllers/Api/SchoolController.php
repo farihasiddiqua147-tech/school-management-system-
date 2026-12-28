@@ -138,6 +138,11 @@ class SchoolController extends Controller
                 ->values();
             $previousMax = null;
 
+            if ($bands->isNotEmpty()) {
+                abort_unless((float) $bands->first()['min'] === 0.0, 422, 'The grading scheme must include marks starting at 0%.');
+                abort_unless((float) $bands->last()['max'] === 100.0, 422, 'The grading scheme must include marks up to 100%.');
+            }
+
             foreach ($bands as $band) {
                 $minimum = (float) $band['min'];
                 $maximum = (float) $band['max'];
@@ -146,6 +151,13 @@ class SchoolController extends Controller
                     $previousMax === null || $minimum > $previousMax,
                     422,
                     'Grading bands cannot overlap. Adjust the minimum percentage for each band.'
+                );
+                // Percentages are rounded to two decimals before grade lookup,
+                // so permit at most a 0.01 boundary step between adjacent bands.
+                abort_unless(
+                    $previousMax === null || round($minimum - $previousMax, 2) <= 0.01,
+                    422,
+                    'The grading scheme must not leave gaps between grade bands.'
                 );
                 $previousMax = $maximum;
             }
