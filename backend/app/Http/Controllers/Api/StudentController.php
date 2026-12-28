@@ -83,13 +83,32 @@ class StudentController extends Controller
         abort_unless(in_array($request->user()->role, ['school_admin', 'teacher'], true), 403, 'Your role cannot edit student records.');
         abort_unless($student->school_id === $schoolId, 404);
         $data = $request->validate($this->rules($schoolId, $student->id));
-        $student->update($data);
-        // Keep the linked student login in sync in both directions. Previously,
-        // reactivating a student record left the login disabled indefinitely.
-        if (array_key_exists('status', $data)) {
-            User::where('student_id', $student->id)
-                ->update(['is_active' => $data['status'] === 'active']);
-        }
+
+        // Serialize status changes with student creation so reactivating an
+        // inactive student cannot bypass the subscription's active-student cap.
+        DB::transaction(function () use ($request, $schoolId, $student, $data): void {
+            $school = $request->user()->school()->lockForUpdate()->firstOrFail();
+            $lockedStudent = Student::where('school_id', $schoolId)
+                ->lockForUpdate()
+                ->findOrFail($student->id);
+
+            if (($data['status'] ?? null) === 'active' && $lockedStudent->status !== 'active') {
+                $plan = $school->subscription?->plan;
+                if ($plan?->student_limit !== null
+                    && Student::where('school_id', $schoolId)->where('status', 'active')->count() >= $plan->student_limit) {
+                    abort(422, 'Your current plan student limit has been reached. Upgrade the plan to reactivate this student.');
+                }
+            }
+
+            $lockedStudent->update($data);
+
+            // Keep linked login status atomic with the student status update.
+            if (array_key_exists('status', $data)) {
+                User::where('student_id', $lockedStudent->id)
+                    ->update(['is_active' => $data['status'] === 'active']);
+            }
+        });
+
         return response()->json(['data' => $student->fresh()]);
     }
 
