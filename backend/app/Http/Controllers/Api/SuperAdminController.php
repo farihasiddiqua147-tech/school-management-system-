@@ -40,6 +40,14 @@ class SuperAdminController extends Controller
     public function overview(Request $request): JsonResponse
     {
         $this->requireSuperAdmin($request);
+
+        $approvedPaymentsByCurrency = \\App\\Models\\SubscriptionPaymentRequest::where('status', 'approved')
+            ->selectRaw('UPPER(currency) as currency, SUM(amount) as total')
+            ->groupByRaw('UPPER(currency)')
+            ->orderByRaw('UPPER(currency)')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->currency => (float) $row->total]);
+
         return response()->json([
             'schools' => [
                 'total' => School::count(),
@@ -48,15 +56,32 @@ class SuperAdminController extends Controller
                 'suspended' => School::where('status', 'suspended')->count(),
                 'rejected' => School::where('status', 'rejected')->count(),
             ],
+            'subscribers' => [
+                'total' => Subscription::whereIn('status', ['trial', 'active', 'expired', 'suspended'])->distinct('school_id')->count('school_id'),
+                'active' => Subscription::where('status', 'active')->distinct('school_id')->count('school_id'),
+                'trial' => Subscription::where('status', 'trial')->distinct('school_id')->count('school_id'),
+            ],
+            // Keep currencies separate instead of adding unlike currencies together.
+            'revenue_by_currency' => $approvedPaymentsByCurrency,
+            'recent_registrations' => School::query()
+                ->select('id', 'name', 'email', 'status', 'country_code', 'created_at')
+                ->latest()
+                ->limit(5)
+                ->get(),
+            'recent_activity' => PlatformAuditLog::query()
+                ->with('actor:id,name,email')
+                ->latest()
+                ->limit(10)
+                ->get(),
             'subscriptions' => [
                 'trial' => Subscription::where('status', 'trial')->count(),
                 'active' => Subscription::where('status', 'active')->count(),
                 'expired' => Subscription::where('status', 'expired')->count(),
                 'expiring_7_days' => Subscription::whereIn('status', ['trial', 'active'])->where(function ($q): void { $q->whereBetween('ends_at', [now(), now()->addDays(7)])->orWhereBetween('trial_ends_at', [now(), now()->addDays(7)]); })->count(),
-                'pending_payments' => \App\Models\SubscriptionPaymentRequest::where('status', 'pending')->count(),
-                'open_support_tickets' => \App\Models\SchoolSupportTicket::whereIn('status', ['open', 'in_progress', 'waiting_customer'])->count(),
+                'pending_payments' => \\App\\Models\\SubscriptionPaymentRequest::where('status', 'pending')->count(),
+                'open_support_tickets' => \\App\\Models\\SchoolSupportTicket::whereIn('status', ['open', 'in_progress', 'waiting_customer'])->count(),
                 'open_security_alerts' => PlatformSecurityAlert::whereIn('status', ['open', 'investigating'])->count(),
-                'pending_identity_verifications' => \App\Models\SchoolIdentityVerificationRequest::where('status', 'pending')->count(),
+                'pending_identity_verifications' => \\App\\Models\\SchoolIdentityVerificationRequest::where('status', 'pending')->count(),
             ],
         ]);
     }
