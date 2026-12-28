@@ -101,6 +101,33 @@ class UserController extends Controller
         return response()->json(['data' => $account->load(['student', 'linkedStudents'])->only(['id', 'name', 'email', 'role', 'is_active', 'student_id', 'student', 'linked_students'])], 201);
     }
 
+    public function updateGuardianStudents(Request $request, User $user): JsonResponse
+    {
+        $schoolId = $this->schoolAdmin($request);
+        abort_unless($user->school_id === $schoolId && $user->role === 'guardian', 404, 'Guardian account not found.');
+
+        $data = $request->validate([
+            'student_ids' => ['required', 'array', 'min:1', 'max:50'],
+            'student_ids.*' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('students', 'id')
+                    ->where('school_id', $schoolId)
+                    ->where('status', 'active'),
+            ],
+        ]);
+
+        DB::transaction(function () use ($user, $data): void {
+            $user->linkedStudents()->sync($data['student_ids']);
+        });
+
+        return response()->json([
+            'message' => 'Guardian student links updated.',
+            'data' => $user->fresh()->load('linkedStudents:id,name,admission_number')->only(['id', 'name', 'role', 'linked_students']),
+        ]);
+    }
+
     public function updateStatus(Request $request, User $user): JsonResponse
     {
         $schoolId = $this->schoolAdmin($request);
