@@ -79,9 +79,9 @@ class SuperAdminController extends Controller
                 'expired' => Subscription::where('status', 'expired')->count(),
                 'expiring_7_days' => Subscription::whereIn('status', ['trial', 'active'])->where(function ($q): void { $q->whereBetween('ends_at', [now(), now()->addDays(7)])->orWhereBetween('trial_ends_at', [now(), now()->addDays(7)]); })->count(),
                 'pending_payments' => \App\Models\SubscriptionPaymentRequest::where('status', 'pending')->count(),
-                'open_support_tickets' => \\App\\Models\\SchoolSupportTicket::whereIn('status', ['open', 'in_progress', 'waiting_customer'])->count(),
+                'open_support_tickets' => \App\Models\SchoolSupportTicket::whereIn('status', ['open', 'in_progress', 'waiting_customer'])->count(),
                 'open_security_alerts' => PlatformSecurityAlert::whereIn('status', ['open', 'investigating'])->count(),
-                'pending_identity_verifications' => \\App\\Models\\SchoolIdentityVerificationRequest::where('status', 'pending')->count(),
+                'pending_identity_verifications' => \App\Models\SchoolIdentityVerificationRequest::where('status', 'pending')->count(),
             ],
         ]);
     }
