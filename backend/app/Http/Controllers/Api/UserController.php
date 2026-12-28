@@ -122,9 +122,20 @@ class UserController extends Controller
             $user->linkedStudents()->sync($data['student_ids']);
         });
 
+        $guardian = $user->fresh()->load('linkedStudents:id,name,admission_number');
+
         return response()->json([
             'message' => 'Guardian student links updated.',
-            'data' => $user->fresh()->load('linkedStudents:id,name,admission_number')->only(['id', 'name', 'role', 'linked_students']),
+            'data' => [
+                'id' => $guardian->id,
+                'name' => $guardian->name,
+                'role' => $guardian->role,
+                'linked_students' => $guardian->linkedStudents->map(fn ($student) => [
+                    'id' => $student->id,
+                    'name' => $student->name,
+                    'admission_number' => $student->admission_number,
+                ])->values(),
+            ],
         ]);
     }
 
