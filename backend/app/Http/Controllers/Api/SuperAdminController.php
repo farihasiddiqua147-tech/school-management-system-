@@ -187,9 +187,49 @@ class SuperAdminController extends Controller
         );
     }
 
+    public function reactivateSchool(Request $request, School $school): JsonResponse
+    {
+        $this->requireSuperAdmin($request);
+        abort_unless($school->status === 'suspended', 409, 'Only suspended schools can be reactivated. Rejected registrations must be reviewed separately.');
+
+        $data = $request->validate([
+            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('is_active', true)],
+            'days' => ['sometimes', 'integer', 'min:1', 'max:365'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+        $days = (int) ($data['days'] ?? 30);
+
+        DB::transaction(function () use ($school, $data, $days): void {
+            $subscription = $school->subscription()->lockForUpdate()->firstOrFail();
+            $school->update(['status' => 'active']);
+            $subscription->update([
+                'plan_id' => $data['plan_id'],
+                'status' => 'active',
+                'starts_at' => now(),
+                'ends_at' => now()->addDays($days),
+                'trial_ends_at' => null,
+                'approved_at' => $subscription->approved_at ?? now(),
+            ]);
+        });
+
+        $reactivatedSchool = $school->fresh()->load('subscription.plan');
+        $this->notifySchoolAdmins(
+            $reactivatedSchool,
+            new SchoolStatusChanged('reactivated', $reactivatedSchool->name, 'Your school account has been reactivated.'),
+        );
+        $this->audit($request, 'school.reactivated', 'school', (string) $school->id, [
+            'plan_id' => $data['plan_id'],
+            'days' => $days,
+            'note' => $data['note'] ?? null,
+        ]);
+
+        return response()->json(['message' => 'School reactivated.', 'school' => $reactivatedSchool]);
+    }
+
     public function updateSchoolSubscription(Request $request, School $school): JsonResponse
     {
         $this->requireSuperAdmin($request);
+        abort_unless($school->status !== 'rejected', 409, 'Rejected registrations cannot be activated by changing a subscription. Review the registration separately.');
         $data = $request->validate([
             'plan_id' => ['required','integer',Rule::exists('plans','id')->where('is_active', true)],
             'status' => ['required',Rule::in(['trial','active','suspended','expired'])],
