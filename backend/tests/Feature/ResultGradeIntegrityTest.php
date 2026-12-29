@@ -76,6 +76,18 @@ class ResultGradeIntegrityTest extends TestCase
         ])->assertStatus(422)
             ->assertJsonFragment(['message' => 'The result total marks must match the selected exam.']);
 
+        $this->postJson('/api/records/results', [
+            'title' => 'Mismatched subject result',
+            'payload' => [
+                'student_id' => $student->id,
+                'exam_record_id' => $examId,
+                'subject' => 'Science',
+                'marks_obtained' => 85,
+                'total_marks' => 100,
+            ],
+        ])->assertStatus(422)
+            ->assertJsonFragment(['message' => 'The result subject must match the selected exam.']);
+
         $resultId = $this->getJson('/api/records/results')
             ->assertOk()
             ->json('data.0.id');
