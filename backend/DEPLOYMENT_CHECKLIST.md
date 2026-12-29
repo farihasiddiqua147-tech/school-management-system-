@@ -1,6 +1,8 @@
-# Laravel School SaaS deployment checklist
+# School Management SaaS — unified EthioDeploy release checklist
 
-This checklist is for the separate Laravel migration service. It does not deploy the app and must not be used to replace the existing Node.js service or its database.
+The target is one complete school-management system on the existing EthioDeploy site, not a permanently separate second product. The Laravel branch is being prepared as the integrated application that serves the public website, school portal, subscription portal, Super Admin portal, and API together. Keep the current live deployment and its data untouched while code and acceptance tests are incomplete. Do not perform repeated trial deployments. Switch the existing site only after the full release gate below passes and a tested backup/rollback path is ready.
+
+The current Laravel branch is not yet proven production-ready. Before switching the existing site, verify EthioDeploy can run the included PHP 8.3 Docker image, PostgreSQL, HTTPS, scheduled tasks, and persistent/object storage. If EthioDeploy cannot run that runtime on the existing service, the one-site requirement cannot be met by simply changing a Node start command; resolve the host/runtime constraint before deployment.
 
 ## Before creating the service
 
