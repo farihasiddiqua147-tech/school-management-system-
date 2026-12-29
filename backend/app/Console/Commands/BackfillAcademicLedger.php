@@ -157,7 +157,8 @@ class BackfillAcademicLedger extends Command
 
     private function classExists($records, int $schoolId, string $name): bool
     {
-        return $this->findClass($records, $schoolId, $name) !== null;
+        return $records->contains(fn ($item) => $item->school_id === $schoolId && $item->module === 'classes'
+            && mb_strtolower(trim((string) data_get($item->payload, 'class_name', $item->title))) === mb_strtolower(trim($name)));
     }
 
     private function findClass($records, int $schoolId, string $name): ?SchoolClass
