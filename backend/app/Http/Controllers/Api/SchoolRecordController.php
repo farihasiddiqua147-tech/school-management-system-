@@ -54,6 +54,25 @@ class SchoolRecordController extends Controller
     }
 
 
+    private function validateResultExam(string $module, int $schoolId, array $data): void
+    {
+        if ($module !== 'results' || !isset($data['payload']['exam_record_id'])) return;
+
+        $exam = SchoolRecord::where('school_id', $schoolId)
+            ->where('module', 'exams')
+            ->findOrFail((int) $data['payload']['exam_record_id']);
+
+        $examSubject = trim((string) data_get($exam->payload, 'subject', ''));
+        $resultSubject = trim((string) data_get($data, 'payload.subject', ''));
+        abort_unless($examSubject !== '' && strcasecmp($examSubject, $resultSubject) === 0, 422,
+            'The result subject must match the selected exam.');
+        abort_unless(
+            abs((float) data_get($exam->payload, 'total_marks', 0) - (float) data_get($data, 'payload.total_marks', 0)) < 0.001,
+            422,
+            'The result total marks must match the selected exam.'
+        );
+    }
+
     private function moduleStoreRules(string $module, int $schoolId): array
     {
         return match ($module) {
@@ -75,6 +94,7 @@ class SchoolRecordController extends Controller
                 'payload.subject' => ['required', 'string', 'max:120'],
                 'payload.marks_obtained' => ['required', 'numeric', 'min:0'],
                 'payload.total_marks' => ['required', 'numeric', 'min:0.01'],
+                'payload.exam_record_id' => ['sometimes', 'integer', Rule::exists('school_records', 'id')->where('school_id', $schoolId)->where('module', 'exams')],
             ],
             'fees' => [
                 'payload.student_id' => ['required', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
@@ -139,6 +159,7 @@ class SchoolRecordController extends Controller
                 'payload.total_marks' => ['sometimes', 'required', 'numeric', 'min:0.01'],
                 'payload.grade' => ['sometimes', 'nullable', 'string', 'max:8'],
                 'payload.gpa' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:5'],
+                'payload.exam_record_id' => ['sometimes', 'integer', Rule::exists('school_records', 'id')->where('school_id', $schoolId)->where('module', 'exams')],
             ],
             'fees' => [
                 'payload.student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
@@ -351,6 +372,7 @@ class SchoolRecordController extends Controller
             abort_unless($available <= $total, 422, 'Available copies cannot exceed total copies.');
             $data['payload']['copies_available'] = $available;
         }
+        $this->validateResultExam($module, $schoolId, $data);
         $this->applyResultGrade($request, $module, $data);
         if ($module === 'fees') $request->validate(['amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99']]);
         $record = DB::transaction(function () use ($data, $module, $schoolId, $request): SchoolRecord {
@@ -442,6 +464,7 @@ class SchoolRecordController extends Controller
             abort_unless($total > 0 && $available <= $total, 422, 'Available copies cannot exceed total copies.');
         }
 
+        $this->validateResultExam($module, $schoolId, $data);
         $this->applyResultGrade($request, $module, $data);
 
         if ($module === 'results') {
