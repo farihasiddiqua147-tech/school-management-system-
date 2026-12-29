@@ -211,7 +211,13 @@ class ImportLegacyJson extends Command
                         'updated_at' => now(),
                     ]);
                 }
-                DB::table('school_records')->insert([\n                    'school_id' => $schoolId, 'module' => 'migration_import',\n                    'title' => 'Legacy import '.substr($fingerprint, 0, 12),\n                    'payload' => json_encode(['sha256' => $fingerprint, 'format' => 'school-saas-sqlite-export-v1', 'counts' => array_map('count', $tables)], JSON_THROW_ON_ERROR),\n                    'status' => 'completed', 'created_at' => now(), 'updated_at' => now(),\n                ]);\n                return ['users' => count($userMap), 'students' => count($studentMap), 'school_records' => array_sum(array_map('count', $recordMap)) + count($tables['fee_payments'])];
+                DB::table('school_records')->insert([
+                    'school_id' => $schoolId, 'module' => 'migration_import',
+                    'title' => 'Legacy import '.substr($fingerprint, 0, 12),
+                    'payload' => json_encode(['sha256' => $fingerprint, 'format' => 'school-saas-sqlite-export-v1', 'counts' => array_map('count', $tables)], JSON_THROW_ON_ERROR),
+                    'status' => 'completed', 'created_at' => now(), 'updated_at' => now(),
+                ]);
+                return ['users' => count($userMap), 'students' => count($studentMap), 'school_records' => array_sum(array_map('count', $recordMap)) + count($tables['fee_payments'])];
             }, 3);
         } catch (\Throwable $e) {
             $this->error('Import transaction rolled back: '.$e->getMessage());
