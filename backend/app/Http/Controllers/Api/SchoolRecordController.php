@@ -427,12 +427,28 @@ class SchoolRecordController extends Controller
                 $data['payload']['balance_after_payment'] = round($outstanding - $paymentAmount, 2);
                 $fee->update(['status' => $paymentAmount === $outstanding ? 'paid' : 'partial']);
             }
-            return SchoolRecord::create($data + [
+            $record = SchoolRecord::create($data + [
                 'school_id' => $schoolId,
                 'created_by' => $request->user()->id,
                 'module' => $module,
                 'status' => $data['status'] ?? 'active',
             ]);
+
+            // Keep the normalized attendance table in sync while retaining the
+            // legacy record as the compatibility source for existing screens.
+            if ($module === 'attendance') {
+                AttendanceRecord::create([
+                    'school_id' => $schoolId,
+                    'student_id' => (int) data_get($record->payload, 'student_id'),
+                    'created_by' => $request->user()->id,
+                    'source_record_id' => $record->id,
+                    'attendance_date' => $record->record_date->toDateString(),
+                    'status' => $record->status,
+                    'title' => $record->title ?: 'Attendance',
+                ]);
+            }
+
+            return $record;
         });
         return response()->json(['data' => $record], 201);
     }
@@ -533,6 +549,21 @@ class SchoolRecordController extends Controller
                 abort_if($duplicate, 409, 'Attendance dates must be unique per student.');
                 $data['record_date'] = $attendanceDate;
                 $record->update($data);
+                $record->refresh();
+
+                // Update the normalized row in the same transaction. This also
+                // handles legacy attendance records that have just been edited.
+                AttendanceRecord::updateOrCreate(
+                    ['source_record_id' => $record->id],
+                    [
+                        'school_id' => $schoolId,
+                        'student_id' => $studentId,
+                        'created_by' => $record->created_by,
+                        'attendance_date' => $attendanceDate,
+                        'status' => $record->status,
+                        'title' => $record->title ?: 'Attendance',
+                    ]
+                );
             });
         } elseif ($module !== 'fees') {
             $record->update($data);
@@ -580,6 +611,10 @@ class SchoolRecordController extends Controller
                     $status = $paid >= $amount && $amount > 0 ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid');
                     $fee->update(['status' => $status]);
                 }
+            }
+
+            if ($module === 'attendance') {
+                AttendanceRecord::where('source_record_id', $record->id)->delete();
             }
 
             $record->delete();
