@@ -14,6 +14,11 @@ if [ -z "${SUPER_ADMIN_EMAIL:-}" ] || [ -z "${SUPER_ADMIN_PASSWORD:-}" ]; then
     exit 1
 fi
 
+# Fail closed on production misconfiguration before running database migrations.
+if [ "${APP_ENV:-}" = "production" ]; then
+    php artisan app:production-preflight
+fi
+
 php artisan storage:link || true
 php artisan migrate --force
 php artisan db:seed --force
