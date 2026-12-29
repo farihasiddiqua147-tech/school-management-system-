@@ -52,20 +52,20 @@ class ImportLegacyJsonCommandTest extends TestCase
             'tables' => $tables,
         ], JSON_THROW_ON_ERROR));
 
-        $args = [$this->exportPath, '--school-id' => $school->id, '--dry-run' => true];
+        $args = ['file' => $this->exportPath, '--school-id' => $school->id, '--dry-run' => true];
         $this->assertSame(0, Artisan::call('school:import-legacy-json', $args));
         $this->assertDatabaseCount('users', 0);
         $this->assertDatabaseCount('students', 0);
 
         $this->assertSame(0, Artisan::call('school:import-legacy-json', [
-            $this->exportPath, '--school-id' => $school->id,
+            'file' => $this->exportPath, '--school-id' => $school->id,
         ]));
         $this->assertDatabaseHas('users', ['email' => 'legacy-admin@example.test', 'school_id' => $school->id, 'role' => 'school_admin']);
         $this->assertDatabaseHas('students', ['admission_number' => 'OLD-71', 'school_id' => $school->id]);
         $this->assertDatabaseHas('school_records', ['module' => 'migration_import', 'school_id' => $school->id]);
 
         $this->assertSame(1, Artisan::call('school:import-legacy-json', [
-            $this->exportPath, '--school-id' => $school->id,
+            'file' => $this->exportPath, '--school-id' => $school->id,
         ]));
         $this->assertDatabaseCount('users', 1);
         $this->assertDatabaseCount('students', 1);
@@ -82,7 +82,7 @@ class ImportLegacyJsonCommandTest extends TestCase
         $this->exportPath = tempnam(sys_get_temp_dir(), 'school-import-invalid-');
         file_put_contents($this->exportPath, json_encode(['format' => 'wrong']));
         $this->assertSame(1, Artisan::call('school:import-legacy-json', [
-            $this->exportPath, '--school-id' => $school->id,
+            'file' => $this->exportPath, '--school-id' => $school->id,
         ]));
         $this->assertDatabaseCount('users', 0);
         $this->assertDatabaseCount('school_records', 0);
