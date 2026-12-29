@@ -44,7 +44,7 @@ class BackfillAcademicLedger extends Command
                 $errors[] = "record_id={$record->id}: invalid routine day, class, subject, or time";
                 continue;
             }
-            if (!$this->classExists($records, (int) $record->school_id, $name)) {
+            if (!$this->classExists($records, (int) $record->school_id, $name, (string) data_get($record->payload, 'section', ''))) {
                 $errors[] = "record_id={$record->id}: routine refers to a class that cannot be mapped";
             }
         }
@@ -55,7 +55,7 @@ class BackfillAcademicLedger extends Command
                 $errors[] = "record_id={$record->id}: homework student is missing or belongs to another school";
             }
             $className = trim((string) data_get($record->payload, 'class_name', ''));
-            if ($className !== '' && !$this->classExists($records, (int) $record->school_id, $className)) {
+            if ($className !== '' && !$this->classExists($records, (int) $record->school_id, $className, (string) data_get($record->payload, 'section', ''))) {
                 $errors[] = "record_id={$record->id}: homework class cannot be mapped";
             }
         }
@@ -106,7 +106,7 @@ class BackfillAcademicLedger extends Command
                 ]);
             }
             foreach ($records->where('module', 'routines') as $record) {
-                $class = $this->findClass($records, (int) $record->school_id, (string) data_get($record->payload, 'class_name', ''));
+                $class = $this->findClass($records, (int) $record->school_id, (string) data_get($record->payload, 'class_name', ''), (string) data_get($record->payload, 'section', ''));
                 if (!$class) continue;
                 ClassRoutine::updateOrCreate(['source_record_id' => $record->id], [
                     'school_id' => $record->school_id, 'class_id' => $class->id,
@@ -119,7 +119,7 @@ class BackfillAcademicLedger extends Command
             }
             foreach ($records->where('module', 'homework') as $record) {
                 $className = (string) data_get($record->payload, 'class_name', '');
-                $class = $className !== '' ? $this->findClass($records, (int) $record->school_id, $className) : null;
+                $class = $className !== '' ? $this->findClass($records, (int) $record->school_id, $className, (string) data_get($record->payload, 'section', '')) : null;
                 HomeworkAssignment::updateOrCreate(['source_record_id' => $record->id], [
                     'school_id' => $record->school_id, 'class_id' => $class?->id,
                     'student_id' => data_get($record->payload, 'student_id'),
@@ -155,16 +155,28 @@ class BackfillAcademicLedger extends Command
         return self::SUCCESS;
     }
 
-    private function classExists($records, int $schoolId, string $name): bool
+    private function matchingClassSources($records, int $schoolId, string $name, string $section = '')
     {
-        return $records->contains(fn ($item) => $item->school_id === $schoolId && $item->module === 'classes'
+        $matches = $records->filter(fn ($item) => $item->school_id === $schoolId && $item->module === 'classes'
             && mb_strtolower(trim((string) data_get($item->payload, 'class_name', $item->title))) === mb_strtolower(trim($name)));
+
+        $section = mb_strtolower(trim($section));
+        if ($section !== '') {
+            return $matches->filter(fn ($item) => mb_strtolower(trim((string) data_get($item->payload, 'section', ''))) === $section)->values();
+        }
+
+        // Without a section, only resolve a class name when it is unambiguous.
+        return $matches->count() <= 1 ? $matches->values() : collect();
     }
 
-    private function findClass($records, int $schoolId, string $name): ?SchoolClass
+    private function classExists($records, int $schoolId, string $name, string $section = ''): bool
     {
-        $source = $records->first(fn ($item) => $item->school_id === $schoolId && $item->module === 'classes'
-            && mb_strtolower(trim((string) data_get($item->payload, 'class_name', $item->title))) === mb_strtolower(trim($name)));
+        return $name !== '' && $this->matchingClassSources($records, $schoolId, $name, $section)->isNotEmpty();
+    }
+
+    private function findClass($records, int $schoolId, string $name, string $section = ''): ?SchoolClass
+    {
+        $source = $this->matchingClassSources($records, $schoolId, $name, $section)->first();
         return $source ? SchoolClass::where('source_record_id', $source->id)->first() : null;
     }
 }
