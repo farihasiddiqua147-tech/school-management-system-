@@ -53,6 +53,6 @@ Run these only against a **restored staging copy**, after taking a fresh backup.
 
 1. `php artisan school:backfill-attendance --dry-run`
 2. `php artisan school:backfill-exams --dry-run`
-3. `php artisan school:backfill-exam-results --dry-run`
+3. `php artisan school:backfill-exam-results --dry-run`\n4. `php artisan school:backfill-academic-ledger --dry-run`
 
-Review every reported error before running the corresponding command without `--dry-run`. Run exams before exam results so legacy result-to-exam references can be mapped. Each command is designed to validate source rows first and use the legacy source ID for retry-safe upserts. Do not run production backfills until a restorable backup and reconciliation procedure are approved.
+Review every reported error before running the corresponding command without `--dry-run`. Run exams before exam results so legacy result-to-exam references can be mapped. Run the academic ledger command only after reviewing its validation output; it maps classes before routines/homework and invoices before payments. Each command is designed to validate source rows first and use the legacy source ID for retry-safe upserts. Do not run production backfills until a restorable backup and reconciliation procedure are approved.
