@@ -1,6 +1,6 @@
 # Academic data normalization and safe migration plan
 
-Status: implementation plan for the `saas-laravel-migration` branch. This document does not perform a production migration and must not be treated as approval to replace the existing Node.js service.
+Status: phased implementation on the `saas-laravel-migration` branch. `attendance_records`, `exam_records`, and `exam_result_records` have additive migrations, model classes, and legacy backfill commands. Attendance/exam/result create-update-delete operations dual-write while reads remain on `school_records`. Other target modules and production data import/cutover are still incomplete. This document does not perform a production migration and must not be treated as approval to replace the existing Node.js service.
 
 ## Current source of truth
 
@@ -12,10 +12,10 @@ The current Laravel academic API stores several modules in `school_records` with
 |---|---|---|
 | `school_classes` | school_id, name, section, class_teacher_id, room | `school_records.module=classes`, payload.class_name/section/teacher_name/room |
 | `class_routines` | school_id, class_id, subject, weekday, start_time, end_time, room | `school_records.module=routines`, payload.class_name/subject/start_time/end_time/room |
-| `attendance_records` | school_id, student_id, attendance_date, status, marked_by, source_record_id | `school_records.module=attendance`, payload.student_id, record_date, status |
+| `attendance_records` | school_id, student_id, attendance_date, status, created_by, source_record_id | `school_records.module=attendance`, payload.student_id, record_date, status (table/model/backfill implemented; dual-write enabled; reads remain legacy) |
 | `homework_assignments` | school_id, class_id nullable, student_id nullable, title, description, due_at, created_by | `school_records.module=homework` |
-| `exams` | school_id, class_id nullable, title, subject, exam_date, total_marks, source_record_id | `school_records.module=exams` |
-| `exam_results` | school_id, exam_id nullable during legacy import, student_id, marks_obtained, total_marks, percentage, grade, gpa, source_record_id | `school_records.module=results`; new records can use payload.exam_record_id |
+| `exam_records` | school_id, title, subject, exam_date, total_marks, source_record_id | `school_records.module=exams` (table/model/backfill implemented; dual-write enabled; reads remain legacy) |
+| `exam_result_records` | school_id, exam_id nullable during legacy import, student_id, marks_obtained, total_marks, percentage, grade, gpa, source_record_id | `school_records.module=results` (table/model/backfill implemented; dual-write enabled; reads remain legacy) |
 | `fee_invoices` | school_id, student_id, title, amount, due_date, status, source_record_id | `school_records.module=fees` |
 | `fee_payments` | school_id, invoice_id, student_id, amount, paid_at, method, transaction_reference, source_record_id | `school_records.module=payments` |
 
@@ -45,3 +45,14 @@ Every normalized record must retain `school_id`; foreign keys and authorization 
 - [ ] Staging acceptance checklist is complete and a rollback rehearsal passes.
 
 Until every gate is checked, keep the existing Node.js service and database unchanged. The current manual bKash/Nagad/bank-reference review is not a live payment gateway.
+
+
+## Implemented backfill commands (Laravel branch)
+
+Run these only against a **restored staging copy**, after taking a fresh backup. They do not import data from the old Node.js database; they backfill from this Laravel database's existing `school_records` table.
+
+1. `php artisan school:backfill-attendance --dry-run`
+2. `php artisan school:backfill-exams --dry-run`
+3. `php artisan school:backfill-exam-results --dry-run`
+
+Review every reported error before running the corresponding command without `--dry-run`. Run exams before exam results so legacy result-to-exam references can be mapped. Each command is designed to validate source rows first and use the legacy source ID for retry-safe upserts. Do not run production backfills until a restorable backup and reconciliation procedure are approved.
