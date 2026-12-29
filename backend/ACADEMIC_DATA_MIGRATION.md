@@ -1,6 +1,6 @@
 # Academic data normalization and safe migration plan
 
-Status: phased implementation on the `saas-laravel-migration` branch. `attendance_records`, `exam_records`, and `exam_result_records` have migrations, models, backfill commands, and dual-write for attendance/exam/results while reads remain on `school_records`. Additive schema and models have now also been added for `school_classes`, `class_routines`, `homework_assignments`, `fee_invoices`, and `fee_payments`; these five modules do NOT yet have verified backfill commands or dual-write/read cutover. Production data import/cutover remains incomplete. This document does not perform a production migration and must not be treated as approval to replace the existing Node.js service.
+Status: phased implementation on the `saas-laravel-migration` branch. `attendance_records`, `exam_records`, and `exam_result_records` have migrations, models, backfill commands, and dual-write for attendance/exam/results while reads remain on `school_records`. The `school_classes`, `class_routines`, `homework_assignments`, `fee_invoices`, and `fee_payments` tables/models and `school:backfill-academic-ledger` command are implemented; the command now validates class-section mapping and rejects ambiguous class names without a section. CI verification for these latest changes is pending, and dual-write/read cutover remains incomplete. Production data import/cutover remains incomplete. This document does not perform a production migration and must not be treated as approval to replace the existing Node.js service.
 
 ## Current source of truth
 
@@ -10,8 +10,8 @@ The current Laravel academic API stores several modules in `school_records` with
 
 | Target table | Important fields | Legacy source |
 |---|---|---|
-| `school_classes` | school_id, name, section, class_teacher_id, room | `school_records.module=classes`, payload.class_name/section/teacher_name/room (table/model added; backfill, dual-write and read cutover pending) |
-| `class_routines` | school_id, class_id, subject, weekday, start_time, end_time, room | `school_records.module=routines`, payload.class_name/subject/start_time/end_time/room (table/model added; backfill, dual-write and read cutover pending) |
+| `school_classes` | school_id, name, section, class_teacher_id, room | `school_records.module=classes`, payload.class_name/section/teacher_name/room (table/model and backfill command implemented; dual-write and read cutover pending) |
+| `class_routines` | school_id, class_id, subject, weekday, start_time, end_time, room | `school_records.module=routines`, payload.class_name/subject/start_time/end_time/room (table/model and backfill command implemented; dual-write and read cutover pending) |
 | `attendance_records` | school_id, student_id, attendance_date, status, created_by, source_record_id | `school_records.module=attendance`, payload.student_id, record_date, status (table/model/backfill implemented; dual-write enabled; reads remain legacy) |
 | `homework_assignments` | school_id, class_id nullable, student_id nullable, title, description, due_date, created_by | `school_records.module=homework` (table/model added; backfill, dual-write and read cutover pending) |
 | `exam_records` | school_id, title, subject, exam_date, total_marks, source_record_id | `school_records.module=exams` (table/model/backfill implemented; dual-write enabled; reads remain legacy) |
