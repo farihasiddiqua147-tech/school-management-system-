@@ -1,0 +1,47 @@
+# Academic data normalization and safe migration plan
+
+Status: implementation plan for the `saas-laravel-migration` branch. This document does not perform a production migration and must not be treated as approval to replace the existing Node.js service.
+
+## Current source of truth
+
+The current Laravel academic API stores several modules in `school_records` with a tenant ID, module name, title, record date, status, amount, and JSON payload. The current API and portal depend on that shape. Keep it as the compatibility source until normalized tables have parity tests and a verified import/export mapping.
+
+## Target relational model
+
+| Target table | Important fields | Legacy source |
+|---|---|---|
+| `school_classes` | school_id, name, section, class_teacher_id, room | `school_records.module=classes`, payload.class_name/section/teacher_name/room |
+| `class_routines` | school_id, class_id, subject, weekday, start_time, end_time, room | `school_records.module=routines`, payload.class_name/subject/start_time/end_time/room |
+| `attendance_records` | school_id, student_id, attendance_date, status, marked_by, source_record_id | `school_records.module=attendance`, payload.student_id, record_date, status |
+| `homework_assignments` | school_id, class_id nullable, student_id nullable, title, description, due_at, created_by | `school_records.module=homework` |
+| `exams` | school_id, class_id nullable, title, subject, exam_date, total_marks, source_record_id | `school_records.module=exams` |
+| `exam_results` | school_id, exam_id nullable during legacy import, student_id, marks_obtained, total_marks, percentage, grade, gpa, source_record_id | `school_records.module=results`; new records can use payload.exam_record_id |
+| `fee_invoices` | school_id, student_id, title, amount, due_date, status, source_record_id | `school_records.module=fees` |
+| `fee_payments` | school_id, invoice_id, student_id, amount, paid_at, method, transaction_reference, source_record_id | `school_records.module=payments` |
+
+Every normalized record must retain `school_id`; foreign keys and authorization must prevent cross-school relationships. Keep `source_record_id` unique where present so import can be retried safely.
+
+## Import rules
+
+1. Export the source database schema and representative records from a **read-only backup**, including row counts and all distinct module names/statuses. Do not infer the old Node.js schema from the Laravel schema.
+2. Restore that export into a disposable PostgreSQL database and verify the backup before writing any importer.
+3. Create target tables and indexes in additive migrations. Do not rename or drop `school_records` during the compatibility period.
+4. Import in a transaction per school and module, in stable ID order. Preserve source IDs in mapping columns rather than assuming IDs can be reused.
+5. Validate every referenced student, exam, fee, and payment belongs to the same school. Put invalid rows into an explicit error report; never silently attach them to another school.
+6. Preserve historical results without an exam link as legacy rows with nullable `exam_id`; do not guess which exam they belong to. New result entries should require a selected exam.
+7. Attendance duplicates must be reported and reconciled before creating the unique key `(school_id, student_id, attendance_date)`. Never silently delete duplicate attendance.
+8. Recompute grades only when the school's historical grading scheme is known and the policy is approved. Otherwise preserve imported grade/GPA and flag them for review.
+9. Reconcile per-module source/target counts, totals, orphan references, duplicate keys, payment sums, fee balances, and representative student reports. Store a signed-off import report.
+10. Run a staging dual-read comparison or compatibility test suite before routing any users to normalized reads. Keep rollback to the original service and database available.
+
+## Cutover gates
+
+- [ ] Source database schema and backup are documented and restorable.
+- [ ] Import is idempotent and has automated tests for retries, missing references, duplicates, and cross-school references.
+- [ ] All module counts and financial totals reconcile.
+- [ ] Attendance uniqueness and exam/result links pass PostgreSQL integration tests.
+- [ ] School, teacher, student, guardian, and accountant permissions pass tenant-isolation tests.
+- [ ] Portal UI reads/writes the normalized API without losing legacy records.
+- [ ] Staging acceptance checklist is complete and a rollback rehearsal passes.
+
+Until every gate is checked, keep the existing Node.js service and database unchanged. The current manual bKash/Nagad/bank-reference review is not a live payment gateway.
