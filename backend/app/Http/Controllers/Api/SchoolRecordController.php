@@ -218,7 +218,25 @@ class SchoolRecordController extends Controller
     public function index(Request $request, string $module): JsonResponse
     {
         $schoolId = $this->authorizeModule($request, $module);
+        $filters = $request->validate([
+            'from_date' => ['sometimes', 'date'],
+            'to_date' => ['sometimes', 'date', 'after_or_equal:from_date'],
+            'student_id' => ['sometimes', 'integer', Rule::exists('students', 'id')->where('school_id', $schoolId)],
+            'class_name' => ['sometimes', 'string', 'max:100'],
+        ]);
         $query = SchoolRecord::where('school_id', $schoolId)->where('module', $module)->orderByDesc('record_date')->orderByDesc('id');
+        if ($module === 'attendance') {
+            if (!empty($filters['from_date'])) $query->whereDate('record_date', '>=', $filters['from_date']);
+            if (!empty($filters['to_date'])) $query->whereDate('record_date', '<=', $filters['to_date']);
+            if (!empty($filters['student_id'])) $query->where('payload->student_id', (int) $filters['student_id']);
+            if (!empty($filters['class_name'])) {
+                $classStudentIds = Student::where('school_id', $schoolId)
+                    ->where('status', 'active')
+                    ->where('class_name', $filters['class_name'])
+                    ->pluck('id');
+                $query->whereIn('payload->student_id', $classStudentIds);
+            }
+        }
         if ($request->filled('search')) {
             $term = '%'.mb_strtolower((string) $request->query('search')).'%';
             $query->where(fn ($q) => $q->whereRaw('LOWER(title) LIKE ?', [$term]));
