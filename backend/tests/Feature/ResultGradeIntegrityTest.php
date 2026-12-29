@@ -43,10 +43,16 @@ class ResultGradeIntegrityTest extends TestCase
             'name' => 'Result Integrity Student', 'class_name' => 'Class 5', 'status' => 'active',
         ]);
 
-        $this->actingAs($admin, 'sanctum')->postJson('/api/records/results', [
+        $examId = $this->actingAs($admin, 'sanctum')->postJson('/api/records/exams', [
+            'title' => 'Mathematics Midterm',
+            'payload' => ['subject' => 'Mathematics', 'total_marks' => 100],
+        ])->assertCreated()->json('data.id');
+
+        $this->postJson('/api/records/results', [
             'title' => 'Math result',
             'payload' => [
                 'student_id' => $student->id,
+                'exam_record_id' => $examId,
                 'subject' => 'Mathematics',
                 'marks_obtained' => 85,
                 'total_marks' => 100,
@@ -55,7 +61,20 @@ class ResultGradeIntegrityTest extends TestCase
             ],
         ])->assertCreated()
             ->assertJsonPath('data.payload.grade', 'A+')
-            ->assertJsonPath('data.payload.gpa', 5);
+            ->assertJsonPath('data.payload.gpa', 5)
+            ->assertJsonPath('data.payload.exam_record_id', $examId);
+
+        $this->postJson('/api/records/results', [
+            'title' => 'Mismatched exam result',
+            'payload' => [
+                'student_id' => $student->id,
+                'exam_record_id' => $examId,
+                'subject' => 'Mathematics',
+                'marks_obtained' => 85,
+                'total_marks' => 50,
+            ],
+        ])->assertStatus(422)
+            ->assertJsonFragment(['message' => 'The result total marks must match the selected exam.']);
 
         $resultId = $this->getJson('/api/records/results')
             ->assertOk()
