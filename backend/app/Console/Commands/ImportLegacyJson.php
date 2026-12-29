@@ -72,6 +72,15 @@ class ImportLegacyJson extends Command
             return self::FAILURE;
         }
 
+        $fingerprint = hash_file('sha256', $file);
+        $alreadyImported = DB::table('school_records')->where('school_id', $schoolId)
+            ->where('module', 'migration_import')
+            ->whereJsonContains('payload', ['sha256' => $fingerprint])->exists();
+        if ($alreadyImported) {
+            $this->error('This exact export file has already been imported into this school. No rows were written.');
+            return self::FAILURE;
+        }
+
         $counts = [];
         foreach (self::TABLES as $table) $counts[$table] = count($tables[$table]);
         $this->info('Preflight passed for school ID '.$schoolId.'. Export row counts: '.json_encode($counts));
@@ -81,7 +90,7 @@ class ImportLegacyJson extends Command
         }
 
         try {
-            $written = DB::transaction(function () use ($tables, $schoolId): array {
+            $written = DB::transaction(function () use ($tables, $schoolId, $fingerprint): array {
                 $userMap = [];
                 foreach ($tables['users'] as $row) {
                     $email = mb_strtolower(trim((string) ($row['email'] ?? '')));
@@ -154,7 +163,7 @@ class ImportLegacyJson extends Command
                                 $payload[$key] = $map[(string) $payload[$key]] ?? null;
                             }
                         }
-                        if (isset($payload['exam_id'])) $payload['exam_id'] = null; // Legacy exam IDs are not Laravel IDs.
+                        if (isset($payload['exam_id'])) $payload['exam_id'] = $recordMap['exams'][(string) $payload['exam_id']] ?? null;
                         $title = (string) ($row['title'] ?? $row['name'] ?? $row['description'] ?? $row['item_name'] ?? ucfirst($module));
                         $date = $row['attendance_date'] ?? $row['due_date'] ?? $row['exam_date'] ?? $row['created_at'] ?? null;
                         $date = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}/', $date) ? substr($date, 0, 10) : null;
@@ -202,7 +211,7 @@ class ImportLegacyJson extends Command
                         'updated_at' => now(),
                     ]);
                 }
-                return ['users' => count($userMap), 'students' => count($studentMap), 'school_records' => array_sum(array_map('count', $recordMap)) + count($tables['fee_payments'])];
+                DB::table('school_records')->insert([\n                    'school_id' => $schoolId, 'module' => 'migration_import',\n                    'title' => 'Legacy import '.substr($fingerprint, 0, 12),\n                    'payload' => json_encode(['sha256' => $fingerprint, 'format' => 'school-saas-sqlite-export-v1', 'counts' => array_map('count', $tables)], JSON_THROW_ON_ERROR),\n                    'status' => 'completed', 'created_at' => now(), 'updated_at' => now(),\n                ]);\n                return ['users' => count($userMap), 'students' => count($studentMap), 'school_records' => array_sum(array_map('count', $recordMap)) + count($tables['fee_payments'])];
             }, 3);
         } catch (\Throwable $e) {
             $this->error('Import transaction rolled back: '.$e->getMessage());
