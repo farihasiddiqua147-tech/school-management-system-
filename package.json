@@ -10,6 +10,7 @@
     "test": "node --test test tests",
     "db:backup": "node scripts/backup-sqlite.js",
     "db:restore": "node scripts/restore-sqlite.js",
+    "db:manifest": "node scripts/sqlite-migration-manifest.js",
     "postinstall": "npm rebuild better-sqlite3"
   },
   "engines": {
