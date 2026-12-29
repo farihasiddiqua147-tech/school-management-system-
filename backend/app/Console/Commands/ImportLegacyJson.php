@@ -257,10 +257,20 @@ class ImportLegacyJson extends Command
     private function validate(array $tables): array
     {
         $errors = [];
+        $userEmails = [];
+        $userIdsSeen = [];
         foreach ($tables['users'] as $row) {
             if (empty($row['id']) || empty($row['name']) || !filter_var($row['email'] ?? '', FILTER_VALIDATE_EMAIL) || empty($row['password_hash'])) {
                 $errors[] = 'users: missing ID/name/valid email/password hash';
             }
+            if (!in_array($row['role'] ?? '', ['admin', 'teacher', 'student', 'guardian', 'accountant'], true)) {
+                $errors[] = 'users: unsupported role; import will not promote unknown roles to school admin';
+            }
+            $email = mb_strtolower(trim((string) ($row['email'] ?? '')));
+            if ($email !== '' && isset($userEmails[$email])) $errors[] = 'users: duplicate email in export';
+            if (isset($row['id']) && isset($userIdsSeen[(string) $row['id']])) $errors[] = 'users: duplicate source ID';
+            $userEmails[$email] = true;
+            $userIdsSeen[(string) ($row['id'] ?? '')] = true;
         }
         foreach ($tables['students'] as $row) {
             if (empty($row['id']) || empty($row['name']) || empty($row['class_name'])) $errors[] = 'students: missing ID/name/class_name';
@@ -306,7 +316,7 @@ class ImportLegacyJson extends Command
         return match ($role) {
             'admin' => 'school_admin',
             'teacher', 'student', 'guardian', 'accountant' => $role,
-            default => 'school_admin',
+            default => throw new \\InvalidArgumentException('Unsupported legacy role: '.$role),
         };
     }
 }
