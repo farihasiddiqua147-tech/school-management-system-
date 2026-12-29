@@ -108,6 +108,9 @@ class ImportLegacyJsonCommandTest extends TestCase
         $this->assertDatabaseHas('school_records', ['module' => 'inventory', 'school_id' => $school->id]);
         $this->assertDatabaseHas('school_records', ['module' => 'migration_import', 'school_id' => $school->id]);
 
+        $this->assertSame(0, Artisan::call('school:reconcile-legacy-import', ['school-id' => $school->id]));
+        $this->assertStringContainsString('All checked legacy module row counts match', Artisan::output());
+
         $this->assertSame(1, Artisan::call('school:import-legacy-json', [
             'file' => $this->exportPath, '--school-id' => $school->id,
         ]));
