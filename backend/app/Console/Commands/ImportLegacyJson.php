@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 class ImportLegacyJson extends Command
 {
@@ -157,21 +156,44 @@ class ImportLegacyJson extends Command
                     foreach ($rows as $row) {
                         $payload = $row;
                         $payload['_legacy'] = ['table' => $module, 'id' => $row['id'] ?? null];
-                        foreach (['student_id', 'guardian_user_id', 'created_by', 'marked_by', 'issued_by', 'actor_user_id', 'user_id'] as $key) {
+                        foreach (['student_id', 'guardian_user_id', 'created_by', 'marked_by', 'issued_by', 'actor_user_id', 'user_id', 'received_by'] as $key) {
                             if (isset($payload[$key])) {
                                 $map = str_contains($key, 'student') ? $studentMap : $userMap;
                                 $payload[$key] = $map[(string) $payload[$key]] ?? null;
                             }
                         }
                         if (isset($payload['exam_id'])) $payload['exam_id'] = $recordMap['exams'][(string) $payload['exam_id']] ?? null;
+                        if ($module === 'results') {
+                            $payload['marks_obtained'] = $row['marks'] ?? null;
+                            $payload['total_marks'] = $row['max_marks'] ?? 100;
+                        }
+                        if ($module === 'timetable') {
+                            $payload['class_name'] = $row['class_name'] ?? null;
+                            $payload['start_time'] = $row['starts_at'] ?? null;
+                            $payload['end_time'] = $row['ends_at'] ?? null;
+                        }
+                        if ($module === 'library_books') {
+                            $payload['legacy_record_type'] = 'book';
+                            $payload['copies_total'] = $row['copies_total'] ?? 1;
+                            $payload['copies_available'] = $row['copies_available'] ?? 1;
+                        }
+                        if ($module === 'library_loans') $payload['legacy_record_type'] = 'loan';
+                        if ($module === 'inventory_items') $payload['quantity'] = $row['quantity'] ?? 0;
+                        $targetModule = match ($module) {
+                            'timetable' => 'routines',
+                            'library_books', 'library_loans' => 'library',
+                            'inventory_items' => 'inventory',
+                            default => $module,
+                        };
                         $title = (string) ($row['title'] ?? $row['name'] ?? $row['description'] ?? $row['item_name'] ?? ucfirst($module));
+                        if ($module === 'library_loans') $title = 'Legacy library loan #'.($row['id'] ?? 'unknown');
                         $date = $row['attendance_date'] ?? $row['due_date'] ?? $row['exam_date'] ?? $row['created_at'] ?? null;
                         $date = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}/', $date) ? substr($date, 0, 10) : null;
                         $amount = is_numeric($row['amount'] ?? null) ? max(0, (float) $row['amount']) : null;
                         $recordId = DB::table('school_records')->insertGetId([
                             'school_id' => $schoolId,
                             'created_by' => isset($row['created_by']) ? ($userMap[(string) $row['created_by']] ?? null) : null,
-                            'module' => mb_substr($module, 0, 32),
+                            'module' => mb_substr($targetModule, 0, 32),
                             'title' => mb_substr($title ?: ucfirst($module), 0, 180),
                             'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
                             'record_date' => $date,
@@ -241,8 +263,38 @@ class ImportLegacyJson extends Command
         foreach ($tables['students'] as $row) {
             if (empty($row['id']) || empty($row['name']) || empty($row['class_name'])) $errors[] = 'students: missing ID/name/class_name';
         }
+        $userIds = array_fill_keys(array_map(fn ($row) => (string) ($row['id'] ?? ''), $tables['users']), true);
+        $studentIds = array_fill_keys(array_map(fn ($row) => (string) ($row['id'] ?? ''), $tables['students']), true);
+        $examIds = array_fill_keys(array_map(fn ($row) => (string) ($row['id'] ?? ''), $tables['exams']), true);
+        $feeIds = array_fill_keys(array_map(fn ($row) => (string) ($row['id'] ?? ''), $tables['fees']), true);
+        $bookIds = array_fill_keys(array_map(fn ($row) => (string) ($row['id'] ?? ''), $tables['library_books']), true);
         foreach ($tables['attendance'] as $row) {
-            if (!isset($row['student_id']) || !in_array($row['status'] ?? '', ['present','absent','late','leave'], true)) $errors[] = 'attendance: invalid student reference or status';
+            if (!isset($studentIds[(string) ($row['student_id'] ?? '')]) || !in_array($row['status'] ?? '', ['present','absent','late','leave'], true)) {
+                $errors[] = 'attendance: student reference is missing or status is invalid';
+            }
+        }
+        foreach ($tables['results'] as $row) {
+            if (!isset($studentIds[(string) ($row['student_id'] ?? '')]) || !isset($examIds[(string) ($row['exam_id'] ?? '')])) {
+                $errors[] = 'results: student or exam reference is missing';
+            }
+            if (!is_numeric($row['marks'] ?? null) || !is_numeric($row['max_marks'] ?? null)
+                || (float) $row['marks'] < 0 || (float) $row['max_marks'] <= 0
+                || (float) $row['marks'] > (float) $row['max_marks']) {
+                $errors[] = 'results: marks must be non-negative and not exceed max_marks';
+            }
+        }
+        foreach ($tables['fee_payments'] as $row) {
+            if (!isset($feeIds[(string) ($row['fee_id'] ?? '')]) || !is_numeric($row['amount'] ?? null) || (float) $row['amount'] <= 0) {
+                $errors[] = 'fee_payments: fee reference is missing or payment amount is invalid';
+            }
+        }
+        foreach ($tables['library_loans'] as $row) {
+            if (!isset($studentIds[(string) ($row['student_id'] ?? '')]) || !isset($bookIds[(string) ($row['book_id'] ?? '')])) {
+                $errors[] = 'library_loans: student or book reference is missing';
+            }
+        }
+        foreach ($tables['staff'] as $row) {
+            if (isset($row['user_id']) && !isset($userIds[(string) $row['user_id']])) $errors[] = 'staff: user reference is missing';
         }
         return $errors;
     }
