@@ -61,6 +61,14 @@ class AttendanceUniquenessTest extends TestCase
             ->assertJsonFragment(['message' => 'An attendance record already exists for this student on this date.']);
 
         $this->assertDatabaseCount('school_records', 1);
+        $this->assertDatabaseCount('attendance_records', 1);
+        $this->assertDatabaseHas('attendance_records', [
+            'school_id' => $school->id,
+            'student_id' => $student->id,
+            'source_record_id' => SchoolRecord::where('school_id', $school->id)->where('module', 'attendance')->value('id'),
+            'attendance_date' => '2026-12-25',
+            'status' => 'present',
+        ]);
 
         $this->getJson('/api/records/attendance?from_date=2026-12-25&to_date=2026-12-25&student_id='.$student->id.'&class_name=Class%201')
             ->assertOk()
