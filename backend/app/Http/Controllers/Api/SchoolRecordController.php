@@ -447,6 +447,16 @@ class SchoolRecordController extends Controller
                     'status' => $record->status,
                     'title' => $record->title ?: 'Attendance',
                 ]);
+            } elseif ($module === 'exams') {
+                ExamRecord::create([
+                    'school_id' => $schoolId,
+                    'created_by' => $request->user()->id,
+                    'source_record_id' => $record->id,
+                    'title' => $record->title ?: (string) data_get($record->payload, 'subject', 'Exam'),
+                    'subject' => trim((string) data_get($record->payload, 'subject')),
+                    'exam_date' => data_get($record->payload, 'exam_date') ?: $record->record_date?->toDateString(),
+                    'total_marks' => (float) data_get($record->payload, 'total_marks'),
+                ]);
             }
 
             return $record;
@@ -536,6 +546,22 @@ class SchoolRecordController extends Controller
 
                 $lockedFee->update($data);
             });
+        } elseif ($module === 'exams') {
+            DB::transaction(function () use (&$data, $record, $schoolId): void {
+                $record->update($data);
+                $record->refresh();
+                ExamRecord::updateOrCreate(
+                    ['source_record_id' => $record->id],
+                    [
+                        'school_id' => $schoolId,
+                        'created_by' => $record->created_by,
+                        'title' => $record->title ?: (string) data_get($record->payload, 'subject', 'Exam'),
+                        'subject' => trim((string) data_get($record->payload, 'subject')),
+                        'exam_date' => data_get($record->payload, 'exam_date') ?: $record->record_date?->toDateString(),
+                        'total_marks' => (float) data_get($record->payload, 'total_marks'),
+                    ]
+                );
+            });
         } elseif ($module === 'attendance') {
             DB::transaction(function () use (&$data, $record, $schoolId): void {
                 $studentId = (int) data_get($data, 'payload.student_id', data_get($record->payload, 'student_id'));
@@ -616,6 +642,8 @@ class SchoolRecordController extends Controller
 
             if ($module === 'attendance') {
                 AttendanceRecord::where('source_record_id', $record->id)->delete();
+            } elseif ($module === 'exams') {
+                ExamRecord::where('source_record_id', $record->id)->delete();
             }
 
             $record->delete();
