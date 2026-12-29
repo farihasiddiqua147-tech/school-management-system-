@@ -316,7 +316,7 @@ class ImportLegacyJson extends Command
         return match ($role) {
             'admin' => 'school_admin',
             'teacher', 'student', 'guardian', 'accountant' => $role,
-            default => throw new \\InvalidArgumentException('Unsupported legacy role: '.$role),
+            default => throw new \InvalidArgumentException('Unsupported legacy role: '.$role),
         };
     }
 }
