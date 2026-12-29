@@ -56,8 +56,15 @@ class ExamBackfillCommandTest extends TestCase
 
     public function test_exam_backfill_refuses_invalid_rows_without_partial_writes(): void
     {
-        $this->legacyExam();
-        $this->legacyExam(['subject' => '', 'total_marks' => 0]);
+        $source = $this->legacyExam();
+        SchoolRecord::create([
+            'school_id' => $source->school_id,
+            'module' => 'exams',
+            'title' => 'Invalid exam',
+            'payload' => ['subject' => '', 'total_marks' => 0],
+            'record_date' => '2026-12-21',
+            'status' => 'active',
+        ]);
 
         $this->assertSame(1, Artisan::call('school:backfill-exams'));
         $this->assertDatabaseCount('exam_records', 0);
