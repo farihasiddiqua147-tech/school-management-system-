@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\ExamRecord;
+use App\Models\ExamResultRecord;
 use App\Models\SchoolRecord;
 use App\Models\Student;
 use Illuminate\Http\JsonResponse;
@@ -458,6 +459,26 @@ class SchoolRecordController extends Controller
                     'exam_date' => data_get($record->payload, 'exam_date') ?: $record->record_date?->toDateString(),
                     'total_marks' => (float) data_get($record->payload, 'total_marks'),
                 ]);
+            } elseif ($module === 'results') {
+                $marks = (float) data_get($record->payload, 'marks_obtained');
+                $totalMarks = (float) data_get($record->payload, 'total_marks');
+                $legacyExamId = data_get($record->payload, 'exam_record_id');
+                $examId = $legacyExamId
+                    ? ExamRecord::where('source_record_id', (int) $legacyExamId)->where('school_id', $schoolId)->value('id')
+                    : null;
+                ExamResultRecord::create([
+                    'school_id' => $schoolId,
+                    'student_id' => (int) data_get($record->payload, 'student_id'),
+                    'exam_id' => $examId,
+                    'created_by' => $request->user()->id,
+                    'source_record_id' => $record->id,
+                    'subject' => trim((string) data_get($record->payload, 'subject')),
+                    'marks_obtained' => $marks,
+                    'total_marks' => $totalMarks,
+                    'percentage' => round(($marks / $totalMarks) * 100, 2),
+                    'grade' => data_get($record->payload, 'grade'),
+                    'gpa' => data_get($record->payload, 'gpa'),
+                ]);
             }
 
             return $record;
@@ -563,6 +584,32 @@ class SchoolRecordController extends Controller
                     ]
                 );
             });
+        } elseif ($module === 'results') {
+            DB::transaction(function () use (&$data, $record, $schoolId): void {
+                $record->update($data);
+                $record->refresh();
+                $marks = (float) data_get($record->payload, 'marks_obtained');
+                $totalMarks = (float) data_get($record->payload, 'total_marks');
+                $legacyExamId = data_get($record->payload, 'exam_record_id');
+                $examId = $legacyExamId
+                    ? ExamRecord::where('source_record_id', (int) $legacyExamId)->where('school_id', $schoolId)->value('id')
+                    : null;
+                ExamResultRecord::updateOrCreate(
+                    ['source_record_id' => $record->id],
+                    [
+                        'school_id' => $schoolId,
+                        'student_id' => (int) data_get($record->payload, 'student_id'),
+                        'exam_id' => $examId,
+                        'created_by' => $record->created_by,
+                        'subject' => trim((string) data_get($record->payload, 'subject')),
+                        'marks_obtained' => $marks,
+                        'total_marks' => $totalMarks,
+                        'percentage' => round(($marks / $totalMarks) * 100, 2),
+                        'grade' => data_get($record->payload, 'grade'),
+                        'gpa' => data_get($record->payload, 'gpa'),
+                    ]
+                );
+            });
         } elseif ($module === 'attendance') {
             DB::transaction(function () use (&$data, $record, $schoolId): void {
                 $studentId = (int) data_get($data, 'payload.student_id', data_get($record->payload, 'student_id'));
@@ -645,6 +692,8 @@ class SchoolRecordController extends Controller
                 AttendanceRecord::where('source_record_id', $record->id)->delete();
             } elseif ($module === 'exams') {
                 ExamRecord::where('source_record_id', $record->id)->delete();
+            } elseif ($module === 'results') {
+                ExamResultRecord::where('source_record_id', $record->id)->delete();
             }
 
             $record->delete();
