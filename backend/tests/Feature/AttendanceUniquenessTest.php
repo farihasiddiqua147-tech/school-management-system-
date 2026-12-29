@@ -77,6 +77,19 @@ class AttendanceUniquenessTest extends TestCase
         $this->getJson('/api/records/attendance?from_date=2026-12-26&to_date=2026-12-25')
             ->assertStatus(422);
 
+        $attendanceId = (int) SchoolRecord::where('school_id', $school->id)
+            ->where('module', 'attendance')->value('id');
+        $this->patchJson('/api/records/attendance/'.$attendanceId, ['status' => 'absent'])
+            ->assertOk();
+        $this->assertDatabaseHas('attendance_records', [
+            'source_record_id' => $attendanceId,
+            'status' => 'absent',
+        ]);
+
+        // Restore the status before the direct duplicate constraint check.
+        $this->patchJson('/api/records/attendance/'.$attendanceId, ['status' => 'present'])
+            ->assertOk();
+
         // The database constraint also protects against concurrent writes that
         // could bypass the controller's pre-insert duplicate check.
         $this->expectException(QueryException::class);
