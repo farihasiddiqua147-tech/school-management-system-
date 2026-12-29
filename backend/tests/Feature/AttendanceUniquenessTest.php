@@ -62,6 +62,13 @@ class AttendanceUniquenessTest extends TestCase
 
         $this->assertDatabaseCount('school_records', 1);
 
+        $this->getJson('/api/records/attendance?from_date=2026-12-25&to_date=2026-12-25&student_id='.$student->id.'&class_name=Class%201')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        $this->getJson('/api/records/attendance?from_date=2026-12-26&to_date=2026-12-25')
+            ->assertStatus(422);
+
         // The database constraint also protects against concurrent writes that
         // could bypass the controller's pre-insert duplicate check.
         $this->expectException(QueryException::class);
