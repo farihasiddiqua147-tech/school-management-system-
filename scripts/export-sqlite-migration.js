@@ -36,7 +36,12 @@ function main() {
         counts[table] = 0;
         continue;
       }
-      const rows = db.prepare(`SELECT * FROM "${table}" ORDER BY id`).all();
+      const columns = db.prepare(`PRAGMA table_info("${table}")`).all();
+      const orderColumn = columns.some(column => column.name === 'id')
+        ? 'id'
+        : (columns.find(column => column.pk)?.name || columns[0]?.name);
+      if (!orderColumn) throw new Error(`Could not determine a stable sort column for ${table}`);
+      const rows = db.prepare(`SELECT * FROM "${table}" ORDER BY "${orderColumn}"`).all();
       // Gateway secrets are environment/provider-specific and must be reconfigured
       // in the new service, not copied into a migration artifact.
       tables[table] = table === 'payment_gateway_settings'
