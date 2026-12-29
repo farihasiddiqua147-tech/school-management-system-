@@ -1,6 +1,6 @@
 # Academic data normalization and safe migration plan
 
-Status: phased implementation on the `saas-laravel-migration` branch. `attendance_records`, `exam_records`, and `exam_result_records` have additive migrations, model classes, and legacy backfill commands. Attendance/exam/result create-update-delete operations dual-write while reads remain on `school_records`. Other target modules and production data import/cutover are still incomplete. This document does not perform a production migration and must not be treated as approval to replace the existing Node.js service.
+Status: phased implementation on the `saas-laravel-migration` branch. `attendance_records`, `exam_records`, and `exam_result_records` have migrations, models, backfill commands, and dual-write for attendance/exam/results while reads remain on `school_records`. Additive schema and models have now also been added for `school_classes`, `class_routines`, `homework_assignments`, `fee_invoices`, and `fee_payments`; these five modules do NOT yet have verified backfill commands or dual-write/read cutover. Production data import/cutover remains incomplete. This document does not perform a production migration and must not be treated as approval to replace the existing Node.js service.
 
 ## Current source of truth
 
@@ -10,14 +10,14 @@ The current Laravel academic API stores several modules in `school_records` with
 
 | Target table | Important fields | Legacy source |
 |---|---|---|
-| `school_classes` | school_id, name, section, class_teacher_id, room | `school_records.module=classes`, payload.class_name/section/teacher_name/room |
-| `class_routines` | school_id, class_id, subject, weekday, start_time, end_time, room | `school_records.module=routines`, payload.class_name/subject/start_time/end_time/room |
+| `school_classes` | school_id, name, section, class_teacher_id, room | `school_records.module=classes`, payload.class_name/section/teacher_name/room (table/model added; backfill, dual-write and read cutover pending) |
+| `class_routines` | school_id, class_id, subject, weekday, start_time, end_time, room | `school_records.module=routines`, payload.class_name/subject/start_time/end_time/room (table/model added; backfill, dual-write and read cutover pending) |
 | `attendance_records` | school_id, student_id, attendance_date, status, created_by, source_record_id | `school_records.module=attendance`, payload.student_id, record_date, status (table/model/backfill implemented; dual-write enabled; reads remain legacy) |
-| `homework_assignments` | school_id, class_id nullable, student_id nullable, title, description, due_at, created_by | `school_records.module=homework` |
+| `homework_assignments` | school_id, class_id nullable, student_id nullable, title, description, due_date, created_by | `school_records.module=homework` (table/model added; backfill, dual-write and read cutover pending) |
 | `exam_records` | school_id, title, subject, exam_date, total_marks, source_record_id | `school_records.module=exams` (table/model/backfill implemented; dual-write enabled; reads remain legacy) |
 | `exam_result_records` | school_id, exam_id nullable during legacy import, student_id, marks_obtained, total_marks, percentage, grade, gpa, source_record_id | `school_records.module=results` (table/model/backfill implemented; dual-write enabled; reads remain legacy) |
-| `fee_invoices` | school_id, student_id, title, amount, due_date, status, source_record_id | `school_records.module=fees` |
-| `fee_payments` | school_id, invoice_id, student_id, amount, paid_at, method, transaction_reference, source_record_id | `school_records.module=payments` |
+| `fee_invoices` | school_id, student_id, title, amount, due_date, status, source_record_id | `school_records.module=fees` (table/model added; backfill, dual-write and read cutover pending) |
+| `fee_payments` | school_id, invoice_id, student_id, amount, paid_at, method, transaction_reference, source_record_id | `school_records.module=payments` (table/model added; backfill, dual-write and read cutover pending) |
 
 Every normalized record must retain `school_id`; foreign keys and authorization must prevent cross-school relationships. Keep `source_record_id` unique where present so import can be retried safely.
 
