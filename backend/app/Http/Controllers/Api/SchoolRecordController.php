@@ -6,6 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\ExamRecord;
 use App\Models\ExamResultRecord;
+use App\Models\ClassRoutine;
+use App\Models\FeeInvoice;
+use App\Models\FeePayment;
+use App\Models\HomeworkAssignment;
+use App\Models\SchoolClass;
 use App\Models\SchoolRecord;
 use App\Models\Student;
 use Illuminate\Http\JsonResponse;
@@ -361,6 +366,111 @@ class SchoolRecordController extends Controller
         return response()->json($page);
     }
 
+
+    /**
+     * Keep the new relational tables in sync while legacy screens still read
+     * school_records. Call only inside the same DB transaction as the source write.
+     */
+    private function syncNormalizedLedger(SchoolRecord $record, int $schoolId): void
+    {
+        $payload = (array) $record->payload;
+
+        if ($record->module === 'classes') {
+            SchoolClass::updateOrCreate(['source_record_id' => $record->id], [
+                'school_id' => $schoolId,
+                'name' => trim((string) data_get($payload, 'class_name', $record->title)),
+                'section' => data_get($payload, 'section'),
+                'room' => data_get($payload, 'room'),
+            ]);
+            return;
+        }
+
+        if ($record->module === 'routines') {
+            $className = trim((string) data_get($payload, 'class_name', ''));
+            $class = SchoolClass::where('school_id', $schoolId)->whereRaw('LOWER(name) = ?', [mb_strtolower($className)])->first();
+            abort_unless($class, 422, 'Create the class before assigning its routine.');
+            ClassRoutine::updateOrCreate(['source_record_id' => $record->id], [
+                'school_id' => $schoolId, 'class_id' => $class->id,
+                'subject' => trim((string) data_get($payload, 'subject')),
+                'weekday' => ucfirst(mb_strtolower(substr((string) data_get($payload, 'weekday', data_get($payload, 'day', '')), 0, 3))),
+                'start_time' => data_get($payload, 'start_time'),
+                'end_time' => data_get($payload, 'end_time'),
+                'room' => data_get($payload, 'room'),
+            ]);
+            return;
+        }
+
+        if ($record->module === 'homework') {
+            $className = trim((string) data_get($payload, 'class_name', ''));
+            $class = $className !== ''
+                ? SchoolClass::where('school_id', $schoolId)->whereRaw('LOWER(name) = ?', [mb_strtolower($className)])->first()
+                : null;
+            $studentId = data_get($payload, 'student_id');
+            if ($studentId !== null) {
+                abort_unless(Student::where('school_id', $schoolId)->whereKey((int) $studentId)->exists(), 422, 'Homework student must belong to this school.');
+            }
+            HomeworkAssignment::updateOrCreate(['source_record_id' => $record->id], [
+                'school_id' => $schoolId, 'class_id' => $class?->id,
+                'student_id' => $studentId, 'created_by' => $record->created_by,
+                'title' => $record->title, 'description' => data_get($payload, 'description'),
+                'due_date' => data_get($payload, 'due_date'),
+            ]);
+            return;
+        }
+
+        if ($record->module === 'fees') {
+            FeeInvoice::updateOrCreate(['source_record_id' => $record->id], [
+                'school_id' => $schoolId,
+                'student_id' => (int) data_get($payload, 'student_id'),
+                'title' => $record->title, 'amount' => $record->amount,
+                'due_date' => data_get($payload, 'due_date'),
+                'status' => in_array($record->status, ['unpaid', 'partial', 'paid'], true) ? $record->status : 'unpaid',
+            ]);
+            return;
+        }
+
+        if ($record->module === 'payments') {
+            $feeId = (int) data_get($payload, 'fee_record_id', 0);
+            $legacyFee = SchoolRecord::where('school_id', $schoolId)->where('module', 'fees')->findOrFail($feeId);
+            $invoice = FeeInvoice::updateOrCreate(['source_record_id' => $legacyFee->id], [
+                'school_id' => $schoolId,
+                'student_id' => (int) data_get($legacyFee->payload, 'student_id'),
+                'title' => $legacyFee->title, 'amount' => $legacyFee->amount,
+                'due_date' => data_get($legacyFee->payload, 'due_date'),
+                'status' => in_array($legacyFee->status, ['unpaid', 'partial', 'paid'], true) ? $legacyFee->status : 'unpaid',
+            ]);
+            FeePayment::updateOrCreate(['source_record_id' => $record->id], [
+                'school_id' => $schoolId, 'invoice_id' => $invoice->id,
+                'student_id' => (int) data_get($payload, 'student_id'),
+                'received_by' => $record->created_by, 'amount' => $record->amount,
+                'method' => data_get($payload, 'method'),
+                'transaction_reference' => data_get($payload, 'transaction_reference'),
+                'paid_at' => $record->created_at,
+            ]);
+            $paid = (float) FeePayment::where('school_id', $schoolId)->where('invoice_id', $invoice->id)->sum('amount');
+            $invoice->update(['status' => $paid >= (float) $invoice->amount ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid')]);
+        }
+    }
+
+    private function removeNormalizedLedger(SchoolRecord $record, int $schoolId): void
+    {
+        if ($record->module === 'classes') SchoolClass::where('school_id', $schoolId)->where('source_record_id', $record->id)->delete();
+        if ($record->module === 'routines') ClassRoutine::where('school_id', $schoolId)->where('source_record_id', $record->id)->delete();
+        if ($record->module === 'homework') HomeworkAssignment::where('school_id', $schoolId)->where('source_record_id', $record->id)->delete();
+        if ($record->module === 'payments') {
+            $payment = FeePayment::where('school_id', $schoolId)->where('source_record_id', $record->id)->first();
+            if ($payment) {
+                $invoice = FeeInvoice::where('school_id', $schoolId)->whereKey($payment->invoice_id)->lockForUpdate()->first();
+                $payment->delete();
+                if ($invoice) {
+                    $paid = (float) FeePayment::where('school_id', $schoolId)->where('invoice_id', $invoice->id)->sum('amount');
+                    $invoice->update(['status' => $paid >= (float) $invoice->amount ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid')]);
+                }
+            }
+        }
+        if ($record->module === 'fees') FeeInvoice::where('school_id', $schoolId)->where('source_record_id', $record->id)->delete();
+    }
+
     public function store(Request $request, string $module): JsonResponse
     {
         $schoolId = $this->authorizeModule($request, $module);
@@ -481,6 +591,9 @@ class SchoolRecordController extends Controller
                 ]);
             }
 
+            if (in_array($module, ['classes', 'routines', 'homework', 'fees', 'payments'], true)) {
+                $this->syncNormalizedLedger($record, $schoolId);
+            }
             return $record;
         });
         return response()->json(['data' => $record], 201);
@@ -567,6 +680,8 @@ class SchoolRecordController extends Controller
                 }
 
                 $lockedFee->update($data);
+                $lockedFee->refresh();
+                $this->syncNormalizedLedger($lockedFee, $schoolId);
             });
         } elseif ($module === 'exams') {
             DB::transaction(function () use (&$data, $record, $schoolId): void {
@@ -640,6 +755,12 @@ class SchoolRecordController extends Controller
                     ]
                 );
             });
+        } elseif (in_array($module, ['classes', 'routines', 'homework'], true)) {
+            DB::transaction(function () use (&$data, $record, $schoolId): void {
+                $record->update($data);
+                $record->refresh();
+                $this->syncNormalizedLedger($record, $schoolId);
+            });
         } elseif ($module !== 'fees') {
             $record->update($data);
         }
@@ -688,6 +809,9 @@ class SchoolRecordController extends Controller
                 }
             }
 
+            if (in_array($module, ['classes', 'routines', 'homework', 'fees', 'payments'], true)) {
+                $this->removeNormalizedLedger($record, $schoolId);
+            }
             if ($module === 'attendance') {
                 AttendanceRecord::where('source_record_id', $record->id)->delete();
             } elseif ($module === 'exams') {
