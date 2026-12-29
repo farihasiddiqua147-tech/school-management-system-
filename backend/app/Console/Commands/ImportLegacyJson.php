@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
-use Illuminate\\Support\\Str;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class ImportLegacyJson extends Command
 {
@@ -38,7 +38,7 @@ class ImportLegacyJson extends Command
 
         try {
             $document = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             $this->error('Export is not valid JSON: '.$e->getMessage());
             return self::FAILURE;
         }
@@ -88,14 +88,14 @@ class ImportLegacyJson extends Command
                     $existing = DB::table('users')->whereRaw('LOWER(email) = ?', [$email])->first();
                     if ($existing) {
                         if ((int) ($existing->school_id ?? 0) !== $schoolId) {
-                            throw new \\RuntimeException("Email {$email} already belongs to a different school.");
+                            throw new \RuntimeException("Email {$email} already belongs to a different school.");
                         }
                         $userMap[(string) $row['id']] = (int) $existing->id;
                         continue;
                     }
                     $passwordHash = (string) ($row['password_hash'] ?? '');
-                    if (!preg_match('/^\\$2[ayb]\\$\\d{2}\\$[.\\/A-Za-z0-9]{53}$|^\\$argon2(id|i|d)\\$/', $passwordHash)) {
-                        throw new \\RuntimeException("User {$email} has an unsupported password hash; import stopped to avoid locking the account.");
+                    if (!preg_match('/^\$2[ayb]\$\d{2}\$[.\/A-Za-z0-9]{53}$|^\$argon2(id|i|d)\$/', $passwordHash)) {
+                        throw new \RuntimeException("User {$email} has an unsupported password hash; import stopped to avoid locking the account.");
                     }
                     $newId = DB::table('users')->insertGetId([
                         'school_id' => $schoolId,
@@ -157,7 +157,7 @@ class ImportLegacyJson extends Command
                         if (isset($payload['exam_id'])) $payload['exam_id'] = null; // Legacy exam IDs are not Laravel IDs.
                         $title = (string) ($row['title'] ?? $row['name'] ?? $row['description'] ?? $row['item_name'] ?? ucfirst($module));
                         $date = $row['attendance_date'] ?? $row['due_date'] ?? $row['exam_date'] ?? $row['created_at'] ?? null;
-                        $date = is_string($date) && preg_match('/^\\d{4}-\\d{2}-\\d{2}/', $date) ? substr($date, 0, 10) : null;
+                        $date = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}/', $date) ? substr($date, 0, 10) : null;
                         $amount = is_numeric($row['amount'] ?? null) ? max(0, (float) $row['amount']) : null;
                         $recordId = DB::table('school_records')->insertGetId([
                             'school_id' => $schoolId,
@@ -185,22 +185,26 @@ class ImportLegacyJson extends Command
                     DB::table('school_records')->insert([
                         'school_id' => $schoolId, 'module' => 'payments', 'title' => $title,
                         'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
-                        'record_date' => isset($row['paid_at']) && preg_match('/^\\d{4}-\\d{2}-\\d{2}/', (string) $row['paid_at']) ? substr((string) $row['paid_at'], 0, 10) : null,
+                        'record_date' => isset($row['paid_at']) && preg_match('/^\d{4}-\d{2}-\d{2}/', (string) $row['paid_at']) ? substr((string) $row['paid_at'], 0, 10) : null,
                         'amount' => is_numeric($row['amount'] ?? null) ? max(0, (float) $row['amount']) : null,
                         'status' => 'paid', 'created_at' => $row['created_at'] ?? now(), 'updated_at' => now(),
                     ]);
                 }
 
                 foreach ($tables['settings'] as $row) {
-                    $key = 'legacy.'.Str::slug((string) ($row['key'] ?? 'setting')).'.'.substr(sha1((string) ($row['key'] ?? '')), 0, 8);
-                    DB::table('platform_settings')->updateOrInsert(['key' => $key], [
-                        'value' => json_encode(['legacy_key' => $row['key'] ?? null, 'value' => $row['value'] ?? null]),
-                        'created_at' => $row['updated_at'] ?? now(), 'updated_at' => now(),
+                    DB::table('school_records')->insert([
+                        'school_id' => $schoolId,
+                        'module' => 'settings',
+                        'title' => 'Legacy setting: '.mb_substr((string) ($row['key'] ?? 'unknown'), 0, 100),
+                        'payload' => json_encode(['_legacy' => ['table' => 'settings'], 'key' => $row['key'] ?? null, 'value' => $row['value'] ?? null], JSON_THROW_ON_ERROR),
+                        'status' => 'imported',
+                        'created_at' => $row['updated_at'] ?? now(),
+                        'updated_at' => now(),
                     ]);
                 }
                 return ['users' => count($userMap), 'students' => count($studentMap), 'school_records' => array_sum(array_map('count', $recordMap)) + count($tables['fee_payments'])];
             }, 3);
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             $this->error('Import transaction rolled back: '.$e->getMessage());
             return self::FAILURE;
         }
