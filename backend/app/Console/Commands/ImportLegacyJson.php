@@ -166,6 +166,7 @@ class ImportLegacyJson extends Command
                         if ($module === 'results') {
                             $payload['marks_obtained'] = $row['marks'] ?? null;
                             $payload['total_marks'] = $row['max_marks'] ?? 100;
+                            $payload['exam_record_id'] = $recordMap['exams'][(string) ($row['exam_id'] ?? '')] ?? null;
                         }
                         if ($module === 'timetable') {
                             $payload['class_name'] = $row['class_name'] ?? null;
@@ -210,7 +211,8 @@ class ImportLegacyJson extends Command
                     $oldId = (string) ($row['id'] ?? '');
                     $payload = $row;
                     $payload['_legacy'] = ['table' => 'fee_payments', 'id' => $row['id'] ?? null];
-                    $payload['student_id'] = isset($row['student_id']) ? ($studentMap[(string) $row['student_id']] ?? null) : null;
+                    $legacyFee = collect($tables['fees'])->firstWhere('id', $row['fee_id'] ?? null);
+                    $payload['student_id'] = isset($legacyFee['student_id']) ? ($studentMap[(string) $legacyFee['student_id']] ?? null) : null;
                     $payload['fee_record_id'] = isset($row['fee_id']) ? ($recordMap['fees'][(string) $row['fee_id']] ?? null) : null;
                     $title = 'Fee payment'.($oldId !== '' ? ' #'.$oldId : '');
                     DB::table('school_records')->insert([
