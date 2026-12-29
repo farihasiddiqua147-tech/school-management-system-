@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
+use App\Models\ExamRecord;
 use App\Models\SchoolRecord;
 use App\Models\Student;
 use Illuminate\Http\JsonResponse;
