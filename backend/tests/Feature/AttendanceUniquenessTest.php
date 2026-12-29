@@ -66,9 +66,9 @@ class AttendanceUniquenessTest extends TestCase
             'school_id' => $school->id,
             'student_id' => $student->id,
             'source_record_id' => SchoolRecord::where('school_id', $school->id)->where('module', 'attendance')->value('id'),
-            'attendance_date' => '2026-12-25',
             'status' => 'present',
         ]);
+        $this->assertSame('2026-12-25', \App\Models\AttendanceRecord::where('source_record_id', SchoolRecord::where('school_id', $school->id)->where('module', 'attendance')->value('id'))->firstOrFail()->attendance_date->toDateString());
 
         $this->getJson('/api/records/attendance?from_date=2026-12-25&to_date=2026-12-25&student_id='.$student->id.'&class_name=Class%201')
             ->assertOk()
