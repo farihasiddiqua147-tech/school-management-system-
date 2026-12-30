@@ -91,7 +91,7 @@ class SchoolApprovalFlowTest extends TestCase
         $admin = $this->superAdmin();
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/api/super-admin/schools/'.$school->id.'/reject')
+            ->postJson('/api/super-admin/schools/'.$school->id.'/reject', ['reason' => 'Registration details could not be verified.'])
             ->assertOk()
             ->assertJsonPath('school.status', 'rejected')
             ->assertJsonPath('school.subscription.status', 'suspended');
